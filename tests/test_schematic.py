@@ -577,7 +577,7 @@ def test_sheet_lookup_and_ref_hints():
 def test_hierarchical_label_without_sheet_pin_warns():
     pr = _demo("multichannel", "mc_h")
     r = O.apply_ops(pr, [{"op": "place", "lib_id": "Device:R", "id": "r"},
-                         {"op": "connect", "pin": "r.1", "net": "NEW_HIER", "kind": "hierarchical"}], sheet="CH1",
+                         {"op": "connect", "pin": "r.1", "net": "NEW_HIER", "kind": "hierarchical", "shape": "input"}], sheet="CH1",
                     dry_run=True)
     assert any("no matching sheet pin" in w for w in r["warnings"]), r["warnings"]
 
