@@ -305,10 +305,11 @@ def call_tool(name: str, args: dict, progress: Callable[[float, str], None] | No
         stamp = not t.read_only and t.name not in _NO_STAMP
         started = time.time()
         before = _stamp_target(a) if stamp else None
+        state = _design_state(before) if before is not None else None
         out = t.fn(**a)
         out = _kicad_notes(out)
         if stamp:
-            _stamp(a, started, before)
+            _stamp(a, started, before, state)
         if isinstance(out, Result):
             return out.to_mcp()
         if isinstance(out, dict):
@@ -330,9 +331,9 @@ def call_tool(name: str, args: dict, progress: Callable[[float, str], None] | No
                                         data={"retry": False, "trace": tb.splitlines()[-4:]}))
 
 
-# Tools that are not read-only but never edit a design (they write outputs, wait for clicks or only read
-# libraries): a save that lands while they run is not Copper's edit, so they never stamp.
-_NO_STAMP = frozenset({"focus", "export", "fab_export", "library"})
+# Tools that are not read-only but never edit a design (they write outputs, wait for clicks, only read
+# libraries or only switch the active project): a save that lands while they run is not Copper's edit, so they never stamp.
+_NO_STAMP = frozenset({"focus", "export", "fab_export", "library", "project_open"})
 
 
 def _stamp_target(args: dict):
@@ -344,7 +345,15 @@ def _stamp_target(args: dict):
         return None
 
 
-def _stamp(args: dict, started: float, before=None):
+def _design_state(pr) -> dict | None:
+    try:
+        from .. import project as projmod
+        return projmod.design_state(pr)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _stamp(args: dict, started: float, before=None, state: dict | None = None):
     """Note in the project's text variables that Copper edited it (project.stamp; documented in the README).
     Both the project the call started on and the one active after it (project_create / project_open switch it)
     are candidates; each is stamped only if its own files changed during the call. Never fails the call."""
@@ -355,7 +364,11 @@ def _stamp(args: dict, started: float, before=None):
             if pr is None or (pr.dir, pr.name) in seen:
                 continue
             seen.add((pr.dir, pr.name))
-            projmod.stamp(pr, since=started)
+            if pr is before and state is not None:      # compared, not timed: a file edited just before is not our edit
+                if projmod.design_state(pr) != state:
+                    projmod.stamp(pr)
+            else:
+                projmod.stamp(pr, since=started)
     except Exception:  # noqa: BLE001
         pass
 

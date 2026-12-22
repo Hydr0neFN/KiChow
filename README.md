@@ -1,16 +1,43 @@
 # kicad-intent-mcp
 
-An MCP server that lets an AI app draw KiCad schematics people can read, and lay out the board from the same design intent.
+Lets an AI draw KiCad schematics people can read, and lay out the board from the same design intent. Use it as a command
+line tool or as a local MCP server.
+
+| 1. What an agent draws first | 2. After `sch_tidy`: same netlist |
+|---|---|
+| ![raw sheet](docs/media/sheet-raw.png) | ![tidied sheet](docs/media/intent-with.png) |
+| **3. The board, placed and routed** | **4. The same board in 3D** |
+| ![board](docs/media/board-2d.png) | ![board in 3D](docs/media/board-3d.png) |
+
+Nobody moved a part or drew a track by hand. KiCad 10.0.8 reports 0 ERC errors, 0 DRC errors and 0 unrouted connections on
+this board (2 warnings: one track stub, one symbol that differs from the library copy). Open the files yourself:
+[`examples/rs485-node`](examples/rs485-node). The board has not been made at a factory, and its parts have no order numbers yet.
 
 It is a fork of [copper-kicad-mcp](https://github.com/claynicholson/copper-kicad-mcp) by Clay Nicholson, which does most
 of the work: net-based schematic edits, LCSC parts, placement, routing, ERC, DRC, renders and fab files. This fork adds
 what the drawings and boards lacked.
+
+## Command line or MCP
+
+Both run the same tools on your own computer.
+
+- **Command line:** `copper tool` lists the tools, `copper tool verify --help-tool` prints a manual, and
+  `copper tool verify project=path/to/project` runs one. The result is JSON, and the exit code is 1 on an error.
+  Longer arguments come from a file (`@args.json`) or from stdin (`-`).
+- **MCP:** `copper serve` talks to the AI app that started it over stdin and stdout. It opens no network port, so other
+  people and other computers cannot reach it.
+
+The setup page and Copper Canvas are web pages for your own browser. They listen on 127.0.0.1 only, and only while you use them.
 
 ## What design intent changes
 
 The same RS-485 node, laid out by the same engine. The netlist cannot say which of the 100 nF capacitors on +5V belongs to
 which chip, so without intent C9 lands at the regulator, C1 at the connector, and the sensor U4 shows no capacitor. With one
 `Serves` field per capacitor, C1 and C2 stand at the regulator's input and output, and C9 stands at U4. The connections are the same.
+
+On this board the gain is in the drawing and in the check, not in the copper: without intent every chip also gets a 100 nF
+capacitor beside it, only with another number. With intent, the `intent` tool can measure each one. Here all six stand within
+2.5 mm of the pin they serve.
 
 | Without intent (what Copper draws) | With `Serves` fields |
 |---|---|
@@ -41,7 +68,9 @@ part, a part off its wire). Every fault was then looked for in the close-ups tha
 | Good close-ups flagged by mistake | 1 of 97 | 9 of 97 |
 | Time per sheet (median) | about 15 s | about 9 s |
 
-Use Decision 2, the default. Decision 1 never named a loose part. Your own server (`options`) has not been measured on pictures.
+Use Decision 2, the default. Decision 1 never named a loose part. A self-hosted OpenJev was measured on 80 single close-ups, half
+of them with a fault. It found 24 of 40 faults and flagged 17 of 40 good ones, which is close to guessing. Decision 2 got 36 of 40 and 1 of 40
+on the same pictures. Measure your own server before you trust it.
 The faults are synthetic, so expect lower numbers on real mistakes.
 
 ## Install

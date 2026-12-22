@@ -10,6 +10,7 @@ All notable changes to Copper for KiCad are documented here. The format follows
 
 - Design intent: the symbol field `Serves`, the tool `intent`, and its use in sheet layout and board placement.
 - `sch_second_look`: optional advice from a decision model, off by default. Only the user config can turn it on.
+- `copper tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.
 - Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
 
 ### Changed
@@ -18,6 +19,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
   column, and one global name drawn with two arrow shapes is printed once.
 - Tool catalogue: the short texts of `sch_tidy` and `fab_export` match their arguments again.
 - License: Apache-2.0 for the additions; Copper's code stays under MIT.
+
+### Fixed
+
+- Opening a project within 10 ms of another program's save no longer writes the `COPPER_MCP` marker to its `.kicad_pro`.
+  Whether a call edited the project is now decided by comparing its files, not by time. Copper's own CI failed on this.
 
 ## [Unreleased]
 

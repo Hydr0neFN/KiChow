@@ -218,6 +218,23 @@ def stamp(pr: Project, since: float | None = None) -> bool:
         return False
 
 
+def design_state(pr: Project) -> dict:
+    """{file: (mtime_ns, size)} of the design and project-library files. Two states taken around a call tell whether
+    that call wrote anything; a time comparison cannot, because file times are coarser than a fast call."""
+    out = {}
+    try:
+        libs = pr.dir / "libs"
+        for f in [*_design_files(pr.dir), *libs.glob("*.kicad_sym"), *libs.glob("*.pretty/*.kicad_mod")]:
+            try:
+                st = f.stat()
+                out[str(f)] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
 def recent() -> list[str]:
     return _state().get("recent", [])
 

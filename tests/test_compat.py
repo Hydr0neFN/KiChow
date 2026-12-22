@@ -380,7 +380,9 @@ def test_too_new_project_is_refused_everywhere_and_stays_restorable():
         assert not err and d["active_project"]["format_problem"]["error"] == "FORMAT_TOO_NEW", d.get("active_project")
         d, err = call("checkpoint", action="list", project=str(pr.dir))
         assert not err and d["total"] >= 1, d
-        assert tree_hashes(pr.dir) == before, "a refused call modified a design file"
+        after = tree_hashes(pr.dir)
+        changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+        assert not changed, f"a refused call modified {changed}"
         cid = d["checkpoints"][-1] if isinstance(d["checkpoints"][-1], str) else d["checkpoints"][-1]["id"]
         d, err = call("checkpoint", action="restore", id=cid, project=str(pr.dir))
         assert not err, d

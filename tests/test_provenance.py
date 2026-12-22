@@ -133,7 +133,7 @@ def test_non_ascii_text_is_kept_as_written():
 
 
 def test_tools_that_never_edit_a_design_never_stamp():
-    for name in ("focus", "export", "fab_export", "library"):
+    for name in ("focus", "export", "fab_export", "library", "project_open"):
         assert name in registry._NO_STAMP and name in registry.TOOLS, name
 
 
@@ -148,6 +148,21 @@ def test_a_project_switch_during_a_call_still_stamps_the_project_it_started_on()
     registry._stamp({}, started, before=a)
     assert _vars(a.pro) == {VAR: __version__}, "the project the call edited is stamped"
     assert _vars(b.pro) == {}, "the newly active project changed nothing during the call"
+
+
+def test_a_file_edited_just_before_a_call_is_not_that_calls_edit():
+    """The time check allowed 10 ms, so on a fast machine opening a project right after another program saved it
+    wrote to the .kicad_pro (seen on the Linux CI, also in the project this one started from)."""
+    pr = _bare("justbefore")
+    (pr.dir / "justbefore.kicad_sch").write_text("(kicad_sch)", encoding="utf-8")
+    args = {"project": str(pr.dir)}
+    before = registry._stamp_target(args)
+    state = registry._design_state(before)
+    registry._stamp(args, time.time(), before, state)
+    assert _vars(pr.pro) == {}, "nothing changed during the call"
+    (pr.dir / "justbefore.kicad_sch").write_text("(kicad_sch )", encoding="utf-8")
+    registry._stamp(args, time.time() + 60, before, state)
+    assert _vars(pr.pro) == {VAR: __version__}, "a change during the call is an edit"
 
 
 def _ok(r):

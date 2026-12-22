@@ -430,6 +430,53 @@ def cmd_status(args) -> int:
     return 0
 
 
+def _tool_args(items: list[str]) -> dict:
+    """``key=value`` pairs, ``@file.json`` and ``-`` (stdin) → one argument object. Later items win."""
+    out: dict = {}
+    for item in items:
+        if item == "-" or item.startswith("@"):
+            text = sys.stdin.read() if item == "-" else Path(item[1:]).expanduser().read_text(encoding="utf-8-sig")
+            obj = json.loads(text)
+            if not isinstance(obj, dict):
+                raise ValueError(f"{item}: expected a JSON object")
+            out.update(obj)
+            continue
+        key, eq, value = item.partition("=")
+        if not eq or not key:
+            raise ValueError(f"expected key=value, @file.json or -, got {item!r}")
+        try:
+            out[key] = json.loads(value)
+        except ValueError:
+            out[key] = value
+    return out
+
+
+def cmd_tool(args) -> int:
+    from . import tools  # noqa: F401  (registers every tool)
+    from .mcp import registry
+    if not args.name:
+        for name in sorted(registry.TOOLS):
+            print(f"{name:<22} {registry.TOOLS[name].description.strip().splitlines()[0][:110]}")
+        return 0
+    if args.name not in registry.TOOLS:
+        print(f"no tool named {args.name!r}; `copper tool` lists them", file=sys.stderr)
+        return 2
+    if args.help_tool:
+        print(registry.help_text(args.name))
+        return 0
+    try:
+        params = _tool_args(args.args)
+    except (OSError, ValueError) as e:
+        print(f"arguments: {e}", file=sys.stderr)
+        return 2
+    r = registry.call_tool(args.name, params, lambda f, m: print(m, file=sys.stderr) if m else None)
+    body = r.get("structuredContent")
+    if body is None:
+        body = {"text": "\n".join(c["text"] for c in r.get("content", []) if c.get("type") == "text")}
+    print(json.dumps(body, ensure_ascii=False, indent=2))
+    return 1 if r.get("isError") else 0
+
+
 def cmd_render(args) -> int:
     from . import render
     ui = UI()
@@ -806,6 +853,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--width", type=int, default=1600)
     s.add_argument("--open", action="store_true", help="open the PNG afterwards")
     s.set_defaults(fn=cmd_render)
+
+    s = sub.add_parser("tool", help="run any of the server's tools from the shell, without an MCP client",
+                       description="With no name: list the tools. With --help-tool: the manual of that tool. "
+                                   "Prints the result as JSON; the exit code is 1 when the tool reports an error.")
+    s.add_argument("name", nargs="?", help="tool name, e.g. verify (leave out to list them)")
+    s.add_argument("args", nargs="*", metavar="key=value",
+                   help="arguments; a value is read as JSON when it is JSON, else as text. "
+                        "@file.json or - (stdin) reads a whole JSON object")
+    s.add_argument("--help-tool", action="store_true", help="print the tool's manual instead of running it")
+    s.set_defaults(fn=cmd_tool)
 
     s = sub.add_parser("kicad-api", help="enable/disable KiCad's IPC scripting API")
     s.add_argument("action", choices=["enable", "disable", "status"])
