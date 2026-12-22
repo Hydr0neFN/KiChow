@@ -1,5 +1,8 @@
 # kicad-intent-mcp
 
+[![ci](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/ci.yml)
+[![kicad-matrix](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/kicad-matrix.yml/badge.svg)](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/kicad-matrix.yml)
+
 Lets an AI draw KiCad schematics people can read, and lay out the board from the same design intent. Use it as a command
 line tool or as a local MCP server.
 
