@@ -3511,6 +3511,27 @@ def test_duplicate_reference_on_another_sheet_does_not_block_the_layout():
     assert two.read_bytes() == before
 
 
+def test_global_label_arrow_follows_the_signal():
+    """The arrow of a new global label comes from 'shape', else from the pin types; a GPIO stays bidirectional and
+    the answer says so."""
+    from copper_kicad.mcp import registry
+    pr = _two_sheets("shape")
+    ops = [{"op": "place", "lib_id": "Regulator_Linear:AMS1117-3.3", "ref": "U90", "at": [150, 100]},
+           {"op": "place", "lib_id": "Device:R", "ref": "R90", "at": [200, 100]},
+           {"op": "connect", "pin": "U90.VI", "net": "RAW_IN", "kind": "global"},
+           {"op": "connect", "pin": "U90.VO", "net": "RAIL_OUT", "kind": "global"},
+           {"op": "connect", "pin": "R90.1", "net": "SENSE", "kind": "global"},
+           {"op": "connect", "pin": "R90.2", "net": "DRIVE", "kind": "global", "shape": "output"}]
+    out = registry.call_tool("sch_apply", {"project": str(pr.pro), "sheet": "one.kicad_sch", "ops": ops, "layout": "keep",
+                                           "preview": False, "verify": False})
+    text = out["content"][0]["text"]
+    assert not out.get("isError"), text[:1500]
+    sch = O.load_sheet(pr, "one.kicad_sch", create=False)
+    got = {l["net"]: str(sexpr.value(l["node"], "shape", "")) for l in sch.labels() if l["kind"] == "global"}
+    assert got == {"RAW_IN": "input", "RAIL_OUT": "output", "SENSE": "bidirectional", "DRIVE": "output"}, got
+    assert text.count("is drawn bidirectional") == 1 and "label SENSE is drawn bidirectional" in text, text[:1500]
+
+
 def _run_all():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     only = [a for a in sys.argv[1:] if not a.startswith("-")]

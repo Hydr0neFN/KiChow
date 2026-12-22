@@ -205,7 +205,8 @@ ops (objects with "op"):
   optional ref ("R5" or "R?"), id, value, footprint, at [x,y] mm, rot 0/90/180/270, mirror x|y, unit (int|"all"; multi-unit
   parts default to all), fields {LCSC:...,MPN:...}, group (mcu|power|connector|passive), near (ref), dnp
 - connect: pin | pins [..], net — power nets (GND, +3V3, +5V, VBUS, VCC …, any power-library name) become power symbols,
-  others local labels; kind:'global' for nets shared between sheets ('hierarchical' needs a matching sheet pin
+  others local labels; kind:'global' for nets shared between sheets, with shape:'input'|'output'|'bidirectional' seen
+  from this sheet (left out: taken from the pin types, a GPIO stays bidirectional) ('hierarchical' needs a matching sheet pin
   on the parent sheet symbol, which Copper cannot add yet — you get a warning)
 - power: pin(s), net — force a power symbol (unknown names use a VCC/GND symbol with that value)
 - no_connect: pin | pins — X flag on unused pins (clears 'pin not connected' ERC)

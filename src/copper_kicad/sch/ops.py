@@ -30,7 +30,7 @@ EPS = 0.01
 OP_FIELDS = {
     "place": {"lib_id", "lcsc", "part", "provider", "spec", "ref", "id", "value", "footprint", "at", "rot", "mirror",
               "unit", "fields", "group", "near", "dnp", "body_style"},
-    "connect": {"pin", "pins", "net", "kind", "style"},
+    "connect": {"pin", "pins", "net", "kind", "style", "shape"},
     "power": {"pin", "pins", "net"},
     "no_connect": {"pin", "pins"},
     "wire": {"from", "to", "points"},
@@ -461,7 +461,7 @@ def _attach(ctx: Ctx, g: dict, net: str, style: str, kind: str = "local", shape:
     tip, out, si = g["xy"], g["out"], g["si"]
     ent = next((ctx.inline.get((si.ref, p["number"])) for p in g["pins"] if ctx.inline.get((si.ref, p["number"]))), None)
     if ent is not None and ent["net"] == net and style == "label":
-        r = _inline_wire(ctx, ent, kind)
+        r = _inline_wire(ctx, ent, kind, shape)
         if r:
             return r
     cur, how = ctx.net_at_pin(tip, si)
@@ -553,7 +553,7 @@ def _label_on_wire(ctx: Ctx, g: dict, net: str, kind: str, shape: str) -> str | 
     return None
 
 
-def _inline_wire(ctx: Ctx, ent: dict, kind: str) -> str | None:
+def _inline_wire(ctx: Ctx, ent: dict, kind: str, shape: str = "bidirectional") -> str | None:
     """Stacked chain link from auto-layout: a short vertical wire between the two pins + a label on it."""
     if ent["done"]:
         return f"{ent['a'][0]}.{ent['a'][1]} — {ent['b'][0]}.{ent['b'][1]} already wired ({ent['net']})"
@@ -579,7 +579,7 @@ def _inline_wire(ctx: Ctx, ent: dict, kind: str) -> str | None:
         ctx.expect.append({"same": [(sa.ref, pa["number"]), (sb.ref, pb["number"])]})
         return f"{sa.ref}.{pa['number']} — {sb.ref}.{pb['number']} wired"
     mid = [a[0], G.snap((a[1] + b[1]) / 2)]
-    ctx.sch.add_label(ent["net"], mid, 180, kind)
+    ctx.sch.add_label(ent["net"], mid, 180, kind, shape)
     ctx.expect.append({"pins": [(sa.ref, pa["number"]), (sb.ref, pb["number"])], "net": ent["net"], "local": kind == "local"})
     return f"{sa.ref}.{pa['number']} — {sb.ref}.{pb['number']} wired as {ent['net']}"
 
@@ -591,6 +591,20 @@ def _set_alternate(si: SymInst, number: str, alt: str):
                 if isinstance(e, list) and e and e[0] == "alternate":
                     p.remove(e)
             p.append([Sym("alternate"), alt])
+
+
+LABEL_SHAPES = ("input", "output", "bidirectional", "tri_state", "passive")
+
+
+def _signal_direction(groups: list[dict]) -> str | None:
+    """Arrow of a global/hierarchical label, seen from this sheet, from the electrical types of the pins it names:
+    a driver here makes it an output, only receivers an input. None: the pins do not tell (GPIO, passive parts)."""
+    types = {str(p.get("type") or "") for g in groups for p in g["pins"]}
+    if types & {"bidirectional", "tri_state"}:
+        return None
+    if types & {"output", "power_out", "open_collector", "open_emitter"}:
+        return "output"
+    return "input" if types & {"input", "power_in"} else None
 
 
 def op_connect(ctx: Ctx, op, force_power=False):
@@ -619,16 +633,25 @@ def op_connect(ctx: Ctx, op, force_power=False):
         here = {l["kind"] for l in ctx.sch.labels() if l["net"] == net}
         if "global" in here and "local" not in here:
             kind = "global"
+    shape = op.get("shape")
+    if shape is not None and shape not in LABEL_SHAPES:
+        raise ToolError(f"shape must be one of {', '.join(LABEL_SHAPES)}, got {shape}", code="BAD_OP",
+                        fix='{"op":"connect","pin":"U1.PA9","net":"MOTOR_EN","kind":"global","shape":"output"}')
     msgs = []
     all_groups = []
     for tok in _pins_of(op):
         groups, _ = ctx.resolve(tok)
         all_groups += groups
+    if style == "label" and kind != "local" and shape is None:
+        shape = _signal_direction(all_groups)
+        if shape is None:
+            ctx.warnings.append(f"{kind} label {net} is drawn bidirectional: its pins do not tell the direction. "
+                                f"If the signal goes one way, give shape 'input' or 'output' (seen from this sheet)")
     if style == "power":
         all_groups, rail_msgs = _power_rails(ctx, all_groups, net)
         msgs += rail_msgs
     for g in all_groups:
-        msgs.append(_attach(ctx, g, net, style, kind))
+        msgs.append(_attach(ctx, g, net, style, kind, shape or "bidirectional"))
     ctx.changed += msgs
 
 
