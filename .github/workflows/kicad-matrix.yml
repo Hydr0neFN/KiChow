@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+# a newer push replaces the run of an older one
+concurrency:
+  group: kicad-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pure:
     # No KiCad: version parsing, install selection, update check, ERC scale, capability gating against
@@ -41,18 +46,20 @@ jobs:
 
   kicad:
     # The official KiCad images (Debian based; pcbnew is importable from the system python3).
+    # The full suites take about 25 minutes in one process, so four shards share them (tests/run_suites.py).
+    name: kicad ${{ matrix.tag }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        # 10.0: newest 10.0.x, the supported target
+        # 10.0.6: the release with the ERC x100 report bug and the old zone filler
+        tag: ["10.0", "10.0.6"]
+        shard: ["1/4", "2/4", "3/4", "4/4"]
         include:
-          - tag: "10.0"        # newest 10.0.x: the supported target
-            required: true
-          - tag: "10.0.6"      # the release with the ERC x100 report bug and the old zone filler
-            required: true
           - tag: "9.0"         # view/verify only: `copper doctor` must say so and every edit must be refused
-            required: false
-    continue-on-error: ${{ !matrix.required }}
+            shard: "compat"
+    continue-on-error: ${{ matrix.tag == '9.0' }}
     container:
       image: kicad/kicad:${{ matrix.tag }}
       options: --user root
@@ -76,25 +83,20 @@ jobs:
           install -d -o kicad -g kicad /tmp/kicad-config /tmp/copper-home /tmp/home
       - run: runuser -u kicad -- env HOME=/tmp/home kicad-cli version
       - name: Compatibility suite
+        if: ${{ matrix.shard == '1/4' || matrix.shard == 'compat' }}
         working-directory: /tmp/src
         run: runuser -u kicad -- env HOME=/tmp/home python3 tests/test_compat.py
       - name: Compatibility table
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (matrix.shard == '1/4' || matrix.shard == 'compat') }}
         working-directory: /tmp/src
         run: runuser -u kicad -- env HOME=/tmp/home PYTHONPATH=src python3 -m copper_kicad doctor --json --fast --offline || true
       - name: Full suites (KiCad 10 only)
         # runs even when the compatibility suite failed, so one failure never hides the others
         if: ${{ !cancelled() && matrix.tag != '9.0' }}
         working-directory: /tmp/src
-        run: |
-          for t in protocol schematic verify pcb guided_route focus parts distribution; do
-            echo "::group::test_$t"
-            runuser -u kicad -- env HOME=/tmp/home python3 tests/test_$t.py || echo "test_$t failed" >> /tmp/failed
-            echo "::endgroup::"
-          done
-          if [ -f /tmp/failed ]; then cat /tmp/failed; exit 1; fi
+        run: runuser -u kicad -- env HOME=/tmp/home python3 tests/run_suites.py --shard ${{ matrix.shard }} --jobs 2
       - name: Record the kicad-cli command tree
-        if: always()
+        if: ${{ always() && (matrix.shard == '1/4' || matrix.shard == 'compat') }}
         working-directory: /tmp/src
         run: |
           runuser -u kicad -- env HOME=/tmp/home PYTHONPATH=src python3 - <<'PY'
