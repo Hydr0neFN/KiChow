@@ -80,7 +80,9 @@ RULES: list[tuple[str, str, str]] = [
      "Put a net label on important wired nets as well, so a reader can match names and double-check."),
     ("C4", "Global and hierarchical labels",
      "To the reader global and hierarchical labels are equal: use hierarchical labels for sheets on the block "
-     "diagram, global labels for nets that truly go everywhere."),
+     "diagram, global labels for nets that truly go everywhere. The arrow shows the real direction, seen from the "
+     "sheet: a supply that comes in is an input. Bidirectional is only for two-way signals such as SDA. "
+     "`sch_apply` refuses a new global label whose direction is not known."),
     ("C5", "Inter-sheet references",
      "On a multi-sheet design turn on inter-sheet references (Schematic Setup > General > Formatting) so every "
      "global label says which sheet(s) its net goes to."),
