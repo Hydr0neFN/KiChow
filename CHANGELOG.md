@@ -9,7 +9,7 @@ All notable changes to Copper for KiCad are documented here. The format follows
 ### Added
 
 - Design intent: the symbol field `Serves`, the tool `intent`, and its use in sheet layout and board placement.
-- `sch_second_look`: optional advice from a decision model, off by default. Only the user config can turn it on.
+- `sch_second_look`: optional advice from a decision model (Google's `gemini-decision-2`), off by default. Only the user config can turn it on.
 - `copper tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.
 - Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
 

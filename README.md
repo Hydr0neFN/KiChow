@@ -29,6 +29,14 @@ Both run the same tools on your own computer.
 
 The setup page and Copper Canvas are web pages for your own browser. They listen on 127.0.0.1 only, and only while you use them.
 
+## Does it need an outside server?
+
+No. Drawing, layout, routing, ERC, DRC, renders and fab files all run on your computer with your own KiCad. This project has no
+server and no account. Some features use the internet: part search and download, the one-time Freerouting download, and the
+second look if you turn it on. [Privacy](#privacy) has the full list.
+
+The AI is separate: if your AI app uses a cloud model, that app sends the model what the tools return, pictures included.
+
 ## What design intent changes
 
 The same RS-485 node, laid out by the same engine. The netlist cannot say which of the 100 nF capacitors on +5V belongs to
@@ -54,24 +62,22 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 - **Silkscreen that names the right part.** A reference that stands nearer to another part is moved. If there is no room it is
   reported as `SILK_MISLEADING`.
 - **An optional second look.** A small decision model checks close-ups of the sheet for overlaps and loose parts. It is off by
-  default, it only advises, and nothing needs it. Use Google's Decisions API or your own server ([setup](docs/CONFIG.md#second-look)).
+  default, it only advises, and nothing needs it. The model used and measured here is Google's `gemini-decision-2`, with your own
+  API key ([setup](docs/CONFIG.md#second-look)).
 
 ### How good is the second look?
 
 Measured on the sheets of 10 public designs, each with 4 faults put in on purpose (text on text, part on part, a wire through a
 part, a part off its wire). Every fault was then looked for in the close-ups that show it.
 
-| | Decision 2 | Decision 1 |
-|---|---|---|
-| Fault found and named correctly | 38 of 40 | 23 of 40 |
-| Fault flagged under any name | 39 of 40 | 28 of 40 |
-| Good close-ups flagged by mistake | 1 of 97 | 9 of 97 |
-| Time per sheet (median) | about 15 s | about 9 s |
+| | Google `gemini-decision-2` |
+|---|---|
+| Fault found and named correctly | 38 of 40 |
+| Fault flagged under any name | 39 of 40 |
+| Good close-ups flagged by mistake | 1 of 97 |
+| Time per sheet (median) | about 15 s |
 
-Use Decision 2, the default. Decision 1 never named a loose part. A self-hosted OpenJev was measured on 80 single close-ups, half
-of them with a fault. It found 24 of 40 faults and flagged 17 of 40 good ones, which is close to guessing. Decision 2 got 36 of 40 and 1 of 40
-on the same pictures. Measure your own server before you trust it.
-The faults are synthetic, so expect lower numbers on real mistakes.
+The faults are synthetic, so expect lower numbers on real mistakes. If you use your own server, measure it before you trust it.
 
 ## Install
 
@@ -124,9 +130,9 @@ The server has 33 tools and works with any MCP app and any model. The model is y
 
 ## Privacy
 
-Copper runs on your machine. Your designs stay there, and there is no telemetry. It goes online only to:
+Copper runs on your machine and has no telemetry. Your AI app may send tool results to its own model. Copper itself goes online only to:
 
-- send pictures of a schematic to the server you name, if you turn on the second look (off by default)
+- send pictures of a schematic to Google (`gemini-decision-2`) or to a server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
 - check for a newer KiCad (gitlab.com) during `setup` and `doctor`; `COPPER_NO_UPDATE_CHECK=1` turns that off
 - download Freerouting (GitHub) and a Java runtime (Adoptium), about 120 MB once, when you ask for autorouting

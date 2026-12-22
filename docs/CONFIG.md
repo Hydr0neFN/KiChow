@@ -115,8 +115,8 @@ It sends pictures of the schematic to the server that you name. Turn it on in `$
 {"second_look": {"provider": "options", "url": "http://192.168.1.20:8097", "key_env": "MY_SERVER_KEY"}}
 ```
 
-- `decisions` is Google's Decisions API. The default model is `gemini-decision-2`; `"model": "gemini-decision-1"` also works.
-- `options` is a server of your own, for example one that runs OpenJev. Copper sends `POST <url>/v1/decision` with
+- `decisions` is Google's Decisions API. The model is `gemini-decision-2`, the one measured in the README.
+- `options` is a server of your own. Copper sends `POST <url>/v1/decision` with
   `{"question", "options": ["yes: ...", "no: ..."], "images": [{"mime_type", "data"}], "private": true}` and reads
   `{"probs": {"<option>": 0.0-1.0}, "backend": "<who answered>"}`. `key_env` is optional and is sent as a bearer token.
 
