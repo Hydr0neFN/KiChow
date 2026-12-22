@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import re
 
+from .. import intent as INTENT
 from . import holes as _holes
 
 GROUND_RE = re.compile(r"^/?(.*/)?(GND\w*|\w*GND|VSS\w*|0V|EARTH|COM)$", re.I)
@@ -201,6 +202,18 @@ def classify(parts: list[Part]):
     crystals = [p for p in parts if p.role == "crystal"]
     conns = [p for p in parts if p.role == "connector"]
     caps = []
+    # stated intent first (field Serves='U1.VIN'): the part hugs that pad, whatever the heuristics below would pick
+    by_ref = {p.ref: p for p in parts}
+    for p in parts:
+        t = INTENT.parse((p.d.get("fields") or {}).get(INTENT.FIELD, ""))
+        q = by_ref.get(t[0]) if t else None
+        if q is None or q is p or p.fixed or p.role != "other":
+            continue
+        pad = next((pd for pd in q.pads if pd.get("net") in p.nets
+                    and INTENT.pin_matches(t[1], pd.get("num"), pd.get("fn") or "")), None)
+        if pad is not None:
+            p.role = "decap" if p.prefix() == "C" and any(is_ground(n) for n in p.nets) else "attached"
+            p.anchor = (q, pad)
     # two-terminal parts
     for p in parts:
         if p.role != "other" or len(p.pads) not in (2, 3) or p.fixed:

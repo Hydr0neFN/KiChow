@@ -231,7 +231,7 @@ def polish(pr, before_uuids=None, drc_before=None, while_open="refuse", all_trac
         if o["op"] == "polish":
             out.update({k: v for k, v in r.items() if k != "steps"})
         else:
-            out["silk"] = {k: r[k] for k in ("moved", "crowded", "hidden", "shrunk", "bad_after") if r.get(k)}
+            out["silk"] = {k: r[k] for k in ("moved", "crowded", "hidden", "shrunk", "bad_after", "misleading") if r.get(k)}
     d = board.drc(pr, parity=True)
     if d["errors"] > drc_before["errors"] or d["unconnected"] > drc_before["unconnected"]:
         pr.pcb.write_bytes(saved)           # byte-for-byte: the polish result was worse

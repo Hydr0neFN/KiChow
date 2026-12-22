@@ -4,6 +4,21 @@ All notable changes to Copper for KiCad are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [kicad-intent-mcp] - fork of Copper 1.1.1 (0c1b033)
+
+### Added
+
+- Design intent: the symbol field `Serves`, the tool `intent`, and its use in sheet layout and board placement.
+- `sch_second_look`: optional advice from a decision model, off by default. Only the user config can turn it on.
+- Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
+
+### Changed
+
+- Sheet layout: driven connectors are titled OUTPUT, mounting holes get their own block, unplaced small parts stand in one
+  column, and one global name drawn with two arrow shapes is printed once.
+- Tool catalogue: the short texts of `sch_tidy` and `fab_export` match their arguments again.
+- License: Apache-2.0 for the additions; Copper's code stays under MIT.
+
 ## [Unreleased]
 
 ### Added

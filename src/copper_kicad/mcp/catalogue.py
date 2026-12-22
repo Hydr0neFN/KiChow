@@ -146,13 +146,14 @@ with number, name, type and its net) | nets (net -> ['REF.PIN', ...], KiCad's fu
 unconnected (pins ERC will flag, each with a ready fix). filter = case-insensitive substring.
 Example: sch_read(query='pins', ref='U1') · sch_read(query='nets', filter='USB')""")
 
-slim("sch_tidy", "blocks,dry_run,force,frames,paper,preview,project,route,sheet,style,title_block,while_open",
+slim("sch_tidy", "blocks,dry_run,force,frames,paper,preview,project,route,sheet,style,symfix,title_block,while_open",
      """Re-draw a schematic sheet so it reads like a hand-drawn professional sheet WITHOUT changing the circuit: titled
 functional blocks in signal-flow order, support parts wired at the pin they serve, decoupling caps at their IC,
 supplies up and grounds down, smallest paper that fits, title block filled. Nothing is written unless KiCad's netlist
 of the whole project is identical before and after and ERC reports nothing new. A sheet wired by hand is left alone
 unless force=true; sheets with sheet symbols, buses or several instances are refused.
-blocks=[{id: anchor ref, title, note, members}] are optional hints; style 'pro' (default) | 'labels'.
+blocks=[{id: anchor ref, title, note, members}] are optional hints; style 'pro2' (default) | 'pro' | 'labels'. A refused
+style falls back to a simpler one (`style_used`).
 Example: sch_tidy() · sch_tidy(sheet='power.kicad_sch', dry_run=true) · sch_tidy(blocks=[{"id":"U2","title":"MCU"}])""")
 
 slim("pcb_read", "drc,limit,net,project,refs,source,what",
@@ -273,14 +274,15 @@ provider's drawing, 'stock' fails if there is no stock fit. Footprint pads are c
 KiCad itself loads the result. preview=true returns pictures of the symbol and footprint.
 Example: parts_import(part='C165948')""")
 
-slim("fab_export", "assembly,layers,out_dir,profile,project,waive",
+slim("fab_export", "assembly,boards,check_stock,layers,out_dir,profile,project,waive",
      """Produce the order pack for a PCB fab in <project>/copper-out/fab/: Gerbers + drill zipped, a BOM CSV and a placement
 CSV, in the format of a fab PROFILE (omit `profile` for the project's configured one; profile='list' shows every
 available profile with its rules and exports nothing; 'generic' suits any fab).
 It first runs ERC + DRC and REFUSES (FAB_BLOCKED, each blocker with its fix) on ERC errors, DRC errors, unrouted nets,
 parity issues, no outline, an empty board and, where the profile needs them, parts without a part number.
 waive=[codes] ONLY for what the user consciously accepts: 'erc','drc','unrouted','parity','parts','outline','empty',
-'all'. assembly=false skips BOM + placement (bare boards). Returns paths, board facts, fee estimate and order notes.
+'stock','all'. assembly=false skips BOM + placement (bare boards). Low stock for `boards` boards (default 5) only warns.
+Returns paths, board facts, fee estimate and order notes.
 Examples: fab_export() · fab_export(profile='generic') · fab_export(assembly=false)""")
 
 slim("library", "action,dry_run,filters,fp_id,kind,lib,lib_id,limit,pins,project,query",
@@ -299,3 +301,12 @@ design rules the project gets (default: the configured one). board_size: [width_
 outline. dir: the parent folder (the project goes in dir/<name>), or the project folder itself when it ends in
 <name>; default Documents/Copper/<name>. KiCad re-loads the files (ERC + DRC) before success is reported.
 Example: project_create(name='usb-sensor', board_size=[50,30])""")
+
+slim("intent", "action,project,while_open,write",
+     """Design intent: which pin each support part serves (symbol field Serves='U1.VIN' or 'U1.VIN <=3mm').
+Layout and placement put the part there. State it when placing: sch_apply set_field, field 'Serves'.
+check: broken or missing statements, measured distances. infer: proposals from the drawn wires.""")
+
+slim("sch_second_look", "project,sheet",
+     """Optional advice: a decision model checks close-ups of the sheets for overlaps and loose parts. Confirm
+with render(crop=...). Off until the user's config sets second_look.""")

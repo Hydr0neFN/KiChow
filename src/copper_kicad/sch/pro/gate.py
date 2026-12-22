@@ -299,6 +299,15 @@ def inventory(sch: Schematic, nl: dict) -> tuple[dict, set]:
     return inv, orphans
 
 
+def same_names(before: set, after: set) -> bool:
+    """A global label drawn with two arrow shapes (in at one part, out at the other) names its net once: the sheet may
+    keep only one of the shapes. Nothing else may go and nothing may be new; a hierarchical label keeps its shape,
+    the sheet pin above depends on it."""
+    def key(e):
+        return e[:2] if e[1] == "global" else e
+    return after <= before and {key(e) for e in before} == {key(e) for e in after}
+
+
 def special_items(sch: Schematic) -> dict:
     return {k: len(sch.items(k)) for k in ("bus", "bus_entry", "sheet", "directive_label", "netclass_flag", "rule_area")
             if sch.items(k)}
@@ -569,7 +578,7 @@ def check(pr, b: Baseline, text: str, sheet_path: str | None = None, canonicaliz
         inv = inventory(sch, nl)
         for net in sorted(set(inv[0]) | set(b.inv[0])):
             x, y = b.inv[0].get(net, set()), inv[0].get(net, set())
-            if x != y:
+            if x != y and not same_names(x, y):
                 reasons.append(f"G3 names on net {net}: lost {sorted(n for n, _, _ in x - y)}, new {sorted(n for n, _, _ in y - x)}")
         if inv[1] != b.inv[1]:
             reasons.append(f"G3 names on wires without pins would change: {sorted(str(x[0]) for x in inv[1] ^ b.inv[1])[:6]}")

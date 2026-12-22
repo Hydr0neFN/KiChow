@@ -552,8 +552,14 @@ def op_silk_tidy2(b, a, ctx):
         r = info[ref]
         return probs(ref, texts[ref][1], r["h"], r["angle"])
 
-    targets = [r["ref"] for r in extra["refs"] if r["visible"] and not r["locked"] and not r.get("board_only")
-               and (not only or r["ref"] in only) and bad_now(r["ref"])]
+    def misleads(ref, box):
+        return silkcheck.misleads(scene, ref, box, info[ref]["side"])
+
+    mine = [r["ref"] for r in extra["refs"] if r["visible"] and not r["locked"] and not r.get("board_only")
+            and (not only or r["ref"] in only)]
+    targets = [ref for ref in mine if bad_now(ref)]
+    # readable, but the reader takes it for the name of the part next to it
+    wrong = [ref for ref in mine if ref not in targets and misleads(ref, texts[ref][1])]
 
     def candidates(ref, w, h):
         c = scene.courts[ref]["box"]
@@ -589,6 +595,8 @@ def op_silk_tidy2(b, a, ctx):
             grown = [box[0] - 0.12, box[1] - 0.12, box[2] + 0.12, box[3] + 0.12]
             if any(silkcheck.hit(grown, p) for p in scene.pads[side]):
                 pen += 3.0
+            if misleads(ref, box):
+                pen += 10.0
             if best is None or pen < best[0]:
                 best = (pen, x, y, ang, box, pr)
             if ranked is not None and not pr:
@@ -626,7 +634,7 @@ def op_silk_tidy2(b, a, ctx):
     plan.sort()
     moved, crowded, shrunk, hidden = [], [], [], []
 
-    def seat(ref):
+    def seat(ref, own_only=False):
         t = fps[ref].Reference()
         orig = (t.GetPosition(), t.GetTextAngleDegrees(), t.GetTextSize(), t.GetTextThickness())
         w, h = dims(t)
@@ -648,9 +656,11 @@ def op_silk_tidy2(b, a, ctx):
                 t.SetTextThickness(orig[3])
         # the planned box is an estimate (justification, stroke width, keep-upright): seat, then judge the
         # box pcbnew really draws, and fall through to the next clean candidate when it is not clean
+        if own_only:
+            ranked = [c for c in ranked if not misleads(ref, c[4])]
         for cand in ranked[:8]:
             box = apply(t, cand[1], cand[2], cand[3])
-            if not probs(ref, box, height, cand[3]):
+            if not probs(ref, box, height, cand[3]) and not (own_only and misleads(ref, box)):
                 info[ref]["h"], info[ref]["angle"] = height, cand[3]
                 texts[ref] = (info[ref]["side"], box)
                 return True
@@ -677,6 +687,12 @@ def op_silk_tidy2(b, a, ctx):
             elif not ok and ref in moved:
                 moved.remove(ref)
                 crowded.append(ref)
+    for _ in range(2):           # a second round: the first may have cleared the spot another one needs
+        for ref in mine:
+            if ref in crowded or not misleads(ref, texts[ref][1]):
+                continue
+            if seat(ref, own_only=True) and ref not in moved:
+                moved.append(ref)
     if hide == "auto":
         budget = int(0.15 * n_refs) - hidden0
         for ref in list(crowded):
@@ -688,9 +704,11 @@ def op_silk_tidy2(b, a, ctx):
             hidden.append(ref)
             budget -= 1
     still = sorted(r["ref"] for r in extra["refs"] if r["ref"] in texts and not r.get("board_only") and bad_now(r["ref"]))
+    lost = {ref: misleads(ref, texts[ref][1]) for ref in mine if ref in texts}
+    lost = {ref: o for ref, o in sorted(lost.items()) if o}
     if moved or hidden or shrunk:
         ctx["modified"] = True
-    return {"moved": sorted(moved), "crowded": sorted(crowded), "shrunk": sorted(shrunk), "hidden": sorted(hidden),
+    return {"misleading_before": len(wrong), "misleading": lost, "moved": sorted(moved), "crowded": sorted(crowded), "shrunk": sorted(shrunk), "hidden": sorted(hidden),
             "bad_before": len(targets), "bad_after": still, "min_size": min_size}
 
 

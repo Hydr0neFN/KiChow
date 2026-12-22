@@ -678,7 +678,8 @@ def test_nothing_the_agent_reads_names_a_model_or_a_client():
         rel = f.relative_to(SRC / "copper_kicad").as_posix()
         if rel.startswith(("install/", "link/")) or rel == "cli.py":
             continue
-        if rel in ("agent/drivers/anthropic_api.py", "agent/drivers/openai_compat.py", "agent/drivers/claude_code.py", "agent/drivers/codex.py"):
+        if rel in ("agent/drivers/anthropic_api.py", "agent/drivers/openai_compat.py", "agent/drivers/claude_code.py", "agent/drivers/codex.py",
+                   "review/look_providers.py"):         # the optional second look: default address and model of one service
             continue                                    # one provider's / one CLI's adapter each; their kinds stay neutral
         for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if _PRODUCTS.search(line) and "anthropic/alwaysLoad" not in line:

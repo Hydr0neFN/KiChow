@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ... import intent as INTENT
 from ... import sexpr
 from .. import layout as LAY
 from .. import ops as O
@@ -233,6 +234,19 @@ class Design:
             ds.append((min(((px - x) ** 2 + (py - y) ** 2) ** 0.5 for px, py in pts), _refkey(a), a))
         return min(ds)[2]
 
+    def _serves(self, c: str):
+        """(ref, net) of the pin part `c` states to serve, or None (no field, unknown pin, no shared net)."""
+        t = INTENT.parse(self.units[c][0].field(INTENT.FIELD))
+        if not t or t[0] not in self.units or t[0] == c:
+            return None
+        mine = set(self.pins_of[c].values())
+        for u in self.units[t[0]]:
+            for p in u.pins_world():
+                k = self.pins_of[t[0]].get(p["number"])
+                if k is not None and k in mine and INTENT.pin_matches(t[1], p["number"], p["name"]):
+                    return t[0], k
+        return None
+
     # ── detection ──
     def _detect(self):
         comps, pins_of, ptypes, v = self.comps, self.pins_of, self.ptypes, self.view
@@ -248,8 +262,11 @@ class Design:
         sup = {k for k in v.nets if supplyish(k)}
         self.supplyish = sup
 
+        def is_hole(r):
+            return "MountingHole" in comps[r]["lib_id"]
+
         def is_small(r):
-            return prefix(r) in SMALL and self.npins(r) <= 4
+            return (prefix(r) in SMALL and self.npins(r) <= 4) or is_hole(r)
         anchors = sorted((r for r in comps if not is_small(r)), key=_refkey)
         smalls = sorted((r for r in comps if is_small(r)), key=_refkey)
         net_refs = {k: {p[0] for p in ln.pins} for k, ln in v.nets.items()}
@@ -340,6 +357,34 @@ class Design:
                 k = power_feed(c)
                 if k is not None:
                     feed_of[c] = k
+
+        def drives_load(c):
+            """The design switches or drives one of the connector's pins: a load hangs there, although the supply for
+            that load is on the next pin. A reverse-polarity FET is no load switch: no part drives its gate."""
+            for k in sorted(k for k in set(pins_of[c].values()) if k != feed_of.get(c) and k in v.nets and self.conn(k)):
+                if k in sup:
+                    continue
+                for r, p in sorted(v.nets[k].pins):
+                    if r == c:
+                        continue
+                    t = ptypes.get((r, p), "")
+                    if r not in smalls_set and not is_conn(r) and not is_reg(r) and \
+                            any(x in t for x in ("output", "open_", "tri_state", "bidirectional")):
+                        return True
+                    if prefix(r) == "Q" and _PIN_DRAIN.match(pname.get((r, p), "")):
+                        gates = {g for q, g in pins_of[r].items() if _PIN_GATE.match(pname.get((r, q), ""))}
+                        for g in hop(gates, {"R"}, 1) - sup - fed - set(pins_of[c].values()):
+                            if any(a not in smalls_set and not is_conn(a) and not is_reg(a) for a in net_refs.get(g, ())):
+                                return True
+            return False
+        # with another connector feeding the design, a driven one is an output (a USB port stays what it is)
+        loads = {c for c in feed_of if "USB" not in (comps[c]["lib_id"] + " " + comps[c]["value"]).upper()
+                 and drives_load(c)}
+        if loads and len(loads) < len(feed_of):
+            for c in loads:
+                del feed_of[c]
+        else:
+            loads = set()
         parent: dict = {}
         for a in anchors:
             s = set(sig(a))
@@ -374,7 +419,18 @@ class Design:
         for r, h in self.hints.items():
             if h in comps and r in comps:
                 hint_anchor[r] = h
+        # stated intent (field Serves='U1.VIN'): the part belongs at that pin, whatever else shares its nets
+        served: dict = {}
         for s in smalls:
+            t = self._serves(s)
+            if t and s not in hint_anchor:
+                served[s] = t
+                hint_anchor[s] = t[0]
+                if t[0] in anchors:
+                    role[s] = {"anchor": t[0], "via": t[1]}
+        for s in smalls:
+            if s in role:
+                continue
             if s in hint_anchor and hint_anchor[s] in anchors:
                 nets_s = sig(s) or list(pins_of[s].values())
                 via = next((k for k in nets_s if hint_anchor[s] in net_refs.get(k, ())), nets_s[0] if nets_s else None)
@@ -428,6 +484,9 @@ class Design:
                                 nxt.append(k2)
                 front = nxt
         chains()
+        for s, (a, k) in served.items():      # serves a small part (the output cap at the inductor): same block as it
+            if s not in role and a in role:
+                role[s] = {"anchor": role[a]["anchor"], "via": k}
         by_rail: dict = {}
         for s in smalls:
             if s in role or any(p in role for k in sig(s) for p in net_refs[k]):
@@ -444,6 +503,9 @@ class Design:
             srcs = [a for a in users if is_reg(a) and any(
                 pins_of[a][p] == rail and "power_out" in ptypes.get((a, p), "") for p in pins_of[a])]
             ins = [a for a in users if is_reg(a) and a not in srcs]
+            if any(prefix(c) == "C" and rail in pins_of[c].values() and c in role and role[c]["anchor"] in srcs
+                   for c in served):
+                srcs = []                            # the source has its stated output cap
             cons = [a for a in users if not is_reg(a) and not is_conn(a) and a not in parent] or \
                    [a for a in users if a not in srcs and a not in ins]
             cons.sort(key=lambda a: (-self.npins(a), _refkey(a)))
@@ -487,7 +549,7 @@ class Design:
         # where the supply is made
         regs = [a for a in anchors if is_reg(a)] or sorted(feed_of, key=_refkey)
         for s in smalls:
-            if s in role or s in hint_anchor:
+            if s in role or s in hint_anchor or is_hole(s):
                 continue
             ks = [k for k in pins_of[s].values() if k in v.nets]
             if ks and all(k in sup for k in ks) and regs:
@@ -514,7 +576,7 @@ class Design:
             if s in role:
                 blocks[root(role[s]["anchor"])]["sats"].append(s)
             else:
-                blocks.setdefault("_misc", {"anchors": [], "sats": []})["sats"].append(s)
+                blocks.setdefault("_holes" if is_hole(s) else "_misc", {"anchors": [], "sats": []})["sats"].append(s)
         def is_mcu(a):
             return bool(_MCU.search(comps[a]["lib_id"] + " " + comps[a]["value"]))
         main = max(anchors, key=lambda a: (not is_conn(a) and not is_reg(a), is_mcu(a), self.npins(a), a)) if anchors else None
@@ -526,6 +588,8 @@ class Design:
             if key == "_misc":
                 tp = all(prefix(x) == "TP" for x in b["sats"])
                 kind, title, rank = "misc", "TEST POINTS" if tp else "MISC", 9
+            elif key == "_holes":
+                kind, title, rank = "misc", "MOUNTING HOLES", 9
             elif is_reg(key):
                 ins_ = sorted({self.text(k) for k in reg_in.get(key, ())} - {""})
                 outs_ = sorted({self.text(k) for k in reg_out.get(key, ()) if k in rails} - {""}) or \
@@ -538,7 +602,8 @@ class Design:
                 kind, rank = ("input", 0) if feeds else ("io", 4)
                 gives = not feeds and any(k in sourced and k in rails and not gndish(k) for k in pins_of[key].values()) \
                     and len(set(sig(key))) <= 3
-                title = _conn_title(key, comps[key], [self.text(k) for k in pins_of[key].values()], feeds, gives)
+                title = _conn_title(key, comps[key], [self.text(k) for k in pins_of[key].values()], feeds, gives,
+                                    key in loads)
             elif key == main:
                 kind, rank = "main", 2
                 title = ("MCU  " if is_mcu(key) else _func(comps[key])) + _short(val)
@@ -632,6 +697,8 @@ class Design:
 
 _PIN_IN = re.compile(r"^(VIN|IN|VI|VCC|VDD|VBAT|VBUS|V\+|VS|PVIN|AVIN)\d*$", re.I)
 _PIN_OUT = re.compile(r"^(VOUT|OUT|VO|SW|LX|OUTPUT)\d*$", re.I)
+_PIN_DRAIN = re.compile(r"^(D|DRAIN|C|COLLECTOR)\d*$", re.I)
+_PIN_GATE = re.compile(r"^(G|GATE|B|BASE)\d*$", re.I)
 _FUNC = (("Amplifier", "AMPLIFIER"), ("Analog_ADC", "ADC"), ("Analog_DAC", "DAC"), ("Sensor", "SENSOR"),
          ("Driver_Motor", "MOTOR DRIVER"), ("Driver", "DRIVER"), ("Memory", "MEMORY"), ("Battery_Management", "BATTERY"),
          ("Interface_USB", "USB"), ("Interface_UART", "UART"), ("Interface_CAN", "CAN"), ("Interface", "INTERFACE"),
@@ -698,7 +765,8 @@ def _wordy(val: str) -> bool:
         and bool(re.search(r"[A-Za-z]{2}", v))
 
 
-def _conn_title(ref: str, comp: dict, nets: list, feeds: bool, gives: bool = False) -> str:
+def _conn_title(ref: str, comp: dict, nets: list, feeds: bool, gives: bool = False,
+                load: bool = False) -> str:
     val = str(comp["value"])
     blob = (val + " " + comp["lib_id"]).upper()
     ns = {n.upper().lstrip("/") for n in nets if n}
@@ -721,6 +789,8 @@ def _conn_title(ref: str, comp: dict, nets: list, feeds: bool, gives: bool = Fal
     name = val if _wordy(val) else what
     if feeds:
         return "POWER INPUT  " + (name or ref)
+    if load:
+        return "OUTPUT  " + (name or ref)
     return (name if name == "GPIO HEADER" else "CONNECTOR  " + name) if name else f"CONNECTOR  {ref}"
 
 

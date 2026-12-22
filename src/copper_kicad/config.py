@@ -24,12 +24,18 @@ Keys::
           "part_field": null                # schematic field holding the supplier part number
         }                                   #   (null = the first provider's own field, e.g. "LCSC")
       },
-      "fab": {"profile": "jlcpcb"}          # a built-in profile or one in $COPPER_HOME/fabs, <project>/.copper/fabs
+      "fab": {"profile": "jlcpcb"},         # a built-in profile or one in $COPPER_HOME/fabs, <project>/.copper/fabs
+      "second_look": {                      # USER file only; off while provider is null (review/look_providers.py)
+        "provider": null,                   # "decisions" (hosted) or "options" (your own server)
+        "url": null, "model": null,         # null = the provider's default
+        "key_env": null                     # the NAME of the environment variable that holds the key
+      }
     }
 
 Provider modules are Python code, so `provider_paths` in a PROJECT file is ignored (with a warning in
 copper_status) unless the USER file says "allow_project_providers": true: opening somebody else's project
-must never run their code.
+must never run their code. `second_look` in a PROJECT file is ignored the same way: it decides where pictures
+of the design and an API key are sent.
 
 A broken file never crashes a tool: it raises ToolError(code='BAD_CONFIG') naming the file, the line and
 the fix. Paths inside a config file are relative to the project folder (project file) or $COPPER_HOME
@@ -63,6 +69,7 @@ DEFAULTS: dict = {
         },
     },
     "fab": {"profile": "jlcpcb"},
+    "second_look": {"provider": None, "url": None, "model": None, "key_env": None},
 }
 
 # key path -> (type check, human description of what is accepted)
@@ -81,6 +88,11 @@ _SCHEMA = {
     "parts.policy.part_field": ("opt_str", 'a schematic field name such as "MPN", or null'),
     "fab": (dict, "an object"),
     "fab.profile": ("name", 'a fab profile name such as "jlcpcb", "pcbway", "oshpark" or "generic"'),
+    "second_look": (dict, "an object (only honoured in $COPPER_HOME/config.json)"),
+    "second_look.provider": ("opt_str", '"decisions", "options" or null (off)'),
+    "second_look.url": ("opt_str", "an address, or null"),
+    "second_look.model": ("opt_str", "a model name, or null"),
+    "second_look.key_env": ("opt_str", "the name of an environment variable, or null"),
 }
 _PATH_KEYS = ("parts.catalogue", "parts.provider_paths")
 
@@ -268,6 +280,9 @@ def load(pr=None, overrides: dict | None = None) -> Config:
                 warnings.append(f"{path}: parts.provider_paths ignored — a project file may not load provider code. "
                                 f"Move it to {user_file()}, or set \"allow_project_providers\": true there")
                 lp.pop("provider_paths")
+        if i > 0 and layer.pop("second_look", None) is not None:
+            warnings.append(f"{path}: second_look ignored — a project file may not choose where pictures and keys are sent. "
+                            f"Set it in {user_file()}")
         _merge(data, _absolutize(layer, base))
         sources.append(str(path))
     if overrides:

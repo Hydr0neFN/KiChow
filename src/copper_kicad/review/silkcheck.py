@@ -139,6 +139,23 @@ def problems(scene, ref, box, side="top", height=1.0, angle=0.0, texts=None):
     return out
 
 
+def gap(a, b):
+    """Distance between two boxes (0 when they touch)."""
+    return math.hypot(max(a[0] - b[2], b[0] - a[2], 0.0), max(a[1] - b[3], b[1] - a[3], 0.0))
+
+
+def misleads(scene, ref, box, side="top", tol=0.1):
+    """The part this reference would be read as naming, when that is not its own: another part on the same side is
+    nearer to the text than the part it belongs to. None when the text stands nearest to its own part."""
+    own = scene.courts.get(ref)
+    if not own:
+        return None
+    mine = gap(box, own["box"])
+    near = min(((gap(box, c["box"]), r2) for r2, c in scene.courts.items() if r2 != ref and c["side"] == side),
+               default=None)
+    return near[1] if near and near[0] + tol < mine else None
+
+
 def own_silk_hits(scene, ref, box, side="top"):
     n = 0
     for s in scene.silk[side]:
@@ -157,7 +174,7 @@ def via_hits(scene, box):
 def evaluate(extra):
     """-> {'visible': n, 'hidden': n, 'bad': {ref: [reasons]}} over every reference on the board."""
     sc = Scene(extra)
-    bad, vis, hid = {}, 0, 0
+    bad, vis, hid, wrong = {}, 0, 0, {}
     for r in extra.get("refs") or []:
         if r.get("board_only"):
             continue          # mounting holes and other board-only items carry no designator by design
@@ -168,4 +185,7 @@ def evaluate(extra):
         pr = problems(sc, r["ref"], r["box"], r["side"], r.get("h", 1.0), r.get("angle", 0.0))
         if pr:
             bad[r["ref"]] = pr
-    return {"visible": vis, "hidden": hid, "bad": bad}
+        other = misleads(sc, r["ref"], r["box"], r["side"])
+        if other:
+            wrong[r["ref"]] = other
+    return {"visible": vis, "hidden": hid, "bad": bad, "misleading": wrong}

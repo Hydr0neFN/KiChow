@@ -7,9 +7,10 @@ name = "copper-kicad"
 version = "1.1.1"
 description = "Copper for KiCad — the MCP server that lets any AI agent design real, orderable KiCad boards (LCSC/JLCPCB by default; any parts vendor and PCB fab by configuration)."
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0 AND MIT"
+license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.10"
-authors = [{ name = "Clay Nicholson" }]
+authors = [{ name = "Clay Nicholson" }, { name = "Hydr0neFN" }]
 keywords = ["kicad", "mcp", "pcb", "eda", "lcsc", "jlcpcb", "pcbway", "oshpark", "gerber", "bom", "model-context-protocol"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -35,13 +36,12 @@ copper-kicad = "copper_kicad.cli:main"
 copperw = "copper_kicad.cli:main"
 
 [project.urls]
-Homepage = "https://coppereda.com"
-Repository = "https://github.com/claynicholson/copper-kicad-mcp"
-Issues = "https://github.com/claynicholson/copper-kicad-mcp/issues"
-Changelog = "https://github.com/claynicholson/copper-kicad-mcp/blob/main/CHANGELOG.md"
+Repository = "https://github.com/Hydr0neFN/kicad-intent-mcp"
+Issues = "https://github.com/Hydr0neFN/kicad-intent-mcp/issues"
+Upstream = "https://github.com/claynicholson/copper-kicad-mcp"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/copper_kicad"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/copper_kicad", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src/copper_kicad", "README.md", "LICENSE", "LICENSES", "NOTICE", "pyproject.toml"]

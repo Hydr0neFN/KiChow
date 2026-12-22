@@ -561,7 +561,16 @@ def layout_pro(sch: Schematic, D: Design, pr_name: str, use_router: bool = True,
     for k in sorted(v.nets, key=lambda k: (not D.is_gnd(k), D.text(k), k)):
         ln = v.nets[k]
         rail = k in D.rails
-        aliases = ln.names if rail else ln.names[1:]
+        # one name drawn with two label shapes (in at one part, out at the other) is one name: only another text is a
+        # second name worth a place on the sheet
+        def one_name(e):
+            return e[:2] if e[1] == "global" else e[:3]       # a hierarchical label's shape is its sheet pin's
+        shown = set() if rail or not ln.names else {one_name(ln.names[0])}
+        aliases = []
+        for e in (ln.names if rail else ln.names[1:]):
+            if one_name(e) not in shown:
+                shown.add(one_name(e))
+                aliases.append(e)
         if not (ln.flags or aliases or ln.power[1:]):
             continue
         first = ("power", ln.power[0]) if rail else ("label", ln.names[0])

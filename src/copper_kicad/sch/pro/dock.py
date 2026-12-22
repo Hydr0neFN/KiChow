@@ -1499,6 +1499,10 @@ def _build(B: Blk, origin=(0.0, 0.0), phantom=None, pose=None):
                     c2.shift(snap(cb[2] - sb[0] + 2 * U, 2 * U), 0.0)
                     c.absorb(c2)
                     B.fallback.append(r2)
+            if info.kind == "misc" and k is None and B.occ():
+                # parts that serve nothing on the sheet (mounting holes, test points) stand in one straight column
+                pb, cb = B.bbox(), c.bbox()
+                side, pref, port = "B", (pb[0], pb[3]), (cb[0], cb[1])
             B.attach(c, side, pref, port=port, grow_weight=0.3 if D.npins(r) > 2 and pref is not None else 1.0)
         for ui in range(1, len(D.units[r])):
             c2 = B._child()

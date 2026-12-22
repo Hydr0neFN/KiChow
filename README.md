@@ -1,56 +1,76 @@
-<!-- mcp-name: io.github.claynicholson/copper -->
-# copper-kicad-mcp
+# kicad-intent-mcp
 
-Copper connects your AI app to KiCad, so it can design real boards you can order: schematic, LCSC parts, PCB
-layout and routing, KiCad's own ERC and DRC, renders and JLCPCB fab files.
+An MCP server that lets an AI app draw KiCad schematics people can read, and lay out the board from the same design intent.
 
-[![npm](https://img.shields.io/npm/v/copper-kicad)](https://www.npmjs.com/package/copper-kicad)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+It is a fork of [copper-kicad-mcp](https://github.com/claynicholson/copper-kicad-mcp) by Clay Nicholson, which does most
+of the work: net-based schematic edits, LCSC parts, placement, routing, ERC, DRC, renders and fab files. This fork adds
+what the drawings and boards lacked.
+
+## What design intent changes
+
+The same RS-485 node, laid out by the same engine. The netlist cannot say which of the 100 nF capacitors on +5V belongs to
+which chip, so without intent C9 lands at the regulator, C1 at the connector, and the sensor U4 shows no capacitor. With one
+`Serves` field per capacitor, C1 and C2 stand at the regulator's input and output, and C9 stands at U4. The connections are the same.
+
+| Without intent (what Copper draws) | With `Serves` fields |
+|---|---|
+| ![without](docs/media/intent-without.png) | ![with](docs/media/intent-with.png) |
+
+## What this fork adds
+
+- **Design intent.** ERC, DRC and the netlist cannot tell which chip a 100 nF capacitor on +5V belongs to. A symbol field can:
+  `Serves = "U1.VIN"`, or `"U1.VIN <=3mm"` with a limit. The sheet layout draws the part at that pin and board placement
+  puts it there. The `intent` tool checks the statements, measures the distance on the board, and proposes missing ones.
+  When a hand-drawn sheet is laid out again, what it shows about its capacitors is recorded first.
+- **Sheets that read better.** Driven connectors are titled OUTPUT and not POWER INPUT, mounting holes stand in their own
+  column, and a net name is not printed twice because two labels have different arrows.
+- **Silkscreen that names the right part.** A reference that stands nearer to another part is moved. If there is no room it is
+  reported as `SILK_MISLEADING`.
+- **An optional second look.** A small decision model checks close-ups of the sheet for overlaps and loose parts. It is off by
+  default, it only advises, and nothing needs it. Use Google's Decisions API or your own server ([setup](docs/CONFIG.md#second-look)).
+
+### How good is the second look?
+
+Measured on the sheets of 10 public designs, each with 4 faults put in on purpose (text on text, part on part, a wire through a
+part, a part off its wire). Every fault was then looked for in the close-ups that show it.
+
+| | Decision 2 | Decision 1 |
+|---|---|---|
+| Fault found and named correctly | 38 of 40 | 23 of 40 |
+| Fault flagged under any name | 39 of 40 | 28 of 40 |
+| Good close-ups flagged by mistake | 1 of 97 | 9 of 97 |
+| Time per sheet (median) | about 15 s | about 9 s |
+
+Use Decision 2, the default. Decision 1 never named a loose part. Your own server (`options`) has not been measured on pictures.
+The faults are synthetic, so expect lower numbers on real mistakes.
 
 ## Install
 
-You need [KiCad 10](https://www.kicad.org/download/). Then pick one:
-
-| You use | Do this |
-|---|---|
-| Windows, any AI app | Run `Copper-for-KiCad-1.1.1-Setup.exe` from the [latest release](https://github.com/claynicholson/copper-kicad-mcp/releases/latest) and tick your AI apps |
-| Claude Desktop | Double-click `copper-1.1.1.mcpb` from the [latest release](https://github.com/claynicholson/copper-kicad-mcp/releases/latest) |
-| Claude Code | The two plugin commands below |
-| Cursor, VS Code, Windsurf, Codex, Zed and others | `npx -y copper-kicad setup` (Node.js 18+), or [add to Cursor](https://cursor.com/install-mcp?name=copper&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImNvcHBlci1raWNhZCJdfQ%3D%3D) / [install in VS Code](https://vscode.dev/redirect/mcp/install?name=copper&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22copper-kicad%22%5D%7D) |
-| A terminal | The one-line installer below |
+You need [KiCad 10](https://www.kicad.org/download/) and [uv](https://docs.astral.sh/uv/). The same two commands work on
+Windows, macOS and Linux:
 
 ```sh
-# Claude Code
-claude plugin marketplace add claynicholson/copper-kicad-mcp
-claude plugin install copper@copper
+uv tool install git+https://github.com/Hydr0neFN/kicad-intent-mcp
+claude mcp add copper -s user -- copper serve
 ```
 
-```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/claynicholson/copper-kicad-mcp/main/installer/install.ps1 | iex"
-```
-
-```sh
-# macOS / Linux
-curl -LsSf https://raw.githubusercontent.com/claynicholson/copper-kicad-mcp/main/installer/install.sh | sh
-```
-
-Windows is tested end to end. The macOS and Linux routes are new: if one fails, please
-[open an issue](https://github.com/claynicholson/copper-kicad-mcp/issues).
-
-Setup finds KiCad, brings your libraries and settings along, connects your AI apps and makes a test call. It asks
-before each step and backs up everything it changes. To paste a config instead, Cursor, Claude Desktop and Windsurf
-take this entry ([docs/INSTALL.md](docs/INSTALL.md) has the others):
+For another AI app, add this server to its MCP config:
 
 ```json
-{ "mcpServers": { "copper": { "command": "npx", "args": ["-y", "copper-kicad"] } } }
+{ "mcpServers": { "copper": { "command": "copper", "args": ["serve"] } } }
 ```
 
-<img src="docs/media/setup.gif" alt="The Copper setup page: find KiCad, bring your KiCad setup along, connect AI apps, make a test call" width="720">
+`copper doctor` checks the setup. The command and the server keep the name `copper`, so this fork replaces an installed
+Copper. The npm package, the installers and the release files named in `docs/INSTALL.md` install the original, not this fork.
 
-`npx -y copper-kicad setup --demo` runs the setup page on a throw-away folder, so you can look first. If something
-does not work, `npx -y copper-kicad doctor` (or `copper doctor` after the Windows or one-line install) names the
-fix. More in [docs/INSTALL.md](docs/INSTALL.md).
+### What is tested where
+
+- **macOS, KiCad 10.0.8:** the full test suite, compared with the Copper version this fork starts from. No test that
+  passes in Copper fails here. The same 132 of about 1,380 tests fail in both on the test machine, many of them because KiCad's demo
+  projects were not installed.
+- **Windows:** the CI job `intent` installs the package, starts the command and runs the intent, second-look and MCP protocol
+  tests. No KiCad is installed there, so drawing and routing on Windows are not tested yet. Reports are welcome.
+- **Not tested:** a board made at a factory, and whether tracks are wide enough for their current. Check both yourself.
 
 ## What it does
 
@@ -66,37 +86,18 @@ through it the way an engineer would:
 - It looks at its work: schematic, layer and ray-traced 3D renders go back to the model.
 - It writes Gerbers, drill, BOM and placement files for JLCPCB (or PCBWay, OSH Park, generic), zipped.
 
-Copper has 31 tools and works with any MCP app and any model. The model is your AI app's: the Copper server never
-calls one.
-
-## Boards made with Copper
-
-<table>
-<tr>
-<td width="33%"><img src="docs/media/boards/macropad-rp2040.jpg" alt="RP2040 Macropad, 3D render" width="100%"><br>RP2040 Macropad: nine hot-swap keys and a knob. 66 x 90 mm, 2 layers, 65 parts.</td>
-<td width="33%"><img src="docs/media/boards/rp2040-dpad-eink.jpg" alt="RP2040 D-pad e-ink board, 3D render" width="100%"><br>RP2040 D-pad E-ink: D-pad, e-ink FPC and IMU. 72 x 84 mm, 4 layers, 55 parts.</td>
-<td width="33%"><img src="docs/media/boards/stepper-g0.jpg" alt="Stepper G0 controller, 3D render" width="100%"><br>Stepper G0: a 12 V stepper controller on one board. 58 x 48 mm, 2 layers, 40 parts.</td>
-</tr>
-<tr>
-<td width="33%"><img src="docs/media/boards/esp32c3-usbc.jpg" alt="ESP32-C3 USB-C board, 3D render" width="100%"><br>ESP32-C3 USB-C: Wi-Fi and BLE on USB-C. 30 x 40 mm, 2 layers, 15 parts.</td>
-<td width="33%"><img src="docs/media/boards/usbc-powerbank.jpg" alt="USB-C power bank, 3D render" width="100%"><br>USB-C Power Bank: an IP5306 power bank with USB-C in. 50 x 24 mm, 2 layers, 22 parts.</td>
-<td width="33%"><img src="docs/media/boards/phone-breathalyzer.jpg" alt="Phone breathalyzer board, 3D render" width="100%"><br>Phone Breathalyzer: an alcohol sensor that plugs into a phone. 22 x 48 mm, 2 layers, 30 parts.</td>
-</tr>
-</table>
-
-All six pass KiCad 10's ERC and DRC with 0 errors and 0 unconnected items. Layer art and fab files (Gerbers,
-drill, BOM, placement) are on [coppereda.com](https://coppereda.com).
+The server has 33 tools and works with any MCP app and any model. The model is your AI app's.
 
 ## Docs
 
-[Install](docs/INSTALL.md) · [Configuration](docs/CONFIG.md) · [Parts providers](docs/PROVIDERS.md) ·
-[Fab profiles](docs/FAB_PROFILES.md) · [KiCad compatibility](docs/COMPATIBILITY.md) ·
-[Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Configuration](docs/CONFIG.md) · [Parts providers](docs/PROVIDERS.md) · [Fab profiles](docs/FAB_PROFILES.md) ·
+[KiCad compatibility](docs/COMPATIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
 ## Privacy
 
 Copper runs on your machine. Your designs stay there, and there is no telemetry. It goes online only to:
 
+- send pictures of a schematic to the server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
 - check for a newer KiCad (gitlab.com) during `setup` and `doctor`; `COPPER_NO_UPDATE_CHECK=1` turns that off
 - download Freerouting (GitHub) and a Java runtime (Adoptium), about 120 MB once, when you ask for autorouting
@@ -112,9 +113,10 @@ Schematic Setup ▸ Text Variables (Copper writes it again the next time it edit
 is open in KiCad or the Copper app it is left alone, because the editor's next save would overwrite it; the next
 edit with the project closed adds it.
 
-The MCP server and CLI never call a language model. The package also holds `copper_kicad.agent`, a chat sidecar for
+Apart from the second look, the MCP server and CLI never call a model. The package also holds `copper_kicad.agent`, a chat sidecar for
 a separate desktop app; nothing in the server or CLI starts it.
 
 ## License
 
-[MIT](LICENSE). Copper is an independent project, not affiliated with KiCad, LCSC, JLCPCB or any other vendor named here.
+[Apache-2.0](LICENSE), copyright 2026 Hydr0neFN. The code from Copper stays under its [MIT license](LICENSES/MIT-copper-kicad-mcp.txt),
+copyright 2026 Clay Nicholson. See [NOTICE](NOTICE). Not affiliated with Copper, KiCad, LCSC, JLCPCB or any other vendor named here.

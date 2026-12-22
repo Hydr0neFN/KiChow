@@ -2559,6 +2559,12 @@ class Blk(Cell):
                 continue
             side, pref, k = self.dock_target(r)
             c = self.sub_cell(r)
+            if info.kind == "misc" and prim is None and self.fallback:
+                # parts that serve nothing on the sheet (mounting holes, test points) stand in one straight column
+                pb, cb = self.bbox(), c.bbox()
+                self.attach(c, "B", pref=(pb[0], pb[3]), port=(cb[0], cb[1]), gap=2 * U)
+                self.fallback.append(r)
+                continue
             port = next((t[1] for t in c.terms if t[0] == k), None) if k else None
             if k is not None and pref is not None and D.npins(r) > 2:
                 # dock at the open end of the wire the net already has (the far end of a pin's stem), not at the pin

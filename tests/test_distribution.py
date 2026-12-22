@@ -293,11 +293,8 @@ def test_deeplinks():
     q = parse_qs(urlparse(link).query)
     assert q["name"] == ["copper"]
     assert json.loads(base64.b64decode(q["config"][0]))["args"][-1] == "serve"
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    m = re.search(r"cursor\.com/install-mcp\?name=copper&config=([A-Za-z0-9%=+/]+)", readme)
-    assert m, "README Cursor badge missing"
-    from urllib.parse import unquote
-    assert json.loads(base64.b64decode(unquote(m.group(1))))["command"] == "npx"     # the npm launcher; no PyPI package
+    # the README of this fork has no Cursor badge: the npm launcher in upstream's badge installs the original
+    assert "cursor.com/install-mcp" not in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 # ── KiCad setup ───────────────────────────────────────────────────────────
@@ -440,7 +437,8 @@ def test_manifests():
     pk = next(p for p in srv["packages"] if p["registryType"] == "npm")
     assert pk["identifier"] == npm["name"] and pk["version"] == __version__ == srv["version"], pk
     assert "copper-kicad-mcp" in srv["repository"]["url"]
-    assert "mcp-name: io.github.claynicholson/copper" in (ROOT / "README.md").read_text(encoding="utf-8")
+    # the registry marker proves who owns that name, so it stays out of the README of this fork
+    assert "mcp-name:" not in (ROOT / "README.md").read_text(encoding="utf-8")
     mk = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     src = mk["plugins"][0]["source"]
     assert (ROOT / src / ".claude-plugin" / "plugin.json").exists()

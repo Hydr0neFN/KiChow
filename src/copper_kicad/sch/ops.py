@@ -14,6 +14,7 @@ import copy
 import re
 from pathlib import Path
 
+from .. import intent as INTENT
 from .. import sexpr
 from ..sexpr import Sym
 from ..mcp.registry import ToolError
@@ -1197,6 +1198,8 @@ def op_set_field(ctx: Ctx, op):
         v = "" if v is None else str(v)
         if k == "Footprint" and v:
             _check_footprint(ctx, v)
+        if k == INTENT.FIELD and v:
+            v = INTENT.rename(v, ctx.alias)
         if k == "Reference":
             if ctx.sch.find_ref(v):
                 raise ToolError(f"reference {v} is already used", code="DUPLICATE_REF")

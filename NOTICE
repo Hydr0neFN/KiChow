@@ -1,0 +1,13 @@
+kicad-intent-mcp
+Copyright 2026 Hydr0neFN (https://github.com/Hydr0neFN)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It is a modified version of Copper for KiCad (copper-kicad-mcp),
+https://github.com/claynicholson/copper-kicad-mcp, version 1.1.1, commit 0c1b033.
+Copyright (c) 2026 Clay Nicholson. That code is used under the MIT License;
+its text is in LICENSES/MIT-copper-kicad-mcp.txt and stays in force for it.
+
+The additions and changes by Hydr0neFN are the design intent layer, the second
+look, and the readability and silkscreen rules listed in CHANGELOG.md under
+"kicad-intent-mcp". The git history shows every changed line.

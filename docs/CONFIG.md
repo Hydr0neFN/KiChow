@@ -37,6 +37,12 @@ and the files that set them. `copper doctor` has a *Copper config* line.
   },
   "fab": {
     "profile": "jlcpcb"               // jlcpcb | pcbway | oshpark | generic | a profile you added
+  },
+  "second_look": {                    // USER file only; off while provider is null, see "Second look" below
+    "provider": null,                 // "decisions" (hosted) | "options" (your own server)
+    "url": null,                      // null = the default address of "decisions"; required for "options"
+    "model": null,                    // null = the provider's default
+    "key_env": null                   // the NAME of the environment variable that holds the API key, never the key
   }
 }
 ```
@@ -93,12 +99,38 @@ fab profile that does not exist, a catalogue file that is missing or unreadable.
 `UNKNOWN_FAB_PROFILE`, `PROVIDER_LOAD_FAILED` or `BAD_CATALOGUE` and the names that do exist. Until it is fixed
 `project_summary` reports no sourcing percentage, because which field counts as the part number is not known.
 
+## Second look
+
+`sch_second_look` asks a small decision model four yes/no questions about close-ups of the drawn sheets: do texts
+collide, do parts overlap, does a wire cross a part, is a part off its wires. It is off by default and it only advises.
+Findings have the severity `info`, each with the sheet area to look at. It never changes a verdict and never edits.
+
+It sends pictures of the schematic to the server that you name. Turn it on in `$COPPER_HOME/config.json`:
+
+```json
+{"second_look": {"provider": "decisions", "key_env": "GEMINI_API_KEY"}}
+```
+
+```json
+{"second_look": {"provider": "options", "url": "http://192.168.1.20:8097", "key_env": "MY_SERVER_KEY"}}
+```
+
+- `decisions` is Google's Decisions API. The default model is `gemini-decision-2`; `"model": "gemini-decision-1"` also works.
+- `options` is a server of your own, for example one that runs OpenJev. Copper sends `POST <url>/v1/decision` with
+  `{"question", "options": ["yes: ...", "no: ..."], "images": [{"mime_type", "data"}], "private": true}` and reads
+  `{"probs": {"<option>": 0.0-1.0}, "backend": "<who answered>"}`. `key_env` is optional and is sent as a bearer token.
+
+`answered_by` in the result names the model or backend that answered. A picture without an answer (no network, quota, a
+backend without vision) counts in `not_checked` with the reason. That is not a pass. One call sends at most 60 pictures.
+
 ## Safety
 
 A parts provider is Python code. A **project** file may therefore not load one: `parts.provider_paths` in
 `<project>/.copper/config.json` is ignored, with a warning in `copper_status`, unless the **user** file says
 `"allow_project_providers": true`. Opening somebody else's project never runs their code. Fab profiles are plain
 JSON data and are safe to ship inside a project (`<project>/.copper/fabs/`).
+
+`second_look` in a project file is ignored with a warning: it decides where pictures of the design and a key are sent.
 
 ## What follows the config
 

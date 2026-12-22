@@ -594,10 +594,16 @@ def sch_tidy(project=None, sheet=None, dry_run=False, while_open="refuse", previ
              blocks=None, frames=True, title_block=None, paper=None, force=False, symfix="hint"):
     pr = P.resolve(project)
     from ..sch.pro import tool as SP
+    recorded = {}
     if not dry_run:
         _erc_baseline(pr)
+        if force:
+            from .intent_tools import record
+            recorded = record(pr, sheet, while_open)
     r = SP.tidy(pr, sheet, dry_run=dry_run, while_open=while_open, style=style, route_mode=route, blocks=blocks,
                 frames=frames, title_block=title_block, paper=paper, force=force, symfix=symfix)
+    if recorded:
+        r["intent_recorded"] = recorded
     images = []
     summ = SP.summary(r)
     wrote = bool(r.get("revision")) and not dry_run

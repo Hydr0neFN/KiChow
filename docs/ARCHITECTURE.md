@@ -7,7 +7,7 @@ finds.
 
 ## Neutrality: no model, no client, no vendor is assumed
 
-* **Model / client.** The server never calls a language model. It speaks plain MCP over stdio, so any client and
+* **Model / client.** The server never calls a language model (one opt-in exception, off by default: `sch_second_look`, see [CONFIG](CONFIG.md)). It speaks plain MCP over stdio, so any client and
   any model can drive it; `copper config` prints a stdio config for clients the installer does not know. Tool
   descriptions, server instructions, prompts and the guide say "the agent" / "your AI client", never a product.
   Product names appear only where they are the subject: `install/clients.py` (registering with a specific app),

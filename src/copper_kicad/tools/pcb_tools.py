@@ -870,6 +870,11 @@ def pcb_place(project=None, auto=False, moves=None, refs=None, keep=None, spacin
                          "message": f"no readable spot for the reference of {', '.join(silk['hidden'][:12])}: hidden on the "
                                     "silkscreen (still on the fab layer)",
                          "fix": "pcb_place(auto=true, spacing=1.0) for more room"})
+    if silk.get("misleading"):
+        findings.append({"severity": "info", "code": "SILK_MISLEADING",
+                         "message": "references that stand nearer to another part than to their own: "
+                                    + ", ".join(f"{r} (reads as {o})" for r, o in list(silk["misleading"].items())[:12]),
+                         "fix": "pcb_place(auto=true, spacing=1.0) for more room, or pcb_edit to move those references"})
     if silk.get("crowded"):
         findings.append({"severity": "info", "code": "SILK_CROWDED",
                          "message": f"no clean spot for the reference of {', '.join(silk['crowded'][:12])}"
