@@ -12,8 +12,8 @@ All notable changes to Copper for KiCad are documented here. The format follows
 - `sch_second_look`: optional advice from a decision model (Google's `gemini-decision-2`), off by default. Only the user config can turn it on.
 - `copper tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.
 - Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
-- `sch_apply` connect: `shape` sets the arrow of a global or hierarchical label. Without it the arrow follows the pin types,
-  and the answer names each label that stays bidirectional.
+- `sch_apply` connect: `shape` sets the arrow of a global or hierarchical label. Without it the arrow follows the pin types.
+  When they do not tell the direction (GPIO, connector, passive part) the batch is refused with `LABEL_DIRECTION`.
 
 ### Changed
 

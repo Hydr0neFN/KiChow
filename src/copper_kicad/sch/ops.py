@@ -607,6 +607,14 @@ def _signal_direction(groups: list[dict]) -> str | None:
     return "input" if types & {"input", "power_in"} else None
 
 
+def _direction_missing(net: str, kind: str) -> ToolError:
+    """Nobody said which way the signal goes: ask, a guessed two-way arrow tells the reader something false."""
+    return ToolError(f"{kind} label {net}: the direction is not known (GPIO, connector or passive pins do not tell it)",
+                     code="LABEL_DIRECTION",
+                     fix=f"add \"shape\" to the op for {net}, seen from THIS sheet: 'input' (the signal or supply comes in), "
+                         f"'output' (it is made here), 'bidirectional' only for true two-way signals such as SDA")
+
+
 def op_connect(ctx: Ctx, op, force_power=False):
     net = _norm_net(ctx, op.get("net"))
     if not net:
@@ -645,8 +653,7 @@ def op_connect(ctx: Ctx, op, force_power=False):
     if style == "label" and kind != "local" and shape is None:
         shape = _signal_direction(all_groups)
         if shape is None:
-            ctx.warnings.append(f"{kind} label {net} is drawn bidirectional: its pins do not tell the direction. "
-                                f"If the signal goes one way, give shape 'input' or 'output' (seen from this sheet)")
+            raise _direction_missing(net, kind)
     if style == "power":
         all_groups, rail_msgs = _power_rails(ctx, all_groups, net)
         msgs += rail_msgs
@@ -1125,6 +1132,10 @@ def op_label(ctx: Ctx, op):
     if op.get("at") is None:
         raise ToolError("label needs 'at' [x,y] or 'pin'", code="BAD_OP",
                         fix='{"op":"label","net":"SDA","pin":"U1.PB7"} — prefer pin-anchored labels')
+    if op.get("shape") is not None and op["shape"] not in LABEL_SHAPES:
+        raise ToolError(f"shape must be one of {', '.join(LABEL_SHAPES)}, got {op['shape']}", code="BAD_OP")
+    if kind != "local" and op.get("shape") is None:
+        raise _direction_missing(net, kind)
     p = _xy(op["at"])
     _check_net_name(ctx, net)
     it = ctx.items_at(p)

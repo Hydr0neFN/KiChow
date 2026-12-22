@@ -206,14 +206,15 @@ ops (objects with "op"):
   parts default to all), fields {LCSC:...,MPN:...}, group (mcu|power|connector|passive), near (ref), dnp
 - connect: pin | pins [..], net — power nets (GND, +3V3, +5V, VBUS, VCC …, any power-library name) become power symbols,
   others local labels; kind:'global' for nets shared between sheets, with shape:'input'|'output'|'bidirectional' seen
-  from this sheet (left out: taken from the pin types, a GPIO stays bidirectional) ('hierarchical' needs a matching sheet pin
+  from this sheet (left out: taken from the pin types; refused when
+  they do not tell it: GPIO, connector, passive) ('hierarchical' needs a matching sheet pin
   on the parent sheet symbol, which Copper cannot add yet — you get a warning)
 - power: pin(s), net — force a power symbol (unknown names use a VCC/GND symbol with that value)
 - no_connect: pin | pins — X flag on unused pins (clears 'pin not connected' ERC)
 - wire: from, to (pin refs; orthogonal route around other nets, refused with NO_ROUTE when there is none) or
   points [[x,y],...]. A batch that would join nets no op asked to join is refused with NET_MERGE (one that
   splits a net no delete/disconnect/rename_net/swap op touches: NET_SPLIT)
-- label: net + pin (anchored) or at [x,y] (+kind, rot)
+- label: net + pin (anchored) or at [x,y] (+kind, rot, shape: required for global)
 - set_field: ref, field, value (Value, Footprint, LCSC, MPN, Datasheet, Reference, any) or fields {..}
 - move: ref, at|by, rot, mirror — stubs/labels/wires on its pins follow
 - delete: ref (its labels/power stubs and any wires left dangling go too) | label (net name, optional pin, kind

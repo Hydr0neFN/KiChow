@@ -166,7 +166,7 @@ FIXTURES = [
     ("flat_wire_pins", "flat", None, [{"op": "place", "lib_id": "Device:R", "value": "330", "id": "ra", "at": [228.6, 152.4]},
                                       {"op": "place", "lib_id": "Device:LED", "id": "da", "at": [243.84, 152.4]},
                                       {"op": "wire", "from": "ra.2", "to": "da.1"}]),
-    ("flat_labels", "flat", None, [{"op": "label", "net": "EXT_A", "at": [30.48, 30.48], "kind": "global"},
+    ("flat_labels", "flat", None, [{"op": "label", "net": "EXT_A", "at": [30.48, 30.48], "kind": "global", "shape": "bidirectional"},
                                    {"op": "label", "net": "LOC_B", "at": [30.48, 40.64], "kind": "local"}]),
     ("flat_power_symbols", "flat", None, [{"op": "place", "lib_id": "Device:C", "value": "1u", "id": "cb"},
                                           {"op": "power", "pin": "cb.1", "net": "+5V"},
