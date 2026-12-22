@@ -22,6 +22,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
 
 ### Fixed
 
+- Sheet layout: a global or hierarchical name stands at a wire end, at a corner or on a short branch. Before, the wire of
+  a net in one piece could run through the text of the name (the pull-up of an I2C line, for example).
+- Sheet layout: two parts on different sheets with the same reference no longer block the layout. The check gives them
+  different references in its temporary copies, and the answer names them. Two on the sheet itself are still refused, and
+  the message says how to fix it.
 - Opening a project within 10 ms of another program's save no longer writes the `COPPER_MCP` marker to its `.kicad_pro`.
   Whether a call edited the project is now decided by comparing its files, not by time. Copper's own CI failed on this.
 

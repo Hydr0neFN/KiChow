@@ -176,6 +176,8 @@ def after_apply(pr, file: Path, ops, pre: str | None, mode: str, while_open: str
     if su in ("kept", "unchanged") or not r.get("revision"):
         return {"note": f"kept ({r.get('reason') or 'already laid out'})", "relaid": False}
     rb = r.get("readability") or {}
+    dup = next((h for h in str(r.get("hint") or "").split("; ") if h.startswith("references used by parts")), "")
     return {"note": f"re-laid ({su}, {r.get('paper')}; netlist identical; readability "
-                    f"{(rb.get('after') or {}).get('score')}) - positions changed, read them with sch_read",
+                    f"{(rb.get('after') or {}).get('score')}) - positions changed, read them with sch_read"
+                    + (f"; {dup}" if dup else ""),
             "relaid": True, "revision": r["revision"]}

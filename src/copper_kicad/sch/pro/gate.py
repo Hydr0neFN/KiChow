@@ -111,6 +111,78 @@ def stage(pr, replace: dict | None = None) -> Path:
     return td
 
 
+def split_duplicates(pr, td: Path, sheet_file: Path) -> dict:
+    """Two parts on DIFFERENT sheets that share a reference (parts copied between sheets, not annotated yet) would be
+    one part in KiCad's netlist, and the proof could not tell them apart. In the STAGED copies only, the ones on the
+    sheets that are not re-laid get a free reference of their own, so before and after are compared part by part.
+    The project keeps its references. Two such parts on the sheet that is re-laid are refused.
+    -> {reference: [sheet file names that use it]}"""
+    use: dict = {}                                         # ref -> {(file, path): {unit: how often}}
+    trees: dict = {}
+    for h in O.hierarchy(pr):
+        rel = _inside(h["file"], pr.dir)
+        if rel is None or not (td / rel).exists():
+            continue
+        if rel not in trees:
+            trees[rel] = sexpr.loads((td / rel).read_text(encoding="utf-8"))
+        for n in sexpr.find_all(trees[rel], "symbol"):
+            for p in _instance_nodes(n, h["path"]):
+                ref = str(sexpr.value(p, "reference", ""))
+                if ref and not ref.startswith("#") and not ref.endswith("?"):
+                    units = use.setdefault(ref, {}).setdefault((rel, h["path"]), {})
+                    u = str(sexpr.value(p, "unit", "1"))
+                    units[u] = units.get(u, 0) + 1
+    own = _inside(Path(sheet_file), pr.dir)
+    taken, found, dirty = set(use), {}, set()
+    for ref, where in sorted(use.items()):
+        seen: set = set()
+        clash = False
+        for units in where.values():
+            clash = clash or bool(seen & set(units))       # (units of ONE part may well stand on several sheets)
+            seen |= set(units)
+        twice = {w for w, units in where.items() if any(c > 1 for c in units.values())}
+        if any(w[0] == own for w in twice):
+            raise unsupported(f"two parts on this sheet share the reference {ref}; they cannot be told apart",
+                              duplicate_fix(ref))
+        if not clash and not twice:
+            continue
+        found[ref] = sorted({str(rel) for rel, _p in where})
+        keep = next((w for w in where if w[0] == own), next(iter(where)))
+        for rel, path in where:
+            new, first = "", True
+            for n in sexpr.find_all(trees[rel], "symbol"):
+                for p in _instance_nodes(n, path):
+                    if str(sexpr.value(p, "reference", "")) == ref:
+                        if (rel, path) == keep and (first or (rel, path) not in twice):
+                            first = False
+                            continue
+                        if not new or (rel, path) in twice:
+                            pre = re.sub(r"\d+$", "", ref)
+                            i = 9001
+                            while f"{pre}{i}" in taken:
+                                i += 1
+                            new = f"{pre}{i}"
+                            taken.add(new)
+                        sexpr.set_value(p, "reference", new)
+                        dirty.add(rel)
+                        for q in sexpr.find_all(n, "property"):
+                            if len(q) > 2 and str(q[1]) == "Reference" and str(q[2]) == ref:
+                                q[2] = new
+    for rel in dirty:
+        (td / rel).write_text(sexpr.dumps(trees[rel]) + "\n", encoding="utf-8", newline="\n")
+    return found
+
+
+def duplicate_fix(ref: str) -> str:
+    return (f"give one of them a free reference (KiCad: Tools > Annotate Schematic, or its Reference field in the symbol "
+            f"properties), then lay the sheet out again; {ref} stays with the other")
+
+
+def _instance_nodes(sym, path: str) -> list:
+    return [p for proj in sexpr.find_all(sexpr.find(sym, "instances") or [], "project")
+            for p in sexpr.find_all(proj, "path") if str(p[1]) == path]
+
+
 # ───────────────────────── G1: netlist canon ─────────────────────────
 def _plain(x):
     if isinstance(x, list):
@@ -141,7 +213,7 @@ def canon(tree) -> dict:
         ref = str(sexpr.value(c, "ref", ""))
         if ref in comps:
             raise unsupported(f"two components share the reference {ref}; a netlist comparison would merge them",
-                              "annotate the schematic in KiCad (Tools > Annotate Schematic) first")
+                              duplicate_fix(ref))
         if ref.endswith("?"):
             raise unsupported(f"the schematic has un-annotated references ({ref})",
                               "annotate the schematic in KiCad (Tools > Annotate Schematic) first")
@@ -461,6 +533,8 @@ class Baseline:
     cli_calls: int = 0
     libsyms: dict = field(default_factory=dict)      # lib_symbols key -> tree of the original sheet (symfix clause)
 
+    duplicates: dict = field(default_factory=dict)   # references used by parts on several sheets (split_duplicates)
+
     def close(self):
         shutil.rmtree(self.stage_dir, ignore_errors=True)
 
@@ -486,6 +560,7 @@ def baseline(pr, sheet_file: Path, sheet_path: str | None = None, with_erc: bool
     td = stage(pr)
     try:
         root = td / pr.sch.name
+        dups = split_duplicates(pr, td, Path(sheet_file))
         t = time.time()
         tree = export_tree(root)
         dt = time.time() - t
@@ -508,7 +583,7 @@ def baseline(pr, sheet_file: Path, sheet_path: str | None = None, with_erc: bool
             sch_up = sch
         b = Baseline(td, root, td / rel, tree, c, nl, symbol_payload(sch_up), label_meta(sch_up),
                      O._external_signature(sch, nl), inventory(sch, nl), special_items(sch), flag_counts(sch, nl),
-                     nc_pins(sch), seconds={"netlist": round(dt, 2)}, cli_calls=calls,
+                     nc_pins(sch), seconds={"netlist": round(dt, 2)}, cli_calls=calls, duplicates=dups,
                      libsyms={str(x[1]): x for x in sexpr.find_all(sexpr.find(sch_up.tree, "lib_symbols") or [], "symbol")})
         if with_erc:
             ensure_erc(b)

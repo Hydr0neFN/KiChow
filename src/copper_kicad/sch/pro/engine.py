@@ -895,7 +895,8 @@ def layout_pro(sch: Schematic, D: Design, pr_name: str, use_router: bool = True,
         def name_net(k, comps, placed):
             """The labels of one named net: on its wire when it is in one piece, else one per wire group."""
             ent = v.nets[k].names[0]
-            if sum(1 for c in comps if c[1]) == 1 and len(comps) == 1:
+            flag = ent[1] != "local"               # drawn as a flag on the wire's own row, not above it
+            if not flag and sum(1 for c in comps if c[1]) == 1 and len(comps) == 1:
                 spot = _name_on_wire(k, ent, wires, hard, placed,
                                      [(c[0] * route.U, c[1] * route.U) for c in pin_tips], frame_boxes if v2 else (),
                                      prefer=name_at.get(k))
@@ -910,6 +911,14 @@ def layout_pro(sch: Schematic, D: Design, pr_name: str, use_router: bool = True,
                     lb = lbl_box(ent[0], t[1], t[2], ent[1])
                     return sum(1 for n2, a, b in wires if hit(lb, wbox(a, b, 0.05), 0.15))
                 t = min(ts, key=lambda t: (clean(t), -t[1][0] * t[2][0], t[1][1], t[1][0]))
+                if flag and clean(t):
+                    spot = _flag_spot(k, ent, wires, cs, hard, resv, placed + out,
+                                      [(c[0] * route.U, c[1] * route.U) for c in pin_tips], frame_boxes)
+                    if spot is not None:
+                        if spot[2]:
+                            wires.append(spot[2])
+                        out.append((k, ent, spot[0], ANG[spot[1]]))
+                        continue
                 up = upright(k, ent, t, placed + out)
                 if up is not None:
                     if up[2]:
@@ -1517,6 +1526,102 @@ def _half_wired_buses(D, v, wires, terms, nets) -> set:
     return out
 
 
+FLAG_STUBS = (0, 2, 4, 6, 8, 10, 12)      # grid steps a wire may run on so that a flag-shaped name stands free
+FLAG_BRANCH = (14, 16, 18, 20, 24, 28)      # ... and further for a branch that carries it out of a bundle of wires
+
+
+def _flag_spot(k, ent, wires, cells, hard, resv, labels, tips=(), frames=()):
+    """Where a global / hierarchical name of a wired net stands. KiCad draws such a name as a flag CENTRED on its
+    anchor's row: on a run of wire (where a local name reads best) the wire would strike through the text. So the flag
+    closes a wire end or a corner and points away from the net's own wires; where nothing is free, a short stub
+    carries it. `cells` = the wire group to name. -> (anchor, direction, wire to add or None) or None."""
+    own = [(a, b) for n, a, b in wires if n == k and route.cell(a) in cells]
+    ANG = {0: (1, 0), 180: (-1, 0), 90: (0, -1), 270: (0, 1)}
+    solid = hard + [b for n, b in resv if n != k] + [lbl_box(e[0], q, ANG[a], e[1]) for _k, e, q, a in labels]
+    pins_ = {(round(q[0], 2), round(q[1], 2)) for q in tips}
+    best = None
+
+    def fits(q, d) -> bool:
+        lb = lbl_box(ent[0], (q[0] + d[0] * 0.5, q[1] + d[1] * 0.5), d, ent[1])
+        return not (any(hit(lb, o, 0.1) for o in solid) or any(hit(lb, wbox(a, b, 0.05), 0.1) for _n, a, b in wires)
+                    or any(lb[0] < fx < lb[2] and lb[1] < fb[3] and fb[1] < lb[3] for fb in frames for fx in (fb[0], fb[2]))
+                    or any(lb[1] < fy < lb[3] and lb[0] < fb[2] and fb[0] < lb[2] for fb in frames for fy in (fb[1], fb[3])))
+
+    def stub(p, q, d):
+        """Wires of other nets the stub p -> q crosses squarely (2.54 mm or more from their ends); None = not free."""
+        run = wbox((p[0] + d[0] * 0.6, p[1] + d[1] * 0.6), q, 0.05)
+        if any(hit(run, o, 0.1) for o in solid) or any(
+                min(p[0], q[0]) - 0.01 <= t[0] <= max(p[0], q[0]) + 0.01 and min(p[1], q[1]) - 0.01 <= t[1] <= max(p[1], q[1]) + 0.01
+                and max(abs(t[0] - p[0]), abs(t[1] - p[1])) > 0.01 for t in tips):
+            return None
+        i = 0 if d[0] else 1                               # the axis the stub runs along
+        n_ = 0
+        for n, a, b in wires:
+            if not hit(run, wbox(a, b, 0.05), 0.0):
+                continue
+            if n == k or abs(a[i] - b[i]) > 0.01 or not (min(a[1 - i], b[1 - i]) + 2 * U - 0.01 <= p[1 - i]
+                                                         <= max(a[1 - i], b[1 - i]) - 2 * U + 0.01) \
+                    or abs(a[i] - q[i]) < 2 * U - 0.01 or abs(a[i] - p[i]) < 2 * U - 0.01:
+                return None
+            n_ += 1
+        return n_
+
+    def offer(cost, q, d, w):
+        nonlocal best
+        key = (cost, -(q[0] * d[0] + q[1] * d[1]), q[1], q[0], d)
+        if best is None or key < best[0]:
+            best = (key, q, d, w)
+    ends = {tuple(q) for w in own for q in w}
+    for p in sorted(ends):
+        taken = set()
+        for a, b in own:
+            for d in ANG.values():
+                q = (p[0] + d[0] * U, p[1] + d[1] * U)
+                if all(min(a[i], b[i]) - 0.01 <= c[i] <= max(a[i], b[i]) + 0.01 for c in (p, q) for i in (0, 1)):
+                    taken.add(d)
+        on_pin = (round(p[0], 2), round(p[1], 2)) in pins_
+        for d in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            if d in taken:
+                continue
+            ahead = (-d[0], -d[1]) in taken               # the flag closes a wire that comes straight at it
+            for j in FLAG_STUBS:
+                q = (snap(p[0] + d[0] * j * U), snap(p[1] + d[1] * j * U))
+                x = stub(p, q, d) if j else 0
+                if x is None:
+                    break
+                if fits(q, d):
+                    # an open end first, then a corner, then a tee; upright names and stubs only when they must be
+                    offer(12 * (d[0] == 0) + 6 * on_pin + 2 * (len(taken) - 1) + 2 * (not ahead) + j + 8 * x, q, d,
+                          (k, p, q) if j else None)
+                    break
+    if best is None or best[0][0] >= 12:
+        # no wire end has room for it: a branch leaves the wire and carries the name, reading horizontally
+        for a, b in own:
+            if abs(a[1] - b[1]) > 0.01:
+                continue
+            x0, x1 = min(a[0], b[0]), max(a[0], b[0])
+            for i in range(0, int(round((x1 - x0) / U)) + 1):
+                p = (snap(x0 + i * U), a[1])
+                if (round(p[0], 2), round(p[1], 2)) in pins_ or any(0.01 < abs(e[0] - p[0]) + abs(e[1] - p[1]) < 2 * U - 0.01
+                                                                    for e in ends) \
+                        or any(n != k and min(c[0], e[0]) - U < p[0] < max(c[0], e[0]) + U
+                               and min(c[1], e[1]) - 0.01 <= p[1] <= max(c[1], e[1]) + 0.01 for n, c, e in wires):
+                    continue
+                for s in (-1, 1):
+                    if any(abs(c[0] - e[0]) < 0.01 and abs(c[0] - p[0]) < 0.01
+                           and min(c[1], e[1]) - 0.01 <= p[1] + s * U <= max(c[1], e[1]) + 0.01 for c, e in own):
+                        continue
+                    for j in FLAG_STUBS[1:] + FLAG_BRANCH:
+                        q = (p[0], snap(p[1] + s * j * U))
+                        x = stub(p, q, (0, s))
+                        if x is None:
+                            continue
+                        for d in ((-1, 0), (1, 0)):
+                            if fits(q, d):
+                                offer(8 + j + 8 * x, q, d, (k, p, q))
+    return best[1:] if best else None
+
+
 def _name_on_wire(k, ent, wires, hard, labels, tips=(), frames=(), prefer=None):
     """Where the name of a net that is wired in one piece reads best: ON its longest free horizontal wire (the
     way a person names a net), not on a stub that dangles off it. -> point or None.
@@ -1852,6 +1957,10 @@ def relayout(pr, sheet: str | None = None, *, dry_run: bool = False, while_open:
                 if info.get(k):
                     res[k] = info[k]
         hints_ = []
+        if b.duplicates:
+            hints_.append("references used by parts on several sheets: "
+                          + ", ".join(f"{r} ({' + '.join(v)})" for r, v in list(b.duplicates.items())[:6])
+                          + " - give them different references before a netlist or a board is made")
         if len(D0.units) > 40 or len(D0.blocks) > 6:
             hints_.append("a design this size reads better split into hierarchical sheets (one per function)")
         if symfix != "off" and info:

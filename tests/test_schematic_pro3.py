@@ -3399,6 +3399,118 @@ def test_fix8_pull_up_on_a_bundle_wire_lies_in_line_beyond_the_turn():
     assert r["metrics"]["wire_crossings"] <= 2 and not r["metrics"]["hard"], r["metrics"]
 
 
+def _struck_flags(sch) -> list:
+    """Global / hierarchical names with a wire running through their flag (the anchor itself may touch its wire)."""
+    from copper_kicad.sch import layout as LAY
+    out = []
+    for l in sch.labels():
+        if l["kind"] == "local":
+            continue
+        x0, y0, x1, y1 = LAY.label_box(l)
+        for w in sch.wires():
+            (ax, ay), (bx, by) = w["a"], w["b"]
+            ox = min(x1, max(ax, bx)) - max(x0, min(ax, bx))
+            oy = min(y1, max(ay, by)) - max(y0, min(ay, by))
+            if ox >= -0.01 and oy >= -0.01 and max(ox, oy) > 1.4:
+                out.append((l["net"], l["at"], w["a"], w["b"]))
+    return out
+
+
+def test_no_wire_runs_through_a_global_name():
+    """A global name is a flag centred on its row: on a run of wire the wire struck through its text (the pull-up of
+    an I2C line whose name goes to another sheet). Every name of every bench design, made global."""
+    seen, left = 0, []
+    for name in BOARDS:
+        for v2 in (False, True):
+            pr = _board(name, f"glob{int(v2)}")
+            tree = sexpr.loads(pr.sch.read_text(encoding="utf-8"))
+            for n in sexpr.find_all(tree, "label"):
+                n[0] = sexpr.Sym("global_label")
+                n.insert(2, [sexpr.Sym("shape"), sexpr.Sym("bidirectional")])
+            pr.sch.write_text(sexpr.dumps(tree) + "\n", encoding="utf-8", newline="\n")
+            nl = export_netlist(pr)
+            sch = O.load_sheet(pr, None, create=False)
+            sig0 = route.signature(sch)
+            engine.layout_pro(sch, Design(sch, nl), pr.name, v2=v2)
+            s = _reload(sch)
+            seen += sum(1 for l in s.labels() if l["kind"] == "global")
+            assert route.signature(s) == sig0, (name, v2)
+            left += [(name, v2, x[0]) for x in _struck_flags(s)]
+    # one short wire between a USB-C receptacle and its TVS array has no free place for a flag at all
+    assert seen > 300 and set(left) <= {("c3-devboard", True, "USB_DP")}, (seen, left)
+
+
+def _two_sheets(tag: str):
+    """A root with two sub-sheets, each with an RC low-pass of its own (R, C)."""
+    from copper_kicad.mcp import registry
+    import copper_kicad.tools  # noqa: F401
+    d = TMP / f"dup-{tag}"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    root = "00000000-0000-4000-8000-000000000001"
+    sheets = ""
+    for i, n in enumerate(("one", "two")):
+        sheets += (f'(sheet (at {40 + 60 * i} 40) (size 30 20) (stroke (width 0.15) (type solid)) (fill (color 0 0 0 0.0)) '
+                   f'(uuid "00000000-0000-4000-8000-00000000001{i}") '
+                   f'(property "Sheetname" "{n}" (at {40 + 60 * i} 39 0) (effects (font (size 1.27 1.27)))) '
+                   f'(property "Sheetfile" "{n}.kicad_sch" (at {40 + 60 * i} 61 0) (effects (font (size 1.27 1.27)))) '
+                   f'(instances (project "dup" (path "/{root}" (page "{i + 2}")))))\n')
+        (d / f"{n}.kicad_sch").write_text(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") '
+                                          f'(uuid "00000000-0000-4000-8000-00000000002{i}") (paper "A4") (lib_symbols))\n', encoding="utf-8")
+    (d / "dup.kicad_sch").write_text(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid "{root}") '
+                                     f'(paper "A4") (lib_symbols)\n{sheets}(sheet_instances (path "/" (page "1"))))\n', encoding="utf-8")
+    (d / "dup.kicad_pro").write_text("{}\n", encoding="utf-8")
+    pr = Project(d, "dup")
+    for n in ("one", "two"):
+        ops = [_p("Device:R", "r", "10k"), _p("Device:C", "c", "100n"), _p("Connector_Generic:Conn_01x02", "j", n),
+               _c(f"IN_{n}", "r.1", "j.1"), _c(f"OUT_{n}", "r.2", "c.1"), _c("GND", "c.2", "j.2")]
+        out = registry.call_tool("sch_apply", {"project": str(pr.pro), "sheet": f"{n}.kicad_sch", "ops": ops,
+                                               "preview": False, "layout": "keep"})
+        assert not out.get("isError"), out["content"][0]["text"][:1500]
+    return pr
+
+
+def _rename(f: Path, old: str, new: str):
+    t = f.read_text(encoding="utf-8")
+    assert f'"{old}"' in t, (f.name, old)
+    f.write_text(t.replace(f'"{old}"', f'"{new}"'), encoding="utf-8", newline="\n")
+
+
+def test_duplicate_reference_on_another_sheet_does_not_block_the_layout():
+    """Two sheets drawn by two people both have R1: each of them can be laid out, the other file is not touched, and
+    the answer names the duplicate. Two parts with one reference on ONE sheet stay refused, with the way out."""
+    from copper_kicad.mcp.registry import ToolError
+    pr = _two_sheets("a")
+    one, two = pr.dir / "one.kicad_sch", pr.dir / "two.kicad_sch"
+    refs = lambda f: sorted(s.ref for s in O.load_sheet(pr, f.name, create=False).symbols(include_power=False))  # noqa: E731
+    r1 = next(r for r in refs(one) if r.startswith("R"))
+    r2 = next(r for r in refs(two) if r.startswith("R"))
+    assert r1 != r2
+    _rename(two, r2, r1)
+    for f, other in ((one, two), (two, one)):
+        before, own = other.read_bytes(), refs(f)
+        r = engine.relayout(pr, f.name, force=True, style="pro2")
+        assert r["style_used"] in ("pro2", "pro2-safe", "pro") and "identical" in r["connectivity"], r
+        assert r1 in r["hint"] and "one.kicad_sch + two.kicad_sch" in r["hint"], r.get("hint")
+        assert other.read_bytes() == before and refs(f) == own
+    pr = _two_sheets("b")
+    two = pr.dir / "two.kicad_sch"
+    c2 = next(r for r in refs(two) if r.startswith("C"))
+    r2 = next(r for r in refs(two) if r.startswith("R"))
+    _rename(two, c2, r2)
+    before = two.read_bytes()
+    try:
+        engine.relayout(pr, "two.kicad_sch", force=True, style="pro2")
+        raise AssertionError("a duplicate on one sheet must be refused")
+    except ToolError as e:
+        assert e.code == "LAYOUT_UNSUPPORTED" and "free reference" in (e.fix or ""), (e.code, e.fix)
+    assert two.read_bytes() == before
+    # ... but it does not block the OTHER sheet
+    r = engine.relayout(pr, "one.kicad_sch", force=True, style="pro2")
+    assert "identical" in r["connectivity"] and r2 in r["hint"], r
+    assert two.read_bytes() == before
+
+
 def _run_all():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
