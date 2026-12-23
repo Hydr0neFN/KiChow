@@ -229,7 +229,7 @@ def _erc_fix(t: str, items: list[dict], desc: str, ctx: _Ctx) -> str:
 _COPPER_KINDS = {"track", "via", "arc", "blind_via", "buried_via", "micro_via", "microvia", "blind/buried_via"}
 
 
-_DEFAULT_FAB = {"who": "JLC", "preset": "jlc", "min_track": 0.127, "via": (0.6, 0.3), "pth_annular": 0.15,
+_DEFAULT_FAB = {"who": "JLC", "preset": "jlc", "min_track": 0.127, "via": (0.6, 0.3), "pth_annular": 0.18,
                 "hole_to_hole": 0.5, "edge_clearance": 0.3, "min_text_thickness": 0.15}
 
 

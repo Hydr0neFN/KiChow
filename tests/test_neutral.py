@@ -457,15 +457,15 @@ def test_builtin_fab_profiles_are_valid_and_say_what_was_not_verified():
 
 
 def test_jlcpcb_profile_reproduces_the_previous_hard_coded_rules():
-    """The default must behave exactly as before the rules became data."""
+    """The rules from before they became data, except the two that were under JLCPCB's limits: text height, PTH ring."""
     new_home()
     from copper_kicad.pcb import rules
     legacy = {"jlc": {"min_track": 0.127, "min_clearance": 0.127, "min_via_diameter": 0.6, "min_via_drill": 0.3, "min_annular": 0.13,
                       "min_hole": 0.3, "hole_to_hole": 0.5, "edge_clearance": 0.3, "hole_clearance": 0.2, "silk_clearance": 0.0,
-                      "min_text_height": 0.8, "min_text_thickness": 0.15, "via": (0.6, 0.3)},
+                      "min_text_height": 1.0, "min_text_thickness": 0.15, "via": (0.6, 0.3), "pth_annular": 0.18},
               "jlc_advanced": {"min_track": 0.09, "min_clearance": 0.09, "min_via_diameter": 0.45, "min_via_drill": 0.2,
                                "min_annular": 0.1, "min_hole": 0.2, "hole_to_hole": 0.5, "edge_clearance": 0.3,
-                               "hole_clearance": 0.2, "silk_clearance": 0.0, "min_text_height": 0.8, "min_text_thickness": 0.15,
+                               "hole_clearance": 0.2, "silk_clearance": 0.0, "min_text_height": 1.0, "min_text_thickness": 0.15,
                                "via": (0.45, 0.2)}}
     for name, want in legacy.items():
         got = rules.PRESETS[name]
@@ -475,7 +475,7 @@ def test_jlcpcb_profile_reproduces_the_previous_hard_coded_rules():
     assert rules.PRESETS["relaxed"]["min_track"] == 0.2 and "nope" not in rules.PRESETS and rules.PRESETS.get("nope") is None
     assert rules.default_preset() == "jlc" and {"fab", "jlc", "jlc_advanced", "relaxed", "pcbway", "oshpark", "generic"} <= set(rules.preset_names())
     dru = rules.dru_rules("jlc")
-    assert '(rule "Copper jlc: track width"' in dru and "(constraint track_width (min 0.127mm))" in dru and "annular_width (min 0.15mm)" in dru
+    assert '(rule "Copper jlc: track width"' in dru and "(constraint track_width (min 0.127mm))" in dru and "annular_width (min 0.18mm)" in dru and "text_height (min 1.0mm)" in dru
     e = raises("BAD_ARGUMENT", rules.dru_rules, "nope")
     assert "fab" in e.fix and "pcbway" in e.fix
     new_home({"fab": {"profile": "pcbway"}})

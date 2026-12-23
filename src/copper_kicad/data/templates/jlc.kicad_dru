@@ -15,6 +15,6 @@
 	(constraint hole_to_hole (min 0.5mm))
 	(condition "A.Net != B.Net"))
 
-(rule "JLC: PTH pad annular ring 0.15 mm"
-	(constraint annular_width (min 0.15mm))
+(rule "JLC: PTH pad annular ring 0.18 mm"
+	(constraint annular_width (min 0.18mm))
 	(condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'"))

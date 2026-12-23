@@ -24,6 +24,8 @@ All notable changes to Copper for KiCad are documented here. The format follows
 
 ### Fixed
 
+- JLCPCB profile: text height is at least 1.0 mm (was 0.8 mm) and the annular ring of a plated pad at least 0.18 mm on the
+  standard rules (was 0.15 mm), as JLCPCB publishes for 2 layers. DRC let both pass before. The templates have the same numbers.
 - Sheet layout: a global or hierarchical name stands at a wire end, at a corner or on a short branch. Before, the wire of
   a net in one piece could run through the text of the name (the pull-up of an I2C line, for example).
 - Antenna keepout: a dev board such as the ESP32 DevKit gets one too, when its footprint has the text "ANTENNA". Its two
