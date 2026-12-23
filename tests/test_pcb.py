@@ -934,6 +934,65 @@ def test_rf_modules_antenna_on_edge_with_keepouts():
     assert any(c.startswith("filled 2 of 2 copper zones") for c in s["changed"]), s["changed"]
 
 
+def test_dev_board_antenna_label_gives_a_keepout_on_a_manual_move():
+    """An ESP32 DevKit is as long past its pins at the USB end as at the antenna end, so its antenna was not found and
+    the ground pour ran under it. The text "ANTENNA" on the footprint tells the end. A footprint with its own keepout
+    gets no second one."""
+    try:
+        import pcbnew as P
+    except ImportError:
+        return
+    for own in (False, True):
+        d = _TMP / f"devkit {own}"
+        d.mkdir(parents=True)
+        (d / "kit.kicad_pro").write_text(json.dumps({"meta": {"filename": "kit.kicad_pro", "version": 3}}), encoding="utf-8")
+        b = P.CreateEmptyBoard()
+        fp = P.FOOTPRINT(b)
+        fp.SetFPID(P.LIB_ID("Segway", "ESP32_DevKit_V1_30pin"))
+        fp.SetReference("U1")
+
+        def v(x, y):
+            return P.VECTOR2I(P.FromMM(x), P.FromMM(y))
+        for i in range(30):
+            pad = P.PAD(fp)
+            pad.SetNumber(str(i + 1))
+            pad.SetSize(v(1.7, 1.7))
+            pad.SetDrillSize(v(1, 1))
+            pad.SetPosition(v(-12.7 if i < 15 else 12.7, -17.78 + 2.54 * (i % 15)))
+            fp.Add(pad)
+        for layer in (P.F_CrtYd, P.F_SilkS):
+            r = P.PCB_SHAPE(fp, P.SHAPE_T_RECT)
+            r.SetStart(v(-14.75, -26.5))
+            r.SetEnd(v(14.75, 26.5))
+            r.SetLayer(layer)
+            r.SetWidth(P.FromMM(0.05))
+            fp.Add(r)
+        t = P.PCB_TEXT(fp)
+        t.SetText("ANTENNA")
+        t.SetLayer(P.F_SilkS)
+        t.SetPosition(v(0, -23))
+        fp.Add(t)
+        if own:
+            z = P.ZONE(fp)
+            z.SetIsRuleArea(True)
+            z.SetDoNotAllowZoneFills(True)
+            z.SetLayerSet(P.LSET.AllCuMask())
+            o = z.Outline()
+            o.NewOutline()
+            for x, y in ((-10, -26), (10, -26), (10, -20), (-10, -20)):
+                o.Append(v(x, y))
+            fp.Add(z)
+        b.Add(fp)
+        P.SaveBoard(str(d / "kit.kicad_pcb"), b)
+        call("pcb_setup", project=str(d), width=60, height=80, render=False)
+        call("pcb_place", project=str(d), moves=[{"ref": "U1", "x": 130, "y": 140}], render=False)
+        snap = board.read(projmod.resolve(str(d)), what=["geom"])
+        ant = next(f["antenna"] for f in snap["footprints"] if f["ref"] == "U1")
+        assert ant["side"] == "top", ant
+        txt = (d / "kit.kicad_pcb").read_text(encoding="utf-8")
+        assert ('"copper-antenna-U1"' in txt) == (not own), own
+
+
 def test_placer_edge_fallback_mcu_fallback_and_roles():
     ol = {"bbox": [0, 0, 40, 20], "polygon": [[0, 0], [40, 0], [40, 20], [0, 20]]}
 
@@ -1097,6 +1156,37 @@ def test_pour_joins_islands_holding_pads():
     assert drc["unconnected"] <= 3, drc    # only NA / NB (boxed in / unrouted on purpose) may be left
     d2 = board.drc(projmod.resolve(d))
     assert not any("[GND]" in " ".join(u["items"]) for u in d2.get("unconnected_top", [])), d2.get("unconnected_top")
+
+
+def test_pour_via_into_another_island_is_not_a_join():
+    """A via inside a boxed-in GND fragment proves nothing when the back copper around it is boxed in as well.
+    pcb_pour skipped such a fragment and gave no POUR_ISLAND. Now it adds a via that reaches the main copper,
+    or it names the pad when no such via fits."""
+    def run(name, back):
+        d = _spaced(name, ISLAND_PARTS)
+        call("pcb_sync", project=d, render=False)
+        call("pcb_setup", project=d, width=30, height=20, render=False)
+        call("pcb_place", project=d, render=False, moves=[{"ref": "C1", "x": 108, "y": 110}, {"ref": "C2", "x": 122, "y": 110},
+                                                          {"ref": "R1", "x": 115, "y": 116}])
+
+        def box(h, cx, cy):
+            return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h], [cx - h, cy - h]]
+        via = [108, 111.7]
+        call("pcb_edit", project=d, render=False, ops=[
+            {"op": "add_track", "points": box(2.8, 108, 110), "net": "NB", "width": 0.2, "layer": "F.Cu"},
+            {"op": "add_track", "points": box(*back), "net": "NB", "width": 0.2, "layer": "B.Cu"},
+            # the second via joins the main pour of both layers
+            {"op": "add_via", "points": [via, [115, 105]], "net": "GND", "size": 0.6, "drill": 0.3}])
+        s, _ = call("pcb_pour", project=d, net="GND", render=False)
+        left = board.drc(projmod.resolve(d)).get("unconnected_top", [])
+        return s, any("[GND]" in " ".join(u["items"]) for u in left)
+
+    s, open_gnd = run("island-small", (0.9, 108, 111.7))      # room for a second via beside the back box
+    assert any("joining isolated GND fragments" in c and "C1.2" in c for c in s["changed"]), s
+    assert not open_gnd, s
+    s, open_gnd = run("island-big", (3.4, 108, 110))          # every via inside lands in the boxed-in back copper
+    f = [x for x in s["findings"] if x["code"] == "POUR_ISLAND"]
+    assert open_gnd and f and "C1.2" in f[0]["message"], s["findings"]
 
 
 def test_sync_moves_copper_of_renamed_nets_and_drops_orphans():

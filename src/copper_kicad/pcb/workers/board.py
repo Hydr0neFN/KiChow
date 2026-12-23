@@ -235,11 +235,24 @@ def _antenna_region(fp, lbbox, pads):
     gaps = {"top": (py0 - y0, y1 - y0), "bottom": (y1 - py1, y1 - y0),
             "left": (px0 - x0, x1 - x0), "right": (x1 - px1, x1 - x0)}
     side, (g, dim) = max(gaps.items(), key=lambda kv: kv[1][0])
+    own = False
     if g < 3.5 or g < 0.2 * dim:
-        return None
+        # a dev board (ESP32 DevKit) is long and has a USB end too: the size alone does not tell the antenna end, but
+        # a text "ANTENNA" on the footprint does
+        label = next((t for t in fp.GraphicalItems() if t.GetClass() == "PCB_TEXT"
+                      and _re.fullmatch(r"\s*(pcb |chip )?ant(enna)?\.?\s*", t.GetText() or "", _re.I)), None)
+        if label is None:
+            return None
+        o, q = fp.GetPosition(), label.GetPosition()
+        lx, ly = tomm(q.x - o.x), tomm(q.y - o.y)
+        past = {"top": py0 - ly, "bottom": ly - py1, "left": px0 - lx, "right": lx - px1}
+        side = max(past, key=past.get)
+        if past[side] <= 0 or gaps[side][0] < 3.5:
+            return None
+        own = any(z.GetIsRuleArea() and z.GetDoNotAllowZoneFills() for z in fp.Zones())
     rect = {"top": [x0, y0, x1, py0 - 0.3], "bottom": [x0, py1 + 0.3, x1, y1],
             "left": [x0, y0, px0 - 0.3, y1], "right": [px1 + 0.3, y0, x1, y1]}[side]
-    return {"side": side, "rect": [round(v, 3) for v in rect]}
+    return {"side": side, "rect": [round(v, 3) for v in rect], **({"own_keepout": True} if own else {})}
 
 
 def fp_local_geom(fp):
@@ -2297,14 +2310,56 @@ def op_fanout(b, a, ctx):
     return {"fanout_vias": stubs, "thermal_vias": thermal, "pads": done[:40], "failed": failed[:40]}
 
 
+def _pour_groups(b, nc, zones):
+    """Which filled fragments of a net are really joined. A via inside a fragment is no proof: it can end in another
+    fragment that is just as isolated. Returns (fragments, find, union): fragments = [{lay, unit, area, pads}],
+    find(i) = the group of fragment i, following pads, vias and tracks of the net."""
+    frags = []
+    for z in zones:
+        for lay in z.GetLayerSet().Seq():
+            fl = z.GetFilledPolysList(lay)
+            for i in range(fl.OutlineCount()):
+                unit = fl.UnitSet(i)
+                frags.append({"lay": lay, "unit": unit, "area": abs(unit.Area()), "pads": []})
+    parent = {}
+
+    def find(k):
+        parent.setdefault(k, k)
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    def union(p, q):
+        parent[find(p)] = find(q)
+
+    b.BuildConnectivity()
+    conn = b.GetConnectivity()
+    items = [t for t in b.GetTracks() if t.GetNetCode() == nc] + \
+            [p for fp in b.GetFootprints() for p in fp.Pads() if p.GetNetCode() == nc]
+    for it in items:
+        key = it.m_Uuid.AsString()
+        pad = it.GetClass() == "PAD"
+        for i, f in enumerate(frags):
+            if it.IsOnLayer(f["lay"]) and f["unit"].Collide(it.GetEffectiveShape(f["lay"]), 0):
+                union(key, i)
+                if pad:
+                    f["pads"].append(it)
+        for q in conn.GetConnectedItems(it):
+            if q.GetClass() != "ZONE":       # one zone holds many fragments: never join through it
+                union(key, q.m_Uuid.AsString())
+    return frags, find, union
+
+
 @op("pour_repair")
 def op_pour_repair(b, a, ctx):
     """After a fill, make every filled fragment of the net that holds one of its pads actually join:
 
     * starved thermals — a pad inside the pour that no spoke reached (slotted / small-annulus pads) gets a
       solid connection to the zone;
-    * islands — a fragment with a pad but no via (e.g. an IC ground pad boxed in by signal tracks) gets
-      a via at a point inside it that also lands in the net's copper on another layer.
+    * islands — a fragment with a pad that is not joined to the main copper of the net (e.g. an IC ground pad boxed
+      in by signal tracks) gets a via at a point inside it that also lands in the main copper on another layer.
+      A fragment whose via only reaches another isolated fragment counts as isolated too.
     Fragments where no via fits are reported with their position."""
     net = net_item(b, a["net"])
     nc = net.GetNetCode()
@@ -2345,66 +2400,89 @@ def op_pour_repair(b, a, ctx):
             if p.HasHole():
                 d = p.GetDrillSize()
                 holes.append((tomm(p.GetPosition().x), tomm(p.GetPosition().y), tomm(max(d.x, d.y)) / 2))
-    joiners = [v.GetPosition() for v in vias if v.GetNetCode() == nc] + \
-              [p.GetPosition() for p in pads if p.HasHole()]
     added, unfixed = [], []
-    by_layer = {}
-    for z in zones:
-        for lay in z.GetLayerSet().Seq():
-            by_layer.setdefault(lay, []).append(z)
-    for lay, zs in by_layer.items():
-        others = [(l2, z2) for l2, z2s in by_layer.items() if l2 != lay for z2 in z2s]
-        if not others:
-            continue
-        for z in zs:
-            fl = z.GetFilledPolysList(lay)
-            for i in range(fl.OutlineCount()):
-                unit = fl.UnitSet(i)
-                if any(unit.Contains(q) for q in joiners):
-                    continue
-                mine = [p for p in pads if p.IsOnLayer(lay) and unit.Collide(p.GetEffectiveShape(lay), 0)]
-                if not mine or any(p.HasHole() for p in mine):
-                    continue   # no pad (island removal deals with it) / a plated hole already joins the layers
-                bb = unit.BBox()
-                step = mm(0.25)
-                cands = []
-                x = bb.GetLeft() + step // 2
-                while x < bb.GetRight():
-                    y = bb.GetTop() + step // 2
-                    while y < bb.GetBottom():
-                        cands.append(P.VECTOR2I(int(x), int(y)))
-                        y += step
-                    x += step
-                tx = sum(p.GetPosition().x for p in mine) / len(mine)
-                ty = sum(p.GetPosition().y for p in mine) / len(mine)
-                cands.sort(key=lambda q: (q.x - tx) ** 2 + (q.y - ty) ** 2)
-                ok = None
-                for q in cands[:4000]:
-                    if not unit.Contains(q):
-                        continue
-                    ring = [P.VECTOR2I(int(q.x + mm(r + 0.08) * math.cos(k * math.pi / 4)),
-                                       int(q.y + mm(r + 0.08) * math.sin(k * math.pi / 4))) for k in range(8)]
-                    if not all(unit.Contains(c) for c in ring):
-                        continue
-                    if not any(z2.HitTestFilledArea(l2, q, mm(r)) for l2, z2 in others):
-                        continue
-                    qx, qy = tomm(q.x), tomm(q.y)
-                    if any(math.hypot(qx - hx, qy - hy) - hr - vdrill / 2 < h2h for hx, hy, hr in holes):
-                        continue
-                    v = _add_via(b, [qx, qy], vsize, vdrill, net)
-                    if copper_collisions(b, [v], limit=1):
-                        b.Delete(v)
-                        continue
-                    ok = v
-                    holes.append((qx, qy, vdrill / 2))
-                    joiners.append(q)
-                    break
-                names = ["%s.%s" % (p.GetParentFootprint().GetReference(), p.GetNumber()) for p in mine[:3]]
-                if ok is not None:
-                    added.append({"at": vxy(ok.GetPosition()), "layer": b.GetLayerName(lay), "pads": names})
-                else:
-                    c = bb.Centre()
-                    unfixed.append({"at": [tomm(c.x), tomm(c.y)], "layer": b.GetLayerName(lay), "pads": names})
+    frags, find, union = _pour_groups(b, nc, zones)
+    weight = {}
+    for i, f in enumerate(frags):
+        weight[find(i)] = weight.get(find(i), 0) + f["area"]
+    main = max(range(len(frags)), key=lambda i: weight[find(i)]) if frags else None
+    padded = {find(i) for i, f in enumerate(frags) if f["pads"]}
+    failed = {}
+
+    def centre(f):
+        ps = [p.GetPosition() for p in f["pads"]] or [f["unit"].BBox().Centre()]
+        return sum(p.x for p in ps) / len(ps), sum(p.y for p in ps) / len(ps)
+
+    def join(i):
+        """A via in fragment i that lands in a heavier group on another layer. Returns that group's fragment, or None."""
+        f = frags[i]
+        unit, own = f["unit"], weight[find(i)]
+        goal = [j for j, g in enumerate(frags) if g["lay"] != f["lay"] and find(j) != find(i)
+                and (find(j) == find(main) or weight[find(j)] > own)]
+        if not goal:
+            return None
+        goal.sort(key=lambda j: find(j) != find(main))
+        bb = unit.BBox()
+        step = mm(0.25)
+        cands = []
+        x = bb.GetLeft() + step // 2
+        while x < bb.GetRight():
+            y = bb.GetTop() + step // 2
+            while y < bb.GetBottom():
+                cands.append(P.VECTOR2I(int(x), int(y)))
+                y += step
+            x += step
+        tx, ty = centre(f)
+        cands.sort(key=lambda q: (q.x - tx) ** 2 + (q.y - ty) ** 2)
+        for q in cands[:4000]:
+            if not unit.Contains(q):
+                continue
+            ring = [P.VECTOR2I(int(q.x + mm(r + 0.08) * math.cos(k * math.pi / 4)),
+                               int(q.y + mm(r + 0.08) * math.sin(k * math.pi / 4))) for k in range(8)]
+            if not all(unit.Contains(c) for c in ring):
+                continue
+            hit = next((j for j in goal if frags[j]["unit"].Collide(q, mm(r))), None)
+            if hit is None:
+                continue
+            qx, qy = tomm(q.x), tomm(q.y)
+            if any(math.hypot(qx - hx, qy - hy) - hr - vdrill / 2 < h2h for hx, hy, hr in holes):
+                continue
+            v = _add_via(b, [qx, qy], vsize, vdrill, net)
+            if copper_collisions(b, [v], limit=1):
+                b.Delete(v)
+                continue
+            holes.append((qx, qy, vdrill / 2))
+            added.append({"at": vxy(v.GetPosition()), "layer": b.GetLayerName(f["lay"]), "pads": names(f)})
+            return hit
+        return None
+
+    def names(f):
+        return ["%s.%s" % (p.GetParentFootprint().GetReference(), p.GetNumber()) for p in f["pads"][:3]]
+
+    layers = {f["lay"] for f in frags}
+    again = len(layers) > 1
+    while again:                       # a group can reach the main copper through a heavier one: repeat until nothing joins
+        again = False
+        for i in sorted(range(len(frags)), key=lambda i: (not frags[i]["pads"], i)):
+            g = find(i)
+            if g == find(main) or g not in padded or i in failed:
+                continue               # joined / no pad in the group (island removal deals with it)
+            hit = join(i)
+            if hit is None:
+                failed[i] = True
+                continue
+            total = weight[g] + weight[find(hit)]
+            union(i, hit)
+            weight[find(i)] = total
+            padded.add(find(i))
+            failed.clear()
+            again = True
+    seen = set()
+    for i in failed:                   # one entry per group that is still on its own
+        if find(i) != find(main) and find(i) not in seen and frags[i]["pads"]:
+            seen.add(find(i))
+            c = frags[i]["unit"].BBox().Centre()
+            unfixed.append({"at": [tomm(c.x), tomm(c.y)], "layer": b.GetLayerName(frags[i]["lay"]), "pads": names(frags[i])})
     if added or solid:
         ctx["modified"] = True
         ctx["needs_fill"] = True

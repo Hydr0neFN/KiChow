@@ -931,6 +931,6 @@ def antenna_keepouts(snapshot: dict) -> list[dict]:
     for d in snapshot.get("footprints", []):
         p = Part(d)
         poly = antenna_polygon(p)
-        if poly:
+        if poly and not p.antenna.get("own_keepout"):      # a footprint that brings its own keepout knows better
             out.append({"name": f"copper-antenna-{p.ref}", "polygon": poly, "ref": p.ref, "edge_side": p.antenna["side"]})
     return out

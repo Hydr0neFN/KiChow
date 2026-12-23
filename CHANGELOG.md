@@ -26,6 +26,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
 
 - Sheet layout: a global or hierarchical name stands at a wire end, at a corner or on a short branch. Before, the wire of
   a net in one piece could run through the text of the name (the pull-up of an I2C line, for example).
+- Antenna keepout: a dev board such as the ESP32 DevKit gets one too, when its footprint has the text "ANTENNA". Its two
+  ends are equally long, so the size alone did not tell which end is the antenna. A footprint with its own keepout gets
+  no second one.
+- `pcb_pour`: a pour fragment whose via only reaches another isolated fragment no longer counts as joined. The pour adds
+  a via to the main copper, or `POUR_ISLAND` names the pad. Found on a real board with a boxed-in IC ground pin.
 - Sheet layout: two parts on different sheets with the same reference no longer block the layout. The check gives them
   different references in its temporary copies, and the answer names them. Two on the sheet itself are still refused, and
   the message says how to fix it.
