@@ -44,5 +44,31 @@
   "limits": {"through_vias_only": true},
   "order_notes": [
     "Order: upload the zip (or the .kicad_pcb itself) at oshpark.com and check every layer in the upload preview; boards come bare, so assembly=true only writes a BOM and a position file for your own use"
-  ]
+  ],
+  "capabilities": {
+    "source": "https://docs.oshpark.com/services/two-layer/",
+    "checked": "2026-12-23",
+    "notes": "docs.oshpark.com: the 2-layer and 4-layer prototype service pages and the KiCad design-rule page. Only 1 oz outer copper: the 2 oz service has its own page, not read. 6 layers: only the values of the KiCad page (no board size or mask web). Other layer counts are not checked by layer. Holes over 6.35 mm are made, with larger tolerances. Not published, so not checked: silkscreen text height and distance to pads, SMD pad size and gap. Not covered: 0.254 mm from a plated hole to inner-layer copper on 4 layers.",
+    "layers": {
+      "2": {
+        "board_min_mm": [6.35, 6.35], "board_max_mm": [406.4, 558.8],
+        "via_hole_min_mm": 0.254, "via_diameter_min_mm": 0.508, "via_diameter_minus_hole_min_mm": 0.254,
+        "copper": {"1": {"track_width_min_mm": 0.1524, "track_space_min_mm": 0.1524, "pth_annular_min_mm": 0.127, "mask_bridge_min_mm": 0.1016}}
+      },
+      "4": {
+        "board_min_mm": [6.35, 6.35], "board_max_mm": [406.4, 558.8],
+        "via_hole_min_mm": 0.254, "via_diameter_min_mm": 0.4572, "via_diameter_minus_hole_min_mm": 0.2032,
+        "copper": {"1": {"track_width_min_mm": 0.127, "track_space_min_mm": 0.127, "pth_annular_min_mm": 0.1016, "mask_bridge_min_mm": 0.1016}}
+      },
+      "6": {
+        "via_hole_min_mm": 0.2032, "via_diameter_min_mm": 0.4064, "via_diameter_minus_hole_min_mm": 0.2032,
+        "copper": {"1": {"track_width_min_mm": 0.127, "track_space_min_mm": 0.127, "pth_annular_min_mm": 0.1016}}
+      }
+    },
+    "common": {
+      "via_hole_to_hole_mm": 0.127, "pad_hole_to_hole_mm": 0.127, "drill_max_mm": 6.35, "plated_slot_min_width_mm": 0.508,
+      "via_hole_to_track_mm": 0.127, "pth_to_track_min_mm": 0.127, "npth_to_track_mm": 0.127,
+      "copper_to_edge_mm": 0.381, "silk_line_min_mm": 0.127
+    }
+  }
 }

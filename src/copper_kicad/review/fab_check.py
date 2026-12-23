@@ -102,7 +102,10 @@ def read_stackup(pcb_path: str | Path) -> dict:
     return out
 
 
-def _layer_class(layer_count: int) -> str:
+def _layer_class(layer_count: int, layers_cfg: dict | None = None) -> str:
+    """The ``layers`` key for this board: the exact layer count when the profile has it, else its class."""
+    if str(layer_count) in (layers_cfg or {}):
+        return str(layer_count)
     return "2" if layer_count <= 2 else "multilayer"
 
 
@@ -115,10 +118,10 @@ def _copper_key(copper_oz: float, copper_table: dict) -> str | None:
 
 def _resolve_limits(cap: dict, layer_count: int, copper_oz: float, mask_color: str | None) -> tuple[dict, str, str]:
     """Merge common, layer-class, and copper-weight capability limits."""
-    lcls = _layer_class(layer_count)
-    merged = dict(cap.get("common") or {})
     layers_cfg = cap.get("layers") or {}
-    lcfg = layers_cfg.get(lcls) or layers_cfg.get("2") or layers_cfg.get("multilayer") or {}
+    lcls = _layer_class(layer_count, layers_cfg)
+    merged = dict(cap.get("common") or {})
+    lcfg = layers_cfg.get(lcls) or {}       # no data for this layer count: never another count's limits
     for k, v in lcfg.items():
         if k not in ("copper", "board_max_by_layers"):
             merged[k] = v
@@ -254,9 +257,11 @@ def _judge_min_from_stat(rule: str, stat: dict | None, min_lim: float | None,
 def _metric_row(rule: str, measured: dict, min_lim: float | None, rec_lim: float | None = None,
                 fix: str = "", advice_only: bool = False, advice_fix: str = "") -> dict | None:
     """Judge a worker measurement entry that may be either a list of items or a summary dict."""
+    if min_lim is None and rec_lim is None:      # the fab publishes no limit: nothing to judge
+        return None
     val = measured.get(rule)
     if val is None:
-        return None if (min_lim is None and rec_lim is None) else {
+        return {
             "rule": rule, "limit": _r(min_lim if min_lim is not None else rec_lim),
             "value": None, "status": "skip", "count": 0, "places": []}
     if isinstance(val, list):
@@ -475,7 +480,10 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
 
     # A weight with no published data is not judged by a thinner copper's limit: say what was skipped.
     notes = list(measured.get("notes") or [])
-    table = ((cap.get("layers") or {}).get(lcls) or {}).get("copper") or {}
+    layers_cfg = cap.get("layers") or {}
+    table = (layers_cfg.get(lcls) or {}).get("copper") or {}
+    if layers_cfg and lcls not in layers_cfg:
+        notes.append(f"no published limits for {layer_count} layers: track, spacing, ring and board size were not checked")
     if table:
         have = {r["rule"] for r in rows}
         missing = [rule for rule, key in (

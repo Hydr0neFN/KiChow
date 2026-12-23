@@ -45,5 +45,37 @@
   "limits": {"through_vias_only": true},
   "order_notes": [
     "Order: upload the zip at pcbway.com (PCB Instant Quote); for assembly add the BOM and the centroid file and confirm part orientation with PCBWay's engineer before production"
-  ]
+  ],
+  "capabilities": {
+    "source": "https://www.pcbway.com/capabilities.html",
+    "checked": "2026-12-23",
+    "notes": "The 'Standard PCB' table where it has the value (track, space, ring at 1 oz, drill, silkscreen, size). Else the 'Normal process' column of the 'Advanced PCB' table: heavier copper, hole spacing, slots, mask bridge, plugged vias. PCBWay can go below that column on review, at extra cost. The recommended ring is that column's component-hole ring at 1 oz. Not published, so not checked: SMD pad size and gap, hole to track, silkscreen to pad, NPTH minimum.",
+    "layers": {
+      "2": {
+        "board_max_mm": [600, 1200],
+        "copper": {
+          "1": {"track_width_min_mm": 0.1, "track_space_min_mm": 0.1, "pth_annular_min_mm": 0.15, "pth_annular_rec_mm": 0.254,
+                "mask_bridge_min_mm": 0.1016, "mask_bridge_bw_min_mm": 0.1143},
+          "2": {"track_width_min_mm": 0.1778, "track_space_min_mm": 0.2032, "pth_annular_min_mm": 0.3048, "mask_bridge_min_mm": 0.127},
+          "3": {"track_width_min_mm": 0.254, "track_space_min_mm": 0.3048, "pth_annular_min_mm": 0.3556, "mask_bridge_min_mm": 0.127}
+        }
+      },
+      "multilayer": {
+        "board_min_mm": [3, 3],
+        "board_max_mm": [560, 1150],
+        "copper": {
+          "1": {"track_width_min_mm": 0.1, "track_space_min_mm": 0.1, "pth_annular_min_mm": 0.15, "pth_annular_rec_mm": 0.254,
+                "mask_bridge_min_mm": 0.1016, "mask_bridge_bw_min_mm": 0.1143},
+          "2": {"track_width_min_mm": 0.1778, "track_space_min_mm": 0.2032, "pth_annular_min_mm": 0.3048, "mask_bridge_min_mm": 0.127},
+          "3": {"track_width_min_mm": 0.254, "track_space_min_mm": 0.3048, "pth_annular_min_mm": 0.3556, "mask_bridge_min_mm": 0.127}
+        }
+      }
+    },
+    "common": {
+      "via_hole_min_mm": 0.15, "via_hole_rec_mm": 0.2, "via_diameter_minus_hole_min_mm": 0.3,
+      "via_hole_to_hole_mm": 0.2794, "pad_hole_to_hole_mm": 0.4064, "drill_max_mm": 6.0,
+      "plated_slot_min_width_mm": 0.5, "npth_slot_min_width_mm": 0.8, "slot_length_width_ratio_min": 2,
+      "copper_to_edge_mm": 0.25, "silk_line_min_mm": 0.15, "silk_text_height_min_mm": 0.8, "plugged_via_max_mm": 0.4
+    }
+  }
 }

@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -453,6 +454,41 @@ def find_lib(kind: str, name: str, project_dir: Path | None = None) -> Lib:
                     fix=f"library(action='search_{'symbols' if kind == 'sym' else 'footprints'}', query=...) to find the right Library:Name id")
 
 
+def _english_config() -> str | None:
+    """A throw-away config root: the user's settings with KiCad's language set to English, or None.
+
+    ERC and DRC reports are parsed, and KiCad writes them in its own language (its setting, else the
+    desktop's; LC_ALL does not change the item texts). The user's files are only read."""
+    try:
+        src = config_dir()
+        common = src / "kicad_common.json"
+        try:
+            cfg = json.loads(common.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cfg = {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+        if not isinstance(cfg.get("system"), dict):
+            cfg["system"] = {}
+        if cfg["system"].get("language") == "English":
+            return None
+        cfg["system"]["language"] = "English"
+        root = Path(tempfile.mkdtemp(prefix="copper-kicad-en-"))
+    except OSError:
+        return None
+    try:
+        dst = root / src.name
+        dst.mkdir()
+        for f in (src.iterdir() if src.is_dir() else ()):
+            if f.is_file() and (f.suffix == ".json" or f.name.endswith("-lib-table")):
+                shutil.copyfile(f, dst / f.name)
+        (dst / "kicad_common.json").write_text(json.dumps(cfg), encoding="utf-8")
+        return str(root)
+    except OSError:
+        shutil.rmtree(root, ignore_errors=True)
+        return None
+
+
 def run(args: list[str], timeout: int = 300, cwd: str | None = None, check=False) -> subprocess.CompletedProcess:
     """Run kicad-cli with args (without the executable). The one launcher.
 
@@ -461,7 +497,8 @@ def run(args: list[str], timeout: int = 300, cwd: str | None = None, check=False
     too-new sub-sheet silently), and optional flags the binary's own --help
     does not list are dropped (``result.copper_dropped`` names them and a
     one-time note reaches the tool result). KICAD_CONFIG_HOME is passed
-    through untouched: KiCad appends '<major.minor>' to it itself. stdin is
+    through untouched (KiCad appends '<major.minor>' to it itself), except for
+    ERC and DRC: they get a throw-away English copy (_english_config). stdin is
     detached so the child can never block on the MCP server's stdin pipe."""
     inst = kicad()
     if inst.cli is None:
@@ -472,12 +509,18 @@ def run(args: list[str], timeout: int = 300, cwd: str | None = None, check=False
     if args[:2] == ["pcb", "drc"]:
         compat.advise_zone_fill(inst, args[-1])
     env = dict(os.environ)
+    english = _english_config() if args[:2] in (["pcb", "drc"], ["sch", "erc"]) else None
+    if english:
+        env["KICAD_CONFIG_HOME"] = english
     try:
         r = subprocess.run([*(inst.cli_argv or [str(inst.cli)]), *args], capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL, cwd=cwd, env=env, creationflags=_NO_WINDOW, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         raise ToolError(f"kicad-cli {' '.join(args[:3])} timed out after {timeout}s", code="TIMEOUT",
                         fix="the design may be very large — retry, or run the same check in the KiCad GUI")
+    finally:
+        if english:
+            shutil.rmtree(english, ignore_errors=True)
     r.copper_dropped = dropped
     if check and r.returncode not in (0,):
         raise ToolError(f"kicad-cli {' '.join(args[:3])} failed (exit {r.returncode}): {(r.stderr or r.stdout).strip()[-800:]}",

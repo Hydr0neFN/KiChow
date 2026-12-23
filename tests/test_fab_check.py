@@ -497,6 +497,57 @@ def test_bad_capability_values_fail_at_profile_load():
             raise AssertionError(f"{name}: bad capability value was accepted")
 
 
+def test_pcbway_and_oshpark_limits_follow_layers_and_copper():
+    way, osh = FP.load("pcbway"), FP.load("oshpark")
+    for prof in (way, osh):
+        cap = prof["capabilities"]
+        assert cap["source"].startswith("https://") and cap["checked"], prof["name"]
+        # the profile's own design rules must pass its published limits
+        for n in (2, 4):
+            lim, _, _ = FC._resolve_limits(cap, n, 1.0, None)
+            r = FP.rules(prof, layers=n)
+            assert r["min_track"] >= lim["track_width_min_mm"] and r["min_clearance"] >= lim["track_space_min_mm"], (prof["name"], n)
+            assert r["pth_annular"] >= lim["pth_annular_min_mm"] and r["edge_clearance"] >= lim["copper_to_edge_mm"], (prof["name"], n)
+    m = _passing_measured(layers=2)
+    m["track_spacing"] = {"worst": 0.13, "fail_count": 1, "advice_count": 0, "items": [{"v": 0.13, "at": "A - B", "x": 1, "y": 2}]}
+    assert _row(FC.judge(m, osh), "track_spacing")["status"] == "fail"
+    assert _row(FC.judge(m, way), "track_spacing")["status"] == "pass"
+    assert _row(FC.judge(m, way, copper_oz=2.0), "track_spacing")["status"] == "fail"
+    m["board"]["copper_layers"] = 4
+    res = FC.judge(m, osh)
+    assert res["layer_class"] == "4" and _row(res, "track_spacing")["status"] == "pass"
+    # a rule the fab publishes no limit for gives no row; a layer count without data is said, never guessed
+    assert not [r for r in res["rows"] if r["rule"] in ("smd_pad_gap", "silk_to_pad")]
+    m["board"]["copper_layers"] = 8
+    res = FC.judge(m, osh)
+    assert not [r for r in res["rows"] if r["rule"] == "track_spacing"] and any("8 layers" in n for n in res["notes"])
+
+
+def test_erc_and_drc_run_with_an_english_copy_of_the_kicad_settings():
+    from copper_kicad.kicad import env as KE
+    root = Path(tempfile.mkdtemp())
+    old = os.environ.get("KICAD_CONFIG_HOME")
+    os.environ["KICAD_CONFIG_HOME"] = str(root)
+    KE._config_memo.clear()
+    try:
+        src = KE.config_dir()
+        src.mkdir(parents=True)
+        user = '{"system": {"language": "Deutsch", "editor_name": "x"}}'
+        (src / "kicad_common.json").write_text(user, encoding="utf-8")
+        (src / "sym-lib-table").write_text("(sym_lib_table)", encoding="utf-8")
+        tmp = Path(KE._english_config())
+        got = json.loads((tmp / src.name / "kicad_common.json").read_text(encoding="utf-8"))
+        assert got["system"] == {"language": "English", "editor_name": "x"}
+        assert (tmp / src.name / "sym-lib-table").read_text(encoding="utf-8") == "(sym_lib_table)"
+        assert (src / "kicad_common.json").read_text(encoding="utf-8") == user      # the user's file is only read
+        shutil.rmtree(tmp)
+        (src / "kicad_common.json").write_text('{"system": {"language": "English"}}', encoding="utf-8")
+        assert KE._english_config() is None
+    finally:
+        os.environ.pop("KICAD_CONFIG_HOME", None) if old is None else os.environ.__setitem__("KICAD_CONFIG_HOME", old)
+        KE._config_memo.clear()
+
+
 def test_verify_keeps_erc_drc_on_fab_error_and_next_names_fab_fails():
     from copper_kicad.tools import verify_tools as VT
     pdir = _TMP / "proj_verify"
@@ -776,6 +827,8 @@ TESTS = [
     test_fab_export_does_not_break_when_fab_check_fails,
     test_heavy_copper_uses_its_own_limits_or_skips,
     test_bad_capability_values_fail_at_profile_load,
+    test_pcbway_and_oshpark_limits_follow_layers_and_copper,
+    test_erc_and_drc_run_with_an_english_copy_of_the_kicad_settings,
     test_verify_keeps_erc_drc_on_fab_error_and_next_names_fab_fails,
     test_kicad_spacing_covers_pads_vias_zones_and_graphics,
     test_kicad_annular_ring_is_exact_at_the_limit,

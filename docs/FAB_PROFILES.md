@@ -95,7 +95,7 @@ Every key is optional except `name`; anything left out comes from `extends`, els
 | `blocks` | which findings refuse the export: `erc`, `drc`, `unrouted`, `parity`, `parts` (an assembled part without `bom.part_field`), `outline`, `empty`. Findings not listed are reported under `advisories` instead. |
 | `limits` | advice thresholds: `price_tier_mm`, `assembly_min_mm`, `small_drill_surcharge_mm`, `through_vias_only`, `tht_note`, `stackup_notes` |
 | `order_notes` | lines appended to the pack's order notes |
-| `capabilities` | optional published manufacturing limits checked by `verify(what=['fab'])` and reported as warnings by `fab_export`. Contains `source`, `checked`, `common` (via/drill/hole/edge/SMD/silk limits, `plugged_via_max_mm`, `same_net_track_space_mm`), and `layers` (`"2"` and `"multilayer"`, each with `board_min_mm`, `board_max_mm`, optional `board_max_by_layers`, `plated_slot_min_width_mm`, and `copper` keyed by the exact weight in oz (`"1"`, `"2"`, `"2.5"`, ...) for track width/spacing, `pad_to_track_min_mm`, PTH annular ring, and soldermask bridge). Limits are numbers (size pairs are `[w, h]`); a bad value is refused when the profile loads. Profiles without `capabilities` report a note and no rows. |
+| `capabilities` | optional published manufacturing limits checked by `verify(what=['fab'])` and reported as warnings by `fab_export`. Contains `source`, `checked`, `common` (via/drill/hole/edge/SMD/silk limits, `plugged_via_max_mm`, `same_net_track_space_mm`), and `layers` (`"2"` and `"multilayer"`, or an exact count such as `"4"`, which wins; each with `board_min_mm`, `board_max_mm`, optional `board_max_by_layers`, `plated_slot_min_width_mm`, and `copper` keyed by the exact weight in oz (`"1"`, `"2"`, `"2.5"`, ...) for track width/spacing, `pad_to_track_min_mm`, PTH annular ring, and soldermask bridge). Limits are numbers (size pairs are `[w, h]`); a bad value is refused when the profile loads. Profiles without `capabilities` report a note and no rows. |
 
 ### Measured fab limits
 
@@ -110,6 +110,8 @@ not saved, and a failed refill is reported in `notes`.
 - A value exactly at the limit passes (curves are approximated within 0.001 mm).
 - Holes over `drill_max_mm` are advice (they are routed, not drilled); a slot is judged by its width.
 - Thin silk lines are advice; small silk text fails.
+- `jlcpcb`, `pcbway` and `oshpark` have limits (read from the fab's pages on 2026-12-23). A rule the fab publishes no
+  limit for gives no row, and a layer count without data gives a note.
 - A copper weight the profile has no data for is `skip` with a note, never the limit of a thinner copper.
 
 ## Projects and design rules

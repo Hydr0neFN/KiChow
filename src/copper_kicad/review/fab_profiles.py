@@ -274,6 +274,8 @@ def _validate(p: dict, path: Path, text: str) -> None:
         need(isinstance(layers, dict), "capabilities.layers", "must be an object", '"layers": {"2": {...}, "multilayer": {...}}')
         for lk, lv in layers.items():
             where = f"capabilities.layers.{lk}"
+            need(lk == "multilayer" or re.fullmatch(r"[1-9]\d*", lk) is not None, where,
+                 "must be keyed by a layer count or \"multilayer\"", '"layers": {"2": {...}, "4": {...}, "multilayer": {...}}')
             limits(lv, where)
             copper = lv.get("copper", {})
             need(isinstance(copper, dict), f"{where}.copper", "must be an object", '"copper": {"1": {...}}')
