@@ -1313,6 +1313,11 @@ def _numbered_demo(numbers: list[str]):
     return pr, given, restore
 
 
+def _warned(r) -> set:
+    """Codes of the export warnings. A demo board can break published JLCPCB limits, so fab_limits may be there."""
+    return {w["code"] for w in r.get("warnings", [])}
+
+
 def test_fab_gate_warns_about_stock_and_sums_up_fees():
     from copper_kicad.mcp import registry
     from copper_kicad.parts import common as PC
@@ -1340,7 +1345,8 @@ def test_fab_gate_warns_about_stock_and_sums_up_fees():
         PS.jlc_part, PC.http = jlc_part, no_http
         r = fab.fab_export(pr, waive=["parts"], run_checks=False, out_dir=str(out / "a"))
         assert sorted(asked) == sorted(live), asked                               # one lookup per unique part number
-        (w,) = r["warnings"]
+        (w,) = [x for x in r["warnings"] if x["code"] == "stock"]
+        assert _warned(r) == {"stock", "fab_limits"}, r["warnings"]          # silkscreen on pads in the demo board
         by = {x["part"]: x for x in w["parts"]}
         assert w["code"] == "stock" and w["severity"] == "warning" and set(by) == {"C25905", "C1570", "C88888888"}, w
         assert by["C25905"]["status"] == "out_of_stock" and by["C25905"]["need"] == 10 and by["C25905"]["refs"] == given["C25905"]
@@ -1379,12 +1385,12 @@ def test_fab_gate_warns_about_stock_and_sums_up_fees():
         assert {x["part"] for x in r["warnings"][0]["parts"]} == {"C25905", "C88888888"}
         # acknowledged: no warning left, the finding is listed under waived
         r = fab.fab_export(pr, waive=["parts", "stock"], run_checks=False, out_dir=str(out / "c"))
-        assert "warnings" not in r and [x["code"] for x in r["waived"]] == ["parts", "stock"] and r["stock"]["short"] == 3
+        assert _warned(r) <= {"fab_limits"} and [x["code"] for x in r["waived"]] == ["parts", "stock"] and r["stock"]["short"] == 3
         assert set(r["waived"][1]) == {"code", "message", "refs"} and "C25905" in r["waived"][1]["message"]   # kept short
         # everything in stock: no warning
         live.update({"C25905": 5000, "C1570": 5000, "C88888888": 5000})
         r = fab.fab_export(pr, waive=["parts"], run_checks=False, out_dir=str(out / "d"))
-        assert "warnings" not in r and (r["stock"]["checked"], r["stock"]["short"], r["stock"]["unchecked"]) == (4, 0, 0), r["stock"]
+        assert _warned(r) <= {"fab_limits"} and (r["stock"]["checked"], r["stock"]["short"], r["stock"]["unchecked"]) == (4, 0, 0), r["stock"]
         # the supplier goes away after the first answer: the rest is reported as NOT checked, without retrying each part
         asked.clear()
 
@@ -1402,7 +1408,7 @@ def test_fab_gate_warns_about_stock_and_sums_up_fees():
         PS.jlc_part = orig_part
         os.environ["COPPER_OFFLINE"] = "1"
         r = fab.fab_export(pr, waive=["parts"], run_checks=False, out_dir=str(out / "f"))
-        assert "warnings" not in r and Path(r["zip"]).exists(), r.get("warnings")
+        assert _warned(r) <= {"fab_limits"} and Path(r["zip"]).exists(), r.get("warnings")
         assert r["stock"]["checked"] == 0 and r["stock"]["unchecked"] == 4 and "offline" in r["stock"]["not_checked"], r["stock"]
         assert r["summary"]["order_notes"][0].startswith("stock was NOT checked for 4 of 4 BOM part(s)"), r["summary"]["order_notes"][0]
         assert r["summary"]["assembly_fees"]["extended"] == 2                     # fees come from the bundled table: still there
@@ -1413,7 +1419,7 @@ def test_fab_gate_warns_about_stock_and_sums_up_fees():
         assert r["stock"]["not_checked"] == "check_stock=false" and "NOT checked" in r["summary"]["order_notes"][0]
         # a bare-board order has no BOM: nothing to check, nothing said
         r = fab.fab_export(pr, run_checks=False, out_dir=str(out / "i"), assembly=False)
-        assert "stock" not in r and "warnings" not in r
+        assert "stock" not in r and _warned(r) <= {"fab_limits"}
     finally:
         PS.jlc_part, PC.http = orig_part, orig_http
         os.environ.pop("COPPER_OFFLINE", None)

@@ -707,6 +707,7 @@ def fab_export(pr, profile: str | None = None, out_dir: str | None = None, waive
             if fails:
                 warnings.append({
                     "code": "fab_limits",
+                    "severity": "warning",
                     "message": f"{len(fails)} published {prof.get('short') or prof['label']} limit(s) failed: "
                                + ", ".join(f"{r['rule']} ({r['value']} vs {r['limit']})" for r in fails[:5]),
                     "fix": "verify(what=['fab']) to inspect every failing rule and location",
