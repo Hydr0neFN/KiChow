@@ -19,6 +19,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
   adds failures as `fab_limits` warnings without blocking export. It refills zones in memory, checks spacing between
   tracks, vias, pads, zones and copper graphics, reports thin silk lines and holes over the drill range as advice, and
   skips copper weights the profile has no data for. A problem in the fab check does not lose the ERC and DRC results.
+- `pcb_edit` op `silk_fix`: silkscreen text height, line width and pad distance to the fab profile's limits. Locked items
+  are reported, not changed.
+- Fab check row `antenna_copper`: copper inside the antenna area of an RF module (advice).
+- `pcb_edit` op `prune_tracks`: removes unlocked tracks of the named nets that no pad needs, and lists them.
+- The fab check also judges visible user fields of a footprint on the silkscreen.
 
 ### Changed
 

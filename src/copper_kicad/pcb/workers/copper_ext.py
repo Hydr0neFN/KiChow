@@ -539,6 +539,9 @@ def op_silk_tidy2(b, a, ctx):
     min_size = float(a.get("min_size", 0.8))
     max_dist = float(a.get("max_dist", 4.0))
     extra = collect(b, planes=False)
+    gap = float(a.get("pad_gap") or 0.0)     # silk_fix: a reference nearer to a pad than the fab limit is bad
+    if gap:
+        extra["pads"] = [[p[0] - gap, p[1] - gap, p[2] + gap, p[3] + gap] + p[4:] for p in extra["pads"]]
     scene = silkcheck.Scene(extra)
     texts = dict(scene.texts)
     fps = {fp.GetReference(): fp for fp in b.GetFootprints()}
@@ -1403,7 +1406,7 @@ def _fm_ring_nm(pad_item, hole):
     return max(0, int(round(ring)))
 
 
-def _fm_pad_item(pad, cu, **info):
+def _fm_pad_item(pad, cu, err=None, **info):
     shape = pad.GetShape()
     if shape in (P.PAD_SHAPE_CIRCLE, P.PAD_SHAPE_OVAL):
         pos, size = pad.ShapePos(cu), pad.GetSize()
@@ -1411,11 +1414,14 @@ def _fm_pad_item(pad, cu, **info):
         seg = _fm_capsule(pos.x, pos.y, size.x, sy, pad.GetOrientationDegrees())
         return _fm_item([seg], **info) if seg[4] > 0 else None
     ps = P.SHAPE_POLY_SET()
-    if shape == P.PAD_SHAPE_CUSTOM:
-        pad.TransformShapeToPolygon(ps, cu, 0, _FM_ERR_NM, P.ERROR_OUTSIDE)
-    else:
-        pad.TransformShapeToPolygon(ps, cu, 0, _FM_ERR_NM, P.ERROR_INSIDE)
-    return _fm_poly_item(ps, **info)
+    # Inside: arcs never read closer than they are. The ring of a custom pad asks for outside instead.
+    pad.TransformShapeToPolygon(ps, cu, 0, _FM_ERR_NM, P.ERROR_INSIDE if err is None else err)
+    it = _fm_poly_item(ps, **info)
+    if it is not None and err is None and shape == P.PAD_SHAPE_CUSTOM and pad.GetAnchorPadShape(cu) == P.PAD_SHAPE_CIRCLE:
+        # KiCad builds this polygon 0.005 mm coarse whatever the error asked for: add the exact round anchor
+        o = pad.ShapePos(cu)
+        it = _fm_item(it["segs"] + [(o.x, o.y, o.x, o.y, pad.GetSize().x / 2.0)], True, it["pts"], **info)
+    return it
 
 
 def _fm_pad_smd_dims_nm(pad, ps):
@@ -1568,30 +1574,36 @@ def _fm_same_net_space(st, segs, hubs):
         st.add(d, sa["net"], x, y, sa["layer"])
 
 
+def _fm_silk_objs(b):
+    """(item, footprint or None) for footprint fields and drawings, then board drawings."""
+    for fp in b.GetFootprints():
+        seen = set()
+        for g in [fp.Reference(), fp.Value()] + list(fp.GetFields()) + list(fp.GraphicalItems()):
+            uid = g.m_Uuid.AsString()
+            if uid not in seen:
+                seen.add(uid)
+                yield g, fp
+    for d in list(b.GetDrawings()):
+        yield d, None
+
+
 def _fm_silk_items(b, ol_ps):
     """Collect visible silkscreen graphics and text on F.SilkS / B.SilkS."""
     line_items = []
     text_items = []
     silk_shapes = {P.F_SilkS: [], P.B_SilkS: []}
     has_ol = ol_ps is not None and ol_ps.OutlineCount() > 0
-    seen = set()
 
-    def add_shape(ps, lay, label, lname):
+    def add_shape(ps, lay, label, lname, obj, fp):
         # Ignore silk outside the board outline for silk-to-pad clearance.
         if ps.OutlineCount() > 0 and (not has_ol or ps.Collide(ol_ps, 0)):
             ps.Simplify()
-            item = _fm_poly_item(ps, at=label, layer=lname, id=len(silk_shapes[lay]) + lay * 1000000)
+            item = _fm_poly_item(ps, at=label, layer=lname, id=len(silk_shapes[lay]) + lay * 1000000,
+                                 obj=obj, fp=fp)
             if item is not None:
                 silk_shapes[lay].append(item)
 
-    def handle_item(item, owner_ref):
-        try:
-            uid = item.m_Uuid.AsString()
-            if uid in seen:
-                return
-            seen.add(uid)
-        except Exception:  # noqa: BLE001
-            pass
+    def handle_item(item, owner_ref, fp):
         lay = item.GetLayer()
         if lay not in (P.F_SilkS, P.B_SilkS):
             return
@@ -1627,7 +1639,7 @@ def _fm_silk_items(b, ol_ps):
                     item.TransformShapeToPolygon(tp, lay, 0, _FM_ERR_NM, P.ERROR_INSIDE)
                 except Exception:  # noqa: BLE001
                     pass
-            add_shape(tp, lay, label, lname)
+            add_shape(tp, lay, label, lname, item, fp)
         elif cls == "PCB_SHAPE":
             try:
                 w = int(item.GetWidth())
@@ -1646,17 +1658,54 @@ def _fm_silk_items(b, ol_ps):
                 item.TransformShapeToPolygon(sp, lay, 0, _FM_ERR_NM, P.ERROR_INSIDE)
             except Exception:  # noqa: BLE001
                 pass
-            add_shape(sp, lay, label, lname)
+            add_shape(sp, lay, label, lname, item, fp)
 
-    for fp in b.GetFootprints():
-        ref = fp.GetReference()
-        handle_item(fp.Reference(), ref)
-        handle_item(fp.Value(), ref)
-        for g in fp.GraphicalItems():
-            handle_item(g, ref)
-    for d in b.GetDrawings():
-        handle_item(d, "board")
+    for g, fp in _fm_silk_objs(b):
+        handle_item(g, fp.GetReference() if fp is not None else "board", fp)
     return line_items, text_items, silk_shapes
+
+
+def _fm_antenna(b, copper):
+    """Copper of other parts inside the antenna region of an RF module; None without such a region."""
+    out = None
+    for fp in b.GetFootprints():
+        twin = P.FOOTPRINT(fp)               # fp_local_geom moves what it measures
+        _GRAVE.append(twin)                  # see _take_off
+        ant = B.fp_local_geom(twin).get("antenna")
+        if not ant:
+            continue
+        out = [] if out is None else out
+        # 0.01 mm inset: a pour that stops on a keepout drawn to this rectangle is not inside
+        x0, y0, x1, y1 = (mm(v) + d for v, d in zip(ant["rect"], (10000, 10000, -10000, -10000)))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        o, ang = fp.GetPosition(), math.radians(fp.GetOrientationDegrees())
+        mirror = -1 if fp.IsFlipped() else 1     # a bottom part is the front geometry mirrored in local y
+        pts = [(o.x + int(round(x * math.cos(ang) + mirror * y * math.sin(ang))),
+                o.y + int(round(mirror * y * math.cos(ang) - x * math.sin(ang))))
+               for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        region = _fm_item([pts[i] + pts[(i + 1) % 4] + (0,) for i in range(4)], True, pts)
+        key, own_zones = fp.m_Uuid.AsString(), {z.m_Uuid.AsString() for z in fp.Zones()}
+        others = [c for c in copper if c.get("fp") != key and c["id"] not in own_zones]
+        seen = set()
+        for (_i, j), (_d, x, y) in sorted(_fm_near([region], others, 0).items()):
+            c = others[j]
+            k = (c["id"], c["layer"] if c["kind"] == "zone" else "")   # one per item, per layer for pours
+            if k not in seen:
+                seen.add(k)
+                out.append({"v": 1, "at": "%s in %s antenna" % (c["at"], fp.GetReference()),
+                            "x": round(x / 1e6, 4), "y": round(y / 1e6, 4), "layer": c["layer"]})
+    return out
+
+
+def _fm_outline(b):
+    """The board outline as a polygon set, or None when there is no closed one."""
+    ps = P.SHAPE_POLY_SET()
+    try:
+        ok = bool(b.GetBoardPolygonOutlines(ps, False)) and ps.OutlineCount() > 0
+    except Exception:  # noqa: BLE001
+        ok = False
+    return ps if ok else None
 
 
 @op("fab_measure")
@@ -1691,12 +1740,8 @@ def op_fab_measure(b, a, ctx):
 
     cu_layers = _fm_copper_layers(b)
     ol = B.outline_info(b)
-    ol_ps = P.SHAPE_POLY_SET()
-    has_ol = False
-    try:
-        has_ol = bool(b.GetBoardPolygonOutlines(ol_ps, False)) and ol_ps.OutlineCount() > 0
-    except Exception:  # noqa: BLE001
-        has_ol = False
+    ol_ps = _fm_outline(b)
+    has_ol = ol_ps is not None
 
     edges = []
     if has_ol:
@@ -1814,7 +1859,10 @@ def op_fab_measure(b, a, ctx):
                 if lid in (P.F_Cu, P.B_Cu) and pad.IsOnLayer(P.F_Mask if lid == P.F_Cu else P.B_Mask):
                     mask_pads_by_side[lid].append(item)
                 if is_pth and has_hole:
-                    ann = _fm_ring_nm(item, hole)
+                    outer = item
+                    if pad.GetShape() == P.PAD_SHAPE_CUSTOM:     # an inner polygon would thin the ring
+                        outer = _fm_pad_item(pad, lid, err=P.ERROR_OUTSIDE) or item
+                    ann = _fm_ring_nm(outer, hole)
                     if min_annular is None or ann < min_annular:
                         min_annular, min_ann_layer = ann, lname
             if min_annular is not None:
@@ -1900,7 +1948,7 @@ def op_fab_measure(b, a, ctx):
         _fm_sweep(mask_pads_by_side[side], None, st_mask, lambda x, y: not _fm_related(x, y))
 
     # Silkscreen (both sides, visible items only, ignore silk outside board for pad clearance)
-    silk_lines, silk_texts, silk_shapes = _fm_silk_items(b, ol_ps if has_ol else None)
+    silk_lines, silk_texts, silk_shapes = _fm_silk_items(b, ol_ps)
     for w, label, x, y, lname in silk_lines:
         st_silk_w.add(w, label, x, y, lname)
     for h, label, x, y, lname in silk_texts:
@@ -1908,7 +1956,14 @@ def op_fab_measure(b, a, ctx):
     for s_lay, c_lay in ((P.F_SilkS, P.F_Cu), (P.B_SilkS, P.B_Cu)):
         _fm_sweep(silk_shapes[s_lay], pads_by_lid.get(c_lay, []), st_silk_pad)
 
+    # Antenna area: every kind of copper, on any layer
+    antenna_copper = _fm_antenna(b, segs + [
+        _fm_item([(v["x"], v["y"], v["x"], v["y"], v["d"] / 2.0)], kind="via", at=v["at"], layer=v["layer"],
+                 net=v["net"], id=v["id"]) for v in vias]
+        + graphics + [c for lid, _ln in cu_layers for c in pads_by_lid[lid] + zones_by_lid[lid]])
+
     return {
+        "antenna_copper": antenna_copper,
         "board": {
             "width_mm": round(ol["width"], 4) if ol else None,
             "height_mm": round(ol["height"], 4) if ol else None,
@@ -1943,6 +1998,271 @@ def op_fab_measure(b, a, ctx):
         "same_net_track_space": st_sn.to_dict(),
         "via_in_pad": via_in_pad,
     }
+
+
+# ── silkscreen: make it meet the fab limits ───────────────────────────────
+_SF_TOL_NM = 50             # the check compares mm rounded to 4 places
+_SF_MARGIN_NM = 1000        # a cut end keeps this much more than the limit
+_SF_PIECE_NM = 200000       # shorter pieces of a cut line are dropped
+_SF_TEXT = ("PCB_TEXT", "PCB_TEXTBOX", "PCB_FIELD")
+
+
+def _sf_locked(item, fp):
+    return bool(item.IsLocked() or (fp is not None and fp.IsLocked()))     # children do not inherit the flag
+
+
+def _sf_visible_silk(item):
+    if item.GetLayer() not in (P.F_SilkS, P.B_SilkS):
+        return False
+    if item.GetClass() in _SF_TEXT:
+        return bool(item.IsVisible()) and bool(str(item.GetShownText(True)).strip())
+    return item.GetClass() == "PCB_SHAPE"
+
+
+def _sf_thin(item, line):
+    """True when the stroke of a silk item is below ``line``, judged like the fab check."""
+    if item.GetClass() in _SF_TEXT:
+        return 0 < item.GetEffectiveTextPenWidth() < line - _SF_TOL_NM
+    w = item.GetWidth()
+    return w < line - _SF_TOL_NM and (w > 0 or not item.IsSolidFill())
+
+
+def _sf_near_pads(b, gap):
+    """[(silk item, x, y, pads of its side)] for silk nearer than ``gap`` to a pad, as the fab check sees it."""
+    shapes = _fm_silk_items(b, _fm_outline(b))[2]
+    out = []
+    for s_lay, c_lay in ((P.F_SilkS, P.F_Cu), (P.B_SilkS, P.B_Cu)):
+        pads = []
+        for fp in b.GetFootprints():
+            for pad in fp.Pads():
+                if pad.GetAttribute() == P.PAD_ATTRIB_NPTH and pad.GetSizeX() <= pad.GetDrillSizeX() \
+                        and pad.GetSizeY() <= pad.GetDrillSizeY():
+                    continue
+                if pad.IsOnLayer(c_lay) and pad.FlashLayer(c_lay):
+                    item = _fm_pad_item(pad, c_lay, id=pad.m_Uuid.AsString())
+                    if item is not None:
+                        pads.append(item)
+        best = {}
+        for (i, _j), (d, x, y) in _fm_near(shapes[s_lay], pads, gap).items():
+            if d < gap - _SF_TOL_NM and (i not in best or d < best[i][0]):
+                best[i] = (d, x, y)
+        out += [(shapes[s_lay][i], x, y, pads) for i, (_d, x, y) in sorted(best.items())]
+    return out
+
+
+def _sf_outside(x0, y0, x1, y1, pads, dist):
+    """Parts (t0, t1) of a segment whose points all keep ``dist`` from every pad."""
+    def at(t):
+        return x0 + t * (x1 - x0), y0 + t * (y1 - y0)
+
+    def edge(inside, outside, near):
+        for _ in range(50):
+            m = (inside + outside) / 2.0
+            inside, outside = (m, outside) if near(m) else (inside, m)
+        return outside
+
+    box = (min(x0, x1) - dist, min(y0, y1) - dist, max(x0, x1) + dist, max(y0, y1) + dist)
+    pads = [p for p in pads if p["bb"][0] <= box[2] and p["bb"][2] >= box[0]
+            and p["bb"][1] <= box[3] and p["bb"][3] >= box[1]]
+    banned = []
+    for p in pads:
+        for ax, ay, bx, by, r in p["segs"]:
+            reach = dist + r
+            if min(ax, bx) - reach > max(x0, x1) or max(ax, bx) + reach < min(x0, x1) \
+                    or min(ay, by) - reach > max(y0, y1) or max(ay, by) + reach < min(y0, y1):
+                continue
+
+            def gap(t):
+                return _fm_pt_seg_dist(*at(t), ax, ay, bx, by)
+
+            lo, hi = 0.0, 1.0              # the distance is convex along the line: find its lowest point
+            for _ in range(60):
+                m0, m1 = lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0
+                lo, hi = (lo, m1) if gap(m0) < gap(m1) else (m0, hi)
+            if gap(lo) >= reach:
+                continue
+
+            def near(t):
+                return gap(t) < reach
+
+            banned.append((0.0 if near(0.0) else edge(lo, 0.0, near), 1.0 if near(1.0) else edge(lo, 1.0, near)))
+    spans, t = [], 0.0
+    for a_, b_ in sorted(banned) + [(1.0, 1.0)]:
+        if a_ > t:
+            x, y = at((t + a_) / 2.0)
+            # deep inside a big pad no edge is near
+            if not any(p["fill"] and _fm_inside(p, x, y) for p in pads):
+                spans.append((t, a_))
+        t = max(t, b_)
+    return spans
+
+
+def _sf_segment(owner, like, p0, p1):
+    """A new silk line in ``owner`` with the layer, width and style of ``like``."""
+    s = P.PCB_SHAPE(owner, P.SHAPE_T_SEGMENT)
+    s.SetLayer(like.GetLayer())
+    s.SetWidth(like.GetWidth())
+    s.SetLineStyle(like.GetLineStyle())
+    s.SetStart(P.VECTOR2I(*p0))
+    s.SetEnd(P.VECTOR2I(*p1))
+    owner.Add(s)
+    group = like.GetParentGroup()
+    if group is not None:
+        group.AddItem(s)
+    return s
+
+
+def _sf_cut(owner, item, pads, gap):
+    """Cut a silk line back from the pads. False when there is nothing to cut."""
+    s, e = item.GetStart(), item.GetEnd()
+    length = math.hypot(e.x - s.x, e.y - s.y)
+    spans = _sf_outside(s.x, s.y, e.x, e.y, pads, gap + item.GetWidth() / 2.0 + _SF_MARGIN_NM)
+    if spans == [(0.0, 1.0)]:
+        return False
+    ends = [[(int(round(s.x + t * (e.x - s.x))), int(round(s.y + t * (e.y - s.y)))) for t in span]
+            for span in spans if (span[1] - span[0]) * length >= _SF_PIECE_NM]
+    for p0, p1 in ends[1:]:
+        _sf_segment(owner, item, p0, p1)
+    if ends:
+        item.SetStart(P.VECTOR2I(*ends[0][0]))
+        item.SetEnd(P.VECTOR2I(*ends[0][1]))
+    else:
+        _take_off(owner, item)
+    return True
+
+
+@op("silk_fix")
+def op_silk_fix(b, a, ctx):
+    """Silkscreen to the fab limits: a bigger text and pen, wider lines, lines cut back from pads,
+    references re-seated. A limit that is not given is not touched; neither is anything locked."""
+    lim = a.get("limits") or {}
+    height, line, gap = (mm(float(lim.get(k) or 0)) for k in
+                         ("silk_text_height_min_mm", "silk_line_min_mm", "silk_to_pad_mm"))
+    resized = widened = cut = 0
+    for item, fp in _fm_silk_objs(b):
+        if not _sf_visible_silk(item) or _sf_locked(item, fp):
+            continue
+        if item.GetClass() in _SF_TEXT:
+            changed = False
+            h = item.GetTextHeight()
+            if 0 < h < height - _SF_TOL_NM:
+                item.SetTextSize(P.VECTOR2I(int(round(item.GetTextWidth() * height / float(h))), height))
+                changed = True
+            if line and _sf_thin(item, line) and item.GetTextThickness() < line:
+                item.SetTextThickness(line)
+                changed = True
+            resized += changed
+        elif line and _sf_thin(item, line):
+            item.SetWidth(line)
+            widened += 1
+
+    refs = []
+    if gap:
+        for it, _x, _y, pads in _sf_near_pads(b, gap):
+            item, fp = it["obj"], it["fp"]
+            if item.GetClass() != "PCB_SHAPE" or _sf_locked(item, fp):
+                continue
+            owner = b if fp is None else fp
+            if item.GetShape() == P.SHAPE_T_SEGMENT:
+                cut += _sf_cut(owner, item, pads, gap)
+            elif item.GetShape() == P.SHAPE_T_RECT and not item.IsSolidFill() and not item.GetCornerRadius():
+                s, e = item.GetStart(), item.GetEnd()
+                pts = [(s.x, s.y), (e.x, s.y), (e.x, e.y), (s.x, e.y)]
+                sides = [_sf_segment(owner, item, pts[i], pts[(i + 1) % 4]) for i in range(4)]
+                _take_off(owner, item)
+                cut += sum(_sf_cut(owner, side, pads, gap) for side in sides)
+
+        fps = list(b.GetFootprints())
+        names = [fp.GetReference() for fp in fps]
+        near = {it["obj"].m_Uuid.AsString() for it, _x, _y, _p in _sf_near_pads(b, gap)}
+        for fp in fps:
+            t = fp.Reference()
+            # a name used twice cannot be told apart by silk_tidy2: leave it for the report
+            if t.m_Uuid.AsString() in near and not _sf_locked(t, fp) and not fp.IsBoardOnly() \
+                    and names.count(fp.GetReference()) == 1:
+                refs.append(fp.GetReference())
+    moved = []
+    if refs:                 # an empty list would mean every reference; min_size stops any shrinking
+        moved = op_silk_tidy2(b, {"refs": refs, "hide": "never", "pad_gap": tomm(gap), "min_size": 1000.0},
+                              ctx)["moved"]
+
+    left = []
+
+    def report(item, fp, rule, x, y):
+        entry = {"at": fp.GetReference() if fp is not None else "board", "x": round(tomm(x), 4),
+                 "y": round(tomm(y), 4), "rule": rule}
+        if _sf_locked(item, fp):
+            entry["why"] = "locked"
+        left.append(entry)
+
+    for item, fp in _fm_silk_objs(b):
+        if not _sf_visible_silk(item):
+            continue
+        p = item.GetPosition()
+        if item.GetClass() in _SF_TEXT and item.GetTextHeight() < height - _SF_TOL_NM:
+            report(item, fp, "silk_text_height", p.x, p.y)
+        if line and _sf_thin(item, line):
+            report(item, fp, "silk_line_width", p.x, p.y)
+    if gap:
+        for it, x, y, _pads in _sf_near_pads(b, gap):
+            report(it["obj"], it["fp"], "silk_to_pad", x, y)
+    if resized or widened or cut:
+        ctx["modified"] = True
+    return {"text_resized": resized, "lines_widened": widened, "lines_cut": cut, "refs_moved": moved,
+            "left": left[:_FM_MAX_KEEP], "left_count": len(left)}
+
+
+# ── tracks that connect nothing ───────────────────────────────────────────
+@op("prune_tracks")
+def op_prune_tracks(b, a, ctx):
+    """Remove unlocked tracks of the named nets that no pad needs (a second path, a dead end), the thinnest first,
+    and the vias only they used. Filled pours count as connections."""
+    nets = set(a.get("nets") or [])
+    if not nets:
+        raise WorkerError("prune_tracks needs nets", "BAD_ARGUMENT")
+    P.ZONE_FILLER(b).Fill(b.Zones())          # a stale fill would show a connection that is not there
+    before = B.unconnected_by_net(b)
+    if before is None:
+        raise WorkerError("the connectivity of the board could not be read", "NO_CONNECTIVITY")
+    cand = [t for t in b.GetTracks() if t.GetClass() != "PCB_VIA" and t.GetNetname() in nets and not t.IsLocked()]
+    cand.sort(key=lambda t: (t.GetWidth(), -t.GetLength(), t.GetStart().x, t.GetStart().y, t.GetEnd().x, t.GetEnd().y))
+    undo, gone, ends = _Undo(b), [], set()
+    for t in cand:
+        m, net = undo.mark(), t.GetNetname()
+        undo.remove(t)
+        after = B.unconnected_by_net(b)
+        if after is None or after.get(net, 0) > before.get(net, 0):
+            undo.undo(m)
+            continue
+        gone.append(t)
+        ends |= {(net, p.x, p.y) for p in (t.GetStart(), t.GetEnd())}
+    held = [t for t in b.GetTracks() if t.GetClass() != "PCB_VIA"]
+    pours = [z for z in b.Zones() if not z.GetIsRuleArea()]
+    vias = 0
+    for v in [t for t in b.GetTracks() if t.GetClass() == "PCB_VIA"]:
+        p, net = v.GetPosition(), v.GetNetname()
+        if (net, p.x, p.y) not in ends or v.IsLocked() or any(t.GetNetname() == net and t.HitTest(p) for t in held) \
+                or any(z.GetNetname() == net and z.Outline().Contains(p) for z in pours):
+            continue                          # a via in a pour of its net stitches it
+        m = undo.mark()
+        undo.remove(v)
+        after = B.unconnected_by_net(b)
+        if after is None or after.get(net, 0) > before.get(net, 0):
+            undo.undo(m)
+        else:
+            vias += 1
+    if gone:
+        P.ZONE_FILLER(b).Fill(b.Zones())
+        after = B.unconnected_by_net(b)
+        if after is None or any(n > before.get(k, 0) for k, n in after.items()):
+            undo.undo()
+            P.ZONE_FILLER(b).Fill(b.Zones())
+            return {"tracks": 0, "vias": 0, "length_mm": 0.0, "removed": [], "reverted": "a refilled pour lost a connection"}
+        ctx["modified"] = True
+        ctx["needs_fill"] = True
+    return {"tracks": len(gone), "vias": vias, "length_mm": round(sum(tomm(t.GetLength()) for t in gone), 3),
+            "removed": [{"net": t.GetNetname(), "from": vxy(t.GetStart()), "to": vxy(t.GetEnd()),
+                         "width": round(tomm(t.GetWidth()), 4), "layer": t.GetLayerName()} for t in gone[:_FM_MAX_KEEP]]}
 
 
 if __name__ == "__main__":

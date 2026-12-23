@@ -27,6 +27,7 @@ Path(os.environ["COPPER_HOME"]).mkdir(parents=True, exist_ok=True)
 Path(os.environ["KICAD_CONFIG_HOME"]).mkdir(parents=True, exist_ok=True)
 
 from copper_kicad import project as P  # noqa: E402
+from copper_kicad.mcp.registry import ToolError  # noqa: E402
 from copper_kicad.review import fab as FAB  # noqa: E402
 from copper_kicad.review import fab_check as FC  # noqa: E402
 from copper_kicad.review import fab_profiles as FP  # noqa: E402
@@ -688,6 +689,12 @@ for n, top, bot in (("A", P.F_Cu, P.In1_Cu), ("B", P.In2_Cu, P.B_Cu)):
 save(b, "blind_stacked")
 b = new(); p = pad(b, fp(b, "J1"), "1", (10, 10), (1.36, 1.36), "A", "pth", 1.0)
 p.SetAnchorPadShape(P.F_Cu, P.PAD_SHAPE_CIRCLE); p.SetShape(P.PAD_SHAPE_CUSTOM); save(b, "ring_custom")
+b = new(); f = fp(b, "U1")
+for num, x, n in (("1", 10, "A"), ("2", 11.15, "B")):     # two round custom pads exactly 0.15 mm apart
+    p = pad(b, f, num, (x, 10), (1.0, 1.0), n)
+    p.SetAnchorPadShape(P.F_Cu, P.PAD_SHAPE_CIRCLE); p.SetShape(P.PAD_SHAPE_CUSTOM)
+save(b, "custom_gap")
+[q for q in b.GetPads() if q.GetNumber() == "2"][0].SetPosition(V(11.142, 10)); save(b, "custom_gap_under")
 """
 
 _built: dict = {}
@@ -815,6 +822,342 @@ def test_fab_export_does_not_break_when_fab_check_fails():
         FC.check_board = orig
 
 
+# Boards for silk_fix and the antenna row; each is built and dumped by KiCad's Python.
+_SILK = r"""
+import sys, math, pcbnew as P
+from pathlib import Path
+root = Path(sys.argv[1])
+mm = P.FromMM
+V = lambda x, y: P.VECTOR2I(mm(x), mm(y))
+
+def new():
+    b = P.CreateEmptyBoard()
+    b.SetCopperLayerCount(2)
+    r = P.PCB_SHAPE(b, P.SHAPE_T_RECT); r.SetLayer(P.Edge_Cuts)
+    r.SetStart(V(0, 0)); r.SetEnd(V(40, 30)); r.SetWidth(mm(0.05)); b.Add(r)
+    return b
+
+def net(b, n):
+    ni = b.FindNet(n)
+    if ni is None or ni.GetNetname() != n:
+        ni = P.NETINFO_ITEM(b, n); b.Add(ni)
+    return ni
+
+def shape(owner, kind, a, c, w, layer):
+    s = P.PCB_SHAPE(owner, kind); s.SetLayer(layer); s.SetStart(V(*a)); s.SetEnd(V(*c)); s.SetWidth(mm(w))
+    owner.Add(s); return s
+
+def line(owner, a, c, w=0.15, layer=P.F_SilkS):
+    return shape(owner, P.SHAPE_T_SEGMENT, a, c, w, layer)
+
+def text(t, at, h, pen, layer=P.F_SilkS):
+    t.SetLayer(layer); t.SetVisible(True); t.SetPosition(V(*at))
+    t.SetTextSize(P.VECTOR2I(mm(h), mm(h))); t.SetTextThickness(mm(pen))
+
+def fp(b, ref, at):
+    f = P.FOOTPRINT(b); f.SetReference(ref); f.SetPosition(V(*at))
+    f.Reference().SetVisible(False); f.Value().SetVisible(False); b.Add(f)
+    return f
+
+def pad(b, f, num, at, size, n=None, layer=P.F_Cu):
+    p = P.PAD(f); p.SetNumber(num); p.SetAttribute(P.PAD_ATTRIB_SMD)
+    ls = P.LSET(); ls.AddLayer(layer); ls.AddLayer(P.F_Mask if layer == P.F_Cu else P.B_Mask); p.SetLayerSet(ls)
+    p.SetShape(P.PAD_SHAPE_RECT); p.SetSize(P.VECTOR2I(mm(size[0]), mm(size[1]))); p.SetPosition(V(*at))
+    if n:
+        p.SetNet(net(b, n))
+    f.Add(p); return p
+
+def track(b, a, c, n, layer=P.F_Cu):
+    t = P.PCB_TRACK(b); t.SetStart(V(*a)); t.SetEnd(V(*c)); t.SetWidth(mm(0.25))
+    t.SetLayer(layer); t.SetNet(net(b, n)); b.Add(t); return t
+
+def via(b, at, n):
+    v = P.PCB_VIA(b); v.SetPosition(V(*at)); v.SetWidth(mm(0.6)); v.SetDrill(mm(0.3)); v.SetNet(net(b, n)); b.Add(v)
+
+def zone(b, x0, y0, x1, y1, n="GND", layer=P.F_Cu):
+    z = P.ZONE(b); z.SetLayer(layer); z.SetNet(net(b, n))
+    ol = z.Outline(); ol.NewOutline()
+    for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        ol.Append(mm(x), mm(y))
+    b.Add(z); return z
+
+def save(b, name):
+    d = root / name; d.mkdir(parents=True, exist_ok=True)
+    P.SaveBoard(str(d / (name + ".kicad_pcb")), b)
+    (d / (name + ".kicad_pro")).write_text("{}")
+
+# every silk rule broken, on both sides, footprint items and board items
+b = new()
+f = fp(b, "R1", (10, 10))
+pad(b, f, "1", (9, 10), (1, 1), "A"); pad(b, f, "2", (11, 10), (1, 1), "B")
+text(f.Reference(), (10, 10), 0.6, 0.08)                          # small, thin pen, on the pads
+line(f, (8, 7), (12, 7), 0.1)                                     # thin line
+line(f, (6, 10), (14, 10))                                        # crosses both pads
+line(f, (8.9, 10), (9.1, 10))                                     # wholly on a pad
+shape(f, P.SHAPE_T_RECT, (8.3, 9.4), (11.7, 10.6), 0.1, P.F_SilkS)     # rectangle too close
+g = fp(b, "R2", (25, 20)); g.Flip(g.GetPosition(), P.FLIP_DIRECTION_TOP_BOTTOM)
+pad(b, g, "1", (25, 20), (2, 2), "A", P.B_Cu)
+line(b, (20, 20), (30, 20), 0.1, P.B_SilkS)                       # board line over a bottom pad
+t = P.PCB_TEXT(b); t.SetText("rev 1"); b.Add(t); text(t, (30, 5), 0.5, 0.1)
+line(b, (6, 10), (14, 10), 0.05, P.F_Fab)                         # not silk: never touched
+track(b, (15, 15), (20, 15), "A"); via(b, (20, 15), "A"); zone(b, 1, 24, 10, 28)
+P.ZONE_FILLER(b).Fill(b.Zones())
+save(b, "silk")
+
+# what silk_fix must leave: a locked part, a locked board line, a circle on a pad
+b = new()
+f = fp(b, "R1", (10, 10)); pad(b, f, "1", (10, 10), (1, 1), "A")
+text(f.Reference(), (10, 10), 0.6, 0.08); line(f, (7, 10), (13, 10), 0.1); f.SetLocked(True)
+g = fp(b, "R2", (20, 10)); pad(b, g, "1", (20, 10), (1, 1), "B")
+shape(g, P.SHAPE_T_CIRCLE, (20, 10), (20.6, 10), 0.15, P.F_SilkS)
+line(b, (5, 20), (15, 20), 0.1).SetLocked(True)
+save(b, "silk_locked")
+
+# antenna module at (20, 15): the area above its pads (module frame) must be bare
+def module(b, rot=0, flip=False):
+    f = fp(b, "U1", (20, 15)); f.SetValue("ESP32-WROOM-32")
+    shape(f, P.SHAPE_T_RECT, (11, 3), (29, 23), 0.05, P.F_CrtYd)
+    for i, y in enumerate((11, 13, 15, 17, 19, 21)):
+        pad(b, f, str(2 * i + 1), (12, y), (1.5, 0.9), "M%d" % i)
+        pad(b, f, str(2 * i + 2), (28, y), (1.5, 0.9), "N%d" % i)
+    if flip:
+        f.Flip(f.GetPosition(), P.FLIP_DIRECTION_TOP_BOTTOM)
+    f.SetOrientationDegrees(rot)
+    return f
+
+# (name, rotation, flipped, a box inside the antenna area in board mm, worked out by hand)
+for name, rot, flip, (x0, y0, x1, y1) in (("ant_0", 0, False, (12, 4, 28, 9)),
+                                          ("ant_90", 90, False, (9, 7, 14, 23)),
+                                          ("ant_bottom", 0, True, (12, 21, 28, 26)),
+                                          ("ant_bottom_90", 90, True, (26, 7, 31, 23))):
+    b = new(); module(b, rot, flip)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    track(b, (x0, y0), (x0 + 1, y0 + 1), "T")
+    via(b, (cx, cy), "VIA")
+    zone(b, x1 - 3, y1 - 3, x1 - 0.5, y1 - 0.5, "POUR", P.B_Cu)
+    line(b, (x1 - 1, y0 + 0.2), (x1 - 1, y0 + 1.2), 0.2, P.F_Cu)      # drawn copper
+    h = fp(b, "C1", (x0 + 1, y1 - 1)); pad(b, h, "1", (x0 + 1, y1 - 1), (0.8, 0.8), "C")
+    if name != "ant_0":
+        via(b, (20, 7) if rot or flip else (20, 27), "OUT")    # where the area of an unturned top part would be
+    save(b, name)
+
+b = new(); module(b); track(b, (12, 25), (28, 25), "T")
+zone(b, 1, 1, 39, 29)                                            # pour stops at a keepout drawn on the area
+k = zone(b, 10.955, 2.955, 29.045, 10.25)                       # courtyard edge to 0.3 past the pads
+k.SetIsRuleArea(True); k.SetNet(net(b, "")); k.SetDoNotAllowZoneFills(True)
+save(b, "ant_clean")
+
+b = new(); f = fp(b, "R1", (10, 10)); pad(b, f, "1", (10, 10), (1, 1), "A"); track(b, (10, 10), (20, 10), "A")
+save(b, "ant_none")
+
+# tracks that connect nothing: a thin second path and a dead end with a via on A, the same on B but locked, a
+# needed track on C, a second path on D that is not asked for
+b = new()
+for n, y in (("A", 5), ("B", 10), ("C", 15), ("D", 20)):
+    f, g = fp(b, "R" + n, (10, y)), fp(b, "Q" + n, (20, y))
+    pad(b, f, "1", (10, y), (1, 1), n); pad(b, g, "1", (20, y), (1, 1), n)
+    track(b, (10, y), (20, y), n).SetWidth(mm(0.5))
+    if n != "C":
+        more = [track(b, (10, y), (10, y + 2), n), track(b, (10, y + 2), (20, y + 2), n), track(b, (20, y + 2), (20, y), n)]
+        for t in more:
+            t.SetLocked(n == "B")
+track(b, (15, 5), (15, 3), "A"); via(b, (15, 3), "A")
+save(b, "prune")
+"""
+
+_DUMP = r"""
+import sys, json, pcbnew as P
+b = P.LoadBoard(sys.argv[1])
+pt = lambda p: [p.x, p.y]
+copper, silk, locked = [], [], []
+for t in b.GetTracks():
+    copper.append([t.m_Uuid.AsString(), t.GetClass(), pt(t.GetStart()), pt(t.GetEnd()), t.GetNetname(), t.GetLayer()])
+for f in b.GetFootprints():
+    for p in f.Pads():
+        copper.append([p.m_Uuid.AsString(), "pad", pt(p.GetPosition()), pt(p.GetSize()), p.GetNetname(),
+                       [int(x) for x in p.GetLayerSet().Seq()]])
+for z in b.Zones():
+    o = z.Outline().Outline(0)
+    fill = [round(z.GetFilledPolysList(l).Area()) for l in z.GetLayerSet().Seq()]
+    copper.append([z.m_Uuid.AsString(), "zone", [pt(o.CPoint(i)) for i in range(o.PointCount())], z.GetNetname(),
+                   [int(x) for x in z.GetLayerSet().Seq()], fill])
+
+def entry(g):
+    e = [g.m_Uuid.AsString(), g.GetClass(), g.GetLayer(), pt(g.GetPosition())]
+    if g.GetClass() == "PCB_SHAPE":
+        e += [pt(g.GetStart()), pt(g.GetEnd()), g.GetWidth()]
+    elif hasattr(g, "GetTextHeight"):
+        e += [g.GetTextWidth(), g.GetTextHeight(), g.GetTextThickness(), bool(g.IsVisible())]
+    return e
+
+for f in b.GetFootprints():
+    for g in [f.Reference(), f.Value()] + list(f.GraphicalItems()):
+        (silk if g.GetLayer() in (P.F_SilkS, P.B_SilkS) else copper).append(entry(g))
+        if f.IsLocked():
+            locked.append(entry(g))
+for g in b.GetDrawings():
+    (silk if g.GetLayer() in (P.F_SilkS, P.B_SilkS) else copper).append(entry(g))
+    if g.IsLocked():
+        locked.append(entry(g))
+print(json.dumps({"copper": sorted(copper), "silk": sorted(silk), "locked": sorted(locked)}))
+"""
+
+_silk_root: dict = {}
+
+
+def _kipy(code: str, arg: Path) -> str:
+    from copper_kicad.kicad import env
+    p = subprocess.run([str(env.kicad().python), "-c", code, str(arg)], capture_output=True, text=True)
+    assert p.returncode == 0, f"KiCad script failed:\n{p.stdout}\n{p.stderr}"
+    return p.stdout
+
+
+def _silk_project(name: str) -> P.Project:
+    if not _silk_root:
+        root = _TMP / "silk"
+        _kipy(_SILK, root)
+        _silk_root["root"] = root
+    return P.Project(dir=_silk_root["root"] / name, name=name)
+
+
+def _dump(pr) -> dict:
+    return json.loads(_kipy(_DUMP, pr.pcb).splitlines()[-1])
+
+
+def _silk_fix(pr) -> dict:
+    """Run the op through the public tool."""
+    from copper_kicad.tools import pcb_tools
+    out = pcb_tools.pcb_edit(project=str(pr.dir), ops=[{"op": "silk_fix"}])
+    return out.data["results"][0]
+
+
+def _silk_fails(res: dict) -> dict:
+    return {k: v for k, v in _fails(res).items() if k.startswith("silk_")}
+
+
+def test_silk_limits_come_from_the_profile():
+    saved = (FP.active, FC.read_stackup)
+    try:
+        FP.active = lambda pr, name=None: {"name": "bare"}
+        try:
+            FC.silk_limits(None)
+        except ToolError as e:
+            assert e.fix and "capabilities" in e.fix, e
+        else:
+            raise AssertionError("a profile without capabilities must be refused")
+        FP.active = lambda pr, name=None: {"name": "x", "capabilities": {"common": {"silk_line_min_mm": 0.2}}}
+        FC.read_stackup = lambda path: {"copper_layers": 2, "copper_oz": 1.0, "mask_color": None}
+        assert FC.silk_limits(P.Project(dir=_TMP, name="x")) == {"silk_line_min_mm": 0.2}
+    finally:
+        FP.active, FC.read_stackup = saved
+    rows = {r["rule"]: r for r in FC.judge(dict(_passing_measured(), silk_to_pad=_stat(0.1)), _jlc())["rows"]}
+    assert 'pcb_edit(ops=[{"op":"silk_fix"}])' in rows["silk_to_pad"]["fix"], rows["silk_to_pad"]
+    assert "antenna_copper" not in rows
+
+
+def test_kicad_silk_fix_clears_every_silk_fail_and_keeps_the_copper():
+    if not _have_kicad():
+        print("SKIP test_kicad_silk_fix_clears_every_silk_fail_and_keeps_the_copper (no KiCad)")
+        return
+    pr = _silk_project("silk")
+    before = FC.check_board(pr, profile=_jlc())
+    assert set(_silk_fails(before)) == {"silk_text_height", "silk_to_pad"}, before["rows"]
+    assert _row(before, "silk_line_width")["status"] == "advice", before["rows"]
+    old = _dump(pr)
+    r = _silk_fix(pr)
+    assert r["text_resized"] == 2 and r["lines_widened"] == 3 and r["lines_cut"] >= 5, r
+    assert r["refs_moved"] == ["R1"] and r["left_count"] == 0 and r["left"] == [], r
+    after = FC.check_board(pr, profile=_jlc())
+    assert not _silk_fails(after) and _row(after, "silk_line_width")["status"] == "pass", after["rows"]
+    new = _dump(pr)
+    assert new["copper"] == old["copper"], "silk_fix changed something that is not silk"
+    text = [e for e in new["silk"] if e[1] != "PCB_SHAPE" and e[-1]]
+    assert len(text) == 2, text                                   # nothing was hidden
+    r2 = _silk_fix(pr)
+    assert (r2["text_resized"], r2["lines_widened"], r2["lines_cut"], r2["refs_moved"]) == (0, 0, 0, []), r2
+    assert _dump(pr) == new
+
+
+def test_kicad_silk_fix_leaves_locked_items_and_reports_them():
+    if not _have_kicad():
+        print("SKIP test_kicad_silk_fix_leaves_locked_items_and_reports_them (no KiCad)")
+        return
+    pr = _silk_project("silk_locked")
+    old = _dump(pr)
+    r = _silk_fix(pr)
+    new = _dump(pr)
+    assert old["locked"] and new["locked"] == old["locked"] and new["silk"] == old["silk"], r
+    assert (r["text_resized"], r["lines_widened"], r["lines_cut"], r["refs_moved"]) == (0, 0, 0, []), r
+    got = {(e["at"], e["rule"], e.get("why")) for e in r["left"]}
+    assert {("R1", "silk_text_height", "locked"), ("R1", "silk_line_width", "locked"), ("R1", "silk_to_pad", "locked"),
+            ("board", "silk_line_width", "locked"), ("R2", "silk_to_pad", None)} <= got, r
+    assert r["left_count"] == len(r["left"]) and all("x" in e and "y" in e for e in r["left"]), r
+
+
+def test_kicad_antenna_area_copper_is_found_on_turned_and_bottom_modules():
+    if not _have_kicad():
+        print("SKIP test_kicad_antenna_area_copper_is_found_on_turned_and_bottom_modules (no KiCad)")
+        return
+    for name in ("ant_0", "ant_90", "ant_bottom", "ant_bottom_90"):
+        res = FC.check_board(_silk_project(name), profile=_jlc())
+        row = _row(res, "antenna_copper")
+        assert row["status"] == "advice" and row["limit"] == "none" and row["value"] == 5, (name, row)
+        assert len(row["places"]) == 3 and all("antenna" in p["at"] for p in row["places"]), (name, row)
+    measured = []
+    saved = FC.judge
+    try:
+        FC.judge = lambda m, *a, **kw: measured.append(m) or saved(m, *a, **kw)
+        FC.check_board(_silk_project("ant_90"), profile=_jlc())
+    finally:
+        FC.judge = saved
+    found = sorted(e["at"].split(" in ")[0] for e in measured[0]["antenna_copper"])
+    assert len(found) == 5 and {"C1.1", "POUR pour", "T", "VIA"} < set(found), measured[0]["antenna_copper"]
+
+
+def test_kicad_antenna_clean_board_passes_and_no_module_has_no_row():
+    if not _have_kicad():
+        print("SKIP test_kicad_antenna_clean_board_passes_and_no_module_has_no_row (no KiCad)")
+        return
+    row = _row(FC.check_board(_silk_project("ant_clean"), profile=_jlc()), "antenna_copper")
+    assert row["status"] == "pass" and row["value"] == 0, row
+    res = FC.check_board(_silk_project("ant_none"), profile=_jlc())
+    assert not [r for r in res["rows"] if r["rule"] == "antenna_copper"], res["rows"]
+
+
+def test_kicad_custom_pads_exactly_at_the_spacing_limit_pass():
+    if not _have_kicad():
+        print("SKIP test_kicad_custom_pads_exactly_at_the_spacing_limit_pass (no KiCad)")
+        return
+    row = _row(_case("custom_gap"), "smd_pad_gap")
+    assert row["status"] == "pass" and _near(row["value"], 0.15), row
+    row = _row(_case("custom_gap_under"), "smd_pad_gap")
+    assert row["status"] == "fail" and _near(row["value"], 0.142), row
+
+
+def test_kicad_prune_tracks_removes_only_what_no_pad_needs():
+    if not _have_kicad():
+        print("SKIP test_kicad_prune_tracks_removes_only_what_no_pad_needs (no KiCad)")
+        return
+    from copper_kicad.tools import pcb_tools
+    pr = _silk_project("prune")
+    try:
+        pcb_tools.pcb_edit(project=str(pr.dir), ops=[{"op": "prune_tracks"}])
+    except ToolError as e:
+        assert "nets" in str(e), e
+    else:
+        raise AssertionError("prune_tracks without nets must be refused")
+    old = _dump(pr)["copper"]
+    ops = [{"op": "prune_tracks", "nets": ["A", "B", "C"]}]
+    r = pcb_tools.pcb_edit(project=str(pr.dir), ops=ops).data["results"][0]
+    new = _dump(pr)["copper"]
+    gone = [e for e in old if e not in new]
+    # A keeps its wide direct track; the wide track of B goes, because its locked second path stays
+    assert (r["tracks"], r["vias"]) == (5, 1) and len(gone) == 6 and not [e for e in new if e not in old], r
+    assert {(e["net"], e["width"]) for e in r["removed"]} == {("A", 0.25), ("B", 0.5)}, r
+    again = pcb_tools.pcb_edit(project=str(pr.dir), ops=ops).data["results"][0]
+    assert (again["tracks"], again["vias"]) == (0, 0) and _dump(pr)["copper"] == new, again
+
+
 TESTS = [
     test_profile_without_capabilities_gives_note_and_no_rows,
     test_all_rules_pass_on_clean_board,
@@ -836,6 +1179,13 @@ TESTS = [
     test_worst_value_of_a_pair_is_its_smallest_gap,
     test_kicad_unflashed_rings_and_blind_vias,
     test_kicad_no_false_fail_for_joined_pads,
+    test_silk_limits_come_from_the_profile,
+    test_kicad_silk_fix_clears_every_silk_fail_and_keeps_the_copper,
+    test_kicad_silk_fix_leaves_locked_items_and_reports_them,
+    test_kicad_antenna_area_copper_is_found_on_turned_and_bottom_modules,
+    test_kicad_antenna_clean_board_passes_and_no_module_has_no_row,
+    test_kicad_custom_pads_exactly_at_the_spacing_limit_pass,
+    test_kicad_prune_tracks_removes_only_what_no_pad_needs,
 ]
 
 

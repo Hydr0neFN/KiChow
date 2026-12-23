@@ -1370,7 +1370,8 @@ def pcb_pour(project=None, net="GND", layers=None, clearance=0.3, min_width=0.25
 
 
 # ── pcb_edit ──────────────────────────────────────────────────────────────
-EDIT_OPS = {"add_track", "add_via", "delete", "add_text", "set_field", "move", "lock", "unlock"}
+EDIT_OPS = {"add_track", "add_via", "delete", "add_text", "set_field", "move", "lock", "unlock", "silk_fix",
+            "prune_tracks"}
 
 
 @tool("pcb_edit",
@@ -1383,6 +1384,8 @@ EDIT_OPS = {"add_track", "add_via", "delete", "add_text", "set_field", "move", "
   {"op":"set_field","ref":"U1","field":"LCSC","value":"C12345","visible":false}
   {"op":"move","ref":"R1","x":110,"y":105,"rot":90,"side":"top"}    (locked part: add "unlock":true)
   {"op":"lock"|"unlock","refs":["J1"]}    (or "all":true)
+  {"op":"silk_fix"}    (silkscreen to the fab profile's text height, line width and pad distance; locked items stay)
+  {"op":"prune_tracks","nets":["+5V"]}    (tracks no pad needs: second paths, dead ends; a doubled power path goes too)
 Coordinates are mm (board coordinates as in pcb_read; track/via uuids from pcb_read(what=["tracks"])).
 Deleting a footprint that is in the schematic only lasts until the next pcb_sync — delete the symbol instead.
 Prefer pcb_place / pcb_route / pcb_pour when they fit.""",
@@ -1407,6 +1410,15 @@ def pcb_edit(project=None, ops=None, while_open="refuse", render=False):
                 raise ToolError(f"{k} needs refs=[...] or all=true", code="BAD_ARGUMENT",
                                 fix=f'{{"op":"{k}","refs":["U1"]}}')
             wops.append({"op": "lock", "locked": k == "lock", **({"all": True} if every else {"refs": refs_})})
+        elif k == "silk_fix":
+            from ..review import fab_check
+            wops.append({"op": "silk_fix", "limits": fab_check.silk_limits(pr)})     # the profile's limits only
+        elif k == "prune_tracks":
+            nets_ = _ref_list(o.get("nets"), "nets")
+            if not nets_:
+                raise ToolError("prune_tracks needs nets=[...]", code="BAD_ARGUMENT",
+                                fix='{"op":"prune_tracks","nets":["+5V"]}')
+            wops.append({"op": "prune_tracks", "nets": nets_})
         else:
             wops.append(o)
     if not wops:
@@ -1428,6 +1440,12 @@ def pcb_edit(project=None, ops=None, while_open="refuse", render=False):
                            + (f" footprints {r['footprints']}" if r["footprints"] else ""))
         elif o["op"] in ("add_track", "add_via"):
             changed.append(f"{o['op']}: {r.get('segments', r.get('vias'))} item(s)")
+        elif o["op"] == "silk_fix":
+            changed.append(f"silk_fix: {r['text_resized']} text(s) resized, {r['lines_widened']} line(s) widened, "
+                           f"{r['lines_cut']} line(s) cut, {len(r['refs_moved'])} ref(s) moved, {r['left_count']} left")
+        elif o["op"] == "prune_tracks":
+            changed.append(f"prune_tracks: {r['tracks']} track(s), {r['vias']} via(s), {r['length_mm']} mm removed"
+                           + (f" (undone: {r['reverted']})" if r.get("reverted") else ""))
         else:
             changed.append(f"{o['op']} ok")
     data = {"changed": changed, "results": res["results"], "revision": res["revision"],

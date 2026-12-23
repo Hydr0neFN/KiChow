@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 
 from .. import sexpr
+from ..mcp.registry import ToolError
 from . import fab_profiles as FP
 
 MAX_PLACES = 3
@@ -114,6 +115,9 @@ def _copper_key(copper_oz: float, copper_table: dict) -> str | None:
     if not copper_table:
         return "1"
     return next((k for k in copper_table if abs(float(k) - copper_oz) < EPS), None)
+
+
+SILK_FIX = 'pcb_edit(ops=[{"op":"silk_fix"}])'
 
 
 def _resolve_limits(cap: dict, layer_count: int, copper_oz: float, mask_color: str | None) -> tuple[dict, str, str]:
@@ -453,12 +457,12 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
                     fix=f"increase pad gap to at least {_fmt_num(lim.get('mask_bridge_active_min_mm'))} mm for a soldermask bridge"
                         + (f" ({mcol} mask)" if mcol else "")))
     add(_metric_row("silk_line_width", measured, lim.get("silk_line_min_mm"),
-                    fix=f"widen silkscreen lines and text strokes to at least {_fmt_num(lim.get('silk_line_min_mm'))} mm",
+                    fix=f"widen silkscreen lines and text strokes to at least {_fmt_num(lim.get('silk_line_min_mm'))} mm: {SILK_FIX}",
                     advice_only=True))
     add(_metric_row("silk_text_height", measured, lim.get("silk_text_height_min_mm"),
-                    fix=f"increase silkscreen text height to at least {_fmt_num(lim.get('silk_text_height_min_mm'))} mm"))
+                    fix=f"increase silkscreen text height to at least {_fmt_num(lim.get('silk_text_height_min_mm'))} mm: {SILK_FIX}"))
     add(_metric_row("silk_to_pad", measured, lim.get("silk_to_pad_mm"),
-                    fix=f"move silkscreen at least {_fmt_num(lim.get('silk_to_pad_mm'))} mm away from pads"))
+                    fix=f"move silkscreen at least {_fmt_num(lim.get('silk_to_pad_mm'))} mm away from pads: {SILK_FIX}"))
     add(_judge_max("plugged_vias", measured.get("plugged_vias"), lim.get("plugged_via_max_mm"),
                    fix="order tented vias", advice_only=True))
     add(_metric_row("same_net_track_space", measured, lim.get("same_net_track_space_mm"),
@@ -476,6 +480,17 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
         "places": _places(vip) if vip else [],
         **({"fix": "solder runs into the hole; via-in-pad must be filled"} if vip else {}),
     })
+    ant = measured.get("antenna_copper")
+    if ant is not None:          # no row on a board without an antenna area; no fab limit is involved
+        rows.append({
+            "rule": "antenna_copper",
+            "limit": "none",
+            "value": len(ant),
+            "status": "advice" if ant else "pass",
+            "count": len(ant),
+            "places": _places(ant),
+            **({"fix": "keep tracks, vias, pours and other parts out of the antenna area"} if ant else {}),
+        })
     rows.append(_check_2oz_advice(measured, cap, layer_count, oz, oz_src, mcol))
 
     # A weight with no published data is not judged by a thinner copper's limit: say what was skipped.
@@ -537,6 +552,21 @@ def compact_report(res: dict) -> dict:
     out["issues"] = [r for r in rows if r["status"] in ("fail", "advice")]
     out["passed"] = [format_passed(r) for r in rows if r["status"] == "pass"]
     return out
+
+
+def silk_limits(pr) -> dict:
+    """The silkscreen limits of the active fab profile, for the silk_fix op."""
+    prof = FP.active(pr, None)
+    cap = prof.get("capabilities")
+    if not isinstance(cap, dict):
+        raise ToolError(f"fab profile '{prof.get('name')}' has no capabilities, so it gives no silkscreen limits",
+                        code="NO_FAB_LIMITS",
+                        fix="use a fab profile with capabilities (fab_export(profile='list') shows them) or add "
+                            "capabilities to your own profile: docs/FAB_PROFILES.md")
+    from ..pcb import board as B
+    stack = read_stackup(B.board_path(pr))
+    lim = _resolve_limits(cap, stack["copper_layers"], stack["copper_oz"], stack["mask_color"])[0]
+    return {k: lim[k] for k in ("silk_text_height_min_mm", "silk_line_min_mm", "silk_to_pad_mm") if lim.get(k) is not None}
 
 
 def check_board(pr, profile: str | dict | None = None, timeout: int = 180) -> dict:

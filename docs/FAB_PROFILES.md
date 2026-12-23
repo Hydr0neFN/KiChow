@@ -107,9 +107,18 @@ not saved, and a failed refill is reported in `notes`.
   SMD pad (`smd_pad_gap_min_mm`), otherwise track spacing. Hole and mask limits are separate requirements.
 - Pads of one footprint without a net or with the same number, and net-tie footprints, are not spacing faults. Two
   pieces of copper without a net are judged only for pad to pad and pad to drawn copper between footprints.
-- A value exactly at the limit passes (curves are approximated within 0.001 mm).
+- A value exactly at the limit passes (curves are approximated within 0.001 mm; the round anchor of a custom pad is
+  exact, but KiCad builds the pad's other arcs within 0.005 mm, so these may read up to 0.009 mm further away).
 - Holes over `drill_max_mm` are advice (they are routed, not drilled); a slot is judged by its width.
 - Thin silk lines are advice; small silk text fails.
+- `pcb_edit(ops=[{"op":"silk_fix"}])` fixes the three silk rows with the active profile's limits: it enlarges small
+  text, widens thin strokes, cuts lines (and rectangles) back from pads and moves references. It never hides a
+  reference. Locked items, other shapes and other texts near a pad stay and are listed in `left`.
+- `antenna_copper` (advice, no fab limit) lists tracks, vias, pours, drawn copper and other parts' pads inside the antenna area of an
+  RF module. A board without such a module has no row.
+- `pcb_edit(ops=[{"op":"prune_tracks","nets":["+5V"]}])` helps with `same_net_track_space`: it removes unlocked tracks of
+  the named nets that no pad needs, the thinnest first, and lists them. It does not know about current: a power path
+  doubled on purpose goes too, so lock such tracks first.
 - `jlcpcb`, `pcbway` and `oshpark` have limits (read from the fab's pages on 2026-12-23). A rule the fab publishes no
   limit for gives no row, and a layer count without data gives a note.
 - A copper weight the profile has no data for is `skip` with a note, never the limit of a thinner copper.
