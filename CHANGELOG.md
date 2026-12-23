@@ -24,6 +24,8 @@ All notable changes to Copper for KiCad are documented here. The format follows
 - Fab check row `antenna_copper`: copper inside the antenna area of an RF module (advice).
 - `pcb_edit` op `prune_tracks`: removes unlocked tracks of the named nets that no pad needs, and lists them.
 - The fab check also judges visible user fields of a footprint on the silkscreen.
+- Fab check row `same_net_track_space`: also finds a slit of 0.5 mm or longer between two tracks of one net that enter
+  the same pad or via.
 
 ### Changed
 

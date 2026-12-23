@@ -695,6 +695,13 @@ for num, x, n in (("1", 10, "A"), ("2", 11.15, "B")):     # two round custom pad
     p.SetAnchorPadShape(P.F_Cu, P.PAD_SHAPE_CIRCLE); p.SetShape(P.PAD_SHAPE_CUSTOM)
 save(b, "custom_gap")
 [q for q in b.GetPads() if q.GetNumber() == "2"][0].SetPosition(V(11.142, 10)); save(b, "custom_gap_under")
+# Two tracks of one net that enter the same pad with a 0.02 mm slit between them, 2.5 mm and 0.4 mm long.
+for name, x0 in (("slit_long", 7), ("slit_short", 9.1)):
+    b = new(); pad(b, fp(b, "R1"), "1", (10, 10), (1.0, 1.4), "A")
+    track(b, (x0, 10), (10, 10), "A", 0.25); track(b, (x0, 10.27), (9.9, 10.27), "A", 0.25); save(b, name)
+# The same slit between a pad and a via that both tracks touch: 0.75 mm of it is open.
+b = new(); pad(b, fp(b, "R1"), "1", (10, 10), (1.0, 1.4), "A"); via(b, (8.45, 10.27), "A", 0.6, 0.3)
+track(b, (8.3, 10), (10, 10), "A", 0.25); track(b, (8.45, 10.27), (9.9, 10.27), "A", 0.25); save(b, "slit_via")
 """
 
 _built: dict = {}
@@ -1134,6 +1141,16 @@ def test_kicad_custom_pads_exactly_at_the_spacing_limit_pass():
     assert row["status"] == "fail" and _near(row["value"], 0.142), row
 
 
+def test_kicad_same_net_slit_at_a_shared_pad_is_reported_when_it_is_long():
+    if not _have_kicad():
+        print("SKIP test_kicad_same_net_slit_at_a_shared_pad_is_reported_when_it_is_long (no KiCad)")
+        return
+    for name in ("slit_long", "slit_via"):
+        row = _row(_case(name), "same_net_track_space")
+        assert row["status"] == "advice" and _near(row["value"], 0.02), (name, row)
+    assert _row(_case("slit_short"), "same_net_track_space")["count"] == 0
+
+
 def test_kicad_prune_tracks_removes_only_what_no_pad_needs():
     if not _have_kicad():
         print("SKIP test_kicad_prune_tracks_removes_only_what_no_pad_needs (no KiCad)")
@@ -1185,6 +1202,7 @@ TESTS = [
     test_kicad_antenna_area_copper_is_found_on_turned_and_bottom_modules,
     test_kicad_antenna_clean_board_passes_and_no_module_has_no_row,
     test_kicad_custom_pads_exactly_at_the_spacing_limit_pass,
+    test_kicad_same_net_slit_at_a_shared_pad_is_reported_when_it_is_long,
     test_kicad_prune_tracks_removes_only_what_no_pad_needs,
 ]
 

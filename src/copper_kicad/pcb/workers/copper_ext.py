@@ -1074,6 +1074,7 @@ def op_polish(b, a, ctx):
 _FM_MAX_KEEP = 20
 _FM_TOL_NM = 1000           # 0.001 mm rounding tolerance
 _FM_TOUCH_NM = 5000         # 0.005 mm endpoint / overlap tolerance
+_FM_SLIT_NM = 500000        # 0.5 mm: shorter same-net slits next to a shared pad or via are normal
 _FM_ERR_NM = 1000           # polygon chord error: within the tolerance, so an exact limit passes
 
 
@@ -1541,7 +1542,7 @@ def _fm_copper_graphics(b, cu_names):
 def _fm_same_net_space(st, segs, hubs):
     """Add to ``st`` parallel tracks of one net on one layer, 0 < gap < its limit, not touching.
 
-    ``hubs``: pads and vias of that layer (two tracks entering the same one are not judged).
+    ``hubs``: pads and vias of that layer (two tracks entering the same one are judged only outside it).
     """
     limit_nm = st.min_nm
     info = []
@@ -1569,9 +1570,35 @@ def _fm_same_net_space(st, segs, hubs):
         if any(math.hypot(p.x - q.x, p.y - q.y) <= _FM_TOUCH_NM
                for p in (sa["s"], sa["e"]) for q in (sb["s"], sb["e"])):
             continue
-        if touch.get(i, set()) & touch.get(j, set()):
-            continue
+        shared = touch.get(i, set()) & touch.get(j, set())
+        if shared:
+            # Only the stretch outside the shared pads and vias counts, and only when it is long enough to be a slit.
+            lo, hi = max(min(a0, a1), min(b0, b1)), min(max(a0, a1), max(b0, b1))
+            open_ = _fm_open_stretch(lo, hi, [hubs[k] for k in shared], sa["ux"], sa["uy"])
+            if open_ is None:
+                continue
+            p, q = ((sa["s"].x + (t - a0) * sa["ux"], sa["s"].y + (t - a0) * sa["uy"]) for t in open_)
+            ta, tb = sa["segs"][0], sb["segs"][0]
+            d, x, y = _fm_seg_seg_dist(p[0], p[1], q[0], q[1], *tb[:4])
+            d = max(0.0, d - ta[4] - tb[4])
+            if d <= _FM_TOUCH_NM or d >= limit_nm - _FM_TOL_NM:
+                continue
         st.add(d, sa["net"], x, y, sa["layer"])
+
+
+def _fm_open_stretch(lo, hi, hubs, ux, uy):
+    """Longest part of [lo, hi] along (ux, uy) that no hub covers; None when it is under ``_FM_SLIT_NM``."""
+    spans = []
+    for h in hubs:
+        ts = [(s[k] * ux + s[k + 1] * uy, s[4]) for s in h["segs"] for k in (0, 2)]
+        spans.append((min(t - r for t, r in ts), max(t + r for t, r in ts)))
+    best, at = None, lo
+    for a, b in sorted(spans) + [(hi, hi)]:
+        end = min(a, hi)
+        if end - at > (best[1] - best[0] if best else 0):
+            best = (at, end)
+        at = max(at, b)
+    return best if best and best[1] - best[0] >= _FM_SLIT_NM else None
 
 
 def _fm_silk_objs(b):
