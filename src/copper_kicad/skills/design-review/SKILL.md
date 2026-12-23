@@ -14,7 +14,8 @@ automated passes first, then work through the checklist yourself, reading datash
 2. `design_review` → heuristic findings (missing decoupling, CC resistors, crystal load caps, pull-ups, ESD).
    Each finding has a `fix`. Treat `error` findings as blockers. A separate call,
    `design_review(checks=["schematic_style"])`, runs only the drawing-style pass: advice under `style`, each entry
-   naming its `rule`.
+   naming its `rule`. `design_review(checks=["emc"])` gives layout and connector advice under `emc` (return
+   paths, ESD at connectors, decoupling distance); it does not say that a board passes EMC.
 3. `parts_source_bom(write=false)` → 100% of lines are sourced (an LCSC number with stock in the default setup; the
    project's part-number field with other parts providers).
 4. `render(target="schematic")` and `render(target="pcb")` → **look** at both.

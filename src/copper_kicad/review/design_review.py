@@ -26,9 +26,9 @@ CHECKS = ["decoupling", "i2c_pullups", "crystal_caps", "usb_c_cc", "usb_esd", "r
           "led_resistors", "power_flags", "sourcing", "footprints", "single_pin_nets", "net_names",
           "regulator_setpoint", "power_path", "thermal_pad",
           # datasheet rules (review/electrical.py, numbers in review/data/electrical.json)
-          "cap_voltage", "tvs_clamp", "ic_supply", "joined_pins", "mcu_pins", "schematic_style"]
-# the drawing-style pass (review/sch_style.py) runs only when asked for: checks=['schematic_style']
-DEFAULT_CHECKS = [c for c in CHECKS if c != "schematic_style"]
+          "cap_voltage", "tvs_clamp", "ic_supply", "joined_pins", "mcu_pins", "schematic_style", "emc"]
+# run only when asked for: the drawing-style pass (review/sch_style.py) and the EMC advice (review/emc.py)
+DEFAULT_CHECKS = [c for c in CHECKS if c not in ("schematic_style", "emc")]
 
 JLC_EXTENDED_FEE_USD = 3.0     # JLC charges a feeder-loading fee per unique Extended part (standard PCBA)
 
@@ -328,6 +328,11 @@ def check_usb_c_cc(m: _Model) -> list[dict]:
 _ESD_RE = re.compile(r"esd|tvs|usblc|prtr|srv05|tpd\d|lesd|pesd|rclamp|esda|ip4220|dt104|sp05|cdsot|d3v3|tvs\d|\bsmf|smbj|smaj|pusb", re.I)
 
 
+def _esd_part(m: _Model, r: str) -> bool:
+    """Does ``r`` look like an ESD/TVS protection part?"""
+    return bool((m.kind.get(r) in ("diode",) or _ESD_RE.search(m.text(r))) and _ESD_RE.search(m.text(r) + " " + r.lower()))
+
+
 def check_usb_esd(m: _Model) -> list[dict]:
     out = []
     for ref in sorted(m.comps, key=natural_key):
@@ -349,7 +354,7 @@ def check_usb_esd(m: _Model) -> list[dict]:
         protected = set()
         for net in nets:
             for r in m.comps_on(net):
-                if r != ref and (m.kind.get(r) in ("diode",) or _ESD_RE.search(m.text(r))) and _ESD_RE.search(m.text(r) + " " + r.lower()):
+                if r != ref and _esd_part(m, r):
                     protected.add(net)
         missing = [n for n in nets if n not in protected]
         if missing:
@@ -1068,6 +1073,14 @@ def review(pr, checks: list[str] | None = None, include_erc: bool = True, netlis
             style = sch_style.check(pr)
         except Exception as e:  # noqa: BLE001 — drawing style must never sink the engineering review
             style = [finding("info", "review_check_failed", f"check schematic_style crashed: {type(e).__name__}: {e}")]
+    advice = None
+    if "emc" in want:
+        run.append("emc")
+        try:
+            from . import emc
+            advice = emc.check(m)
+        except Exception as e:  # noqa: BLE001: advice must never sink the engineering review
+            advice = [finding("info", "review_check_failed", f"check emc crashed: {type(e).__name__}: {e}")]
     if "power_flags" in want and include_erc:
         run.append("power_flags")
         try:
@@ -1098,6 +1111,8 @@ def review(pr, checks: list[str] | None = None, include_erc: bool = True, netlis
     if style is not None:       # kept apart: drawing advice is never sorted in among engineering findings
         # (when both lists come back they still share one result size cap)
         out["style"] = sort_findings(style)
+    if advice is not None:      # kept apart too, in its own order (worst first)
+        out["emc"] = advice
     return out
 
 

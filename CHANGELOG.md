@@ -8,6 +8,7 @@ All notable changes to Copper for KiCad are documented here. The format follows
 
 ### Added
 
+- `design_review(checks=['emc'])`: opt-in EMC layout and connector advice (signal lines without ESD parts, return-path gaps, dead ground pour, signal vias far from a ground return, long parallel runs, decoupling distance). Advice only, not a pass or fail; the board file is not written.
 - Design intent: the symbol field `Serves`, the tool `intent`, and its use in sheet layout and board placement.
 - `sch_second_look`: optional advice from a decision model (Google's `gemini-decision-2`), off by default. Only the user config can turn it on.
 - `copper tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.

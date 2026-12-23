@@ -9,6 +9,7 @@ from .. import project as P
 from .. import render as R
 from ..mcp.registry import Result, ToolError, add_help, tool
 from ..review import design_review as DR
+from ..review import emc
 from ..review import verify as V
 from ..review.common import out_dir
 
@@ -294,7 +295,7 @@ def _next(d: dict) -> str:
 @tool("design_review", """Engineering review of what ERC misses: decoupling, I2C pull-ups,
 crystal caps, USB-C CC/ESD, regulator caps/divider, floating EN/RESET/BOOT, LED resistors, undriven rails, sourcing, footprints,
 net-name typos, thin power tracks, thermal vias, datasheet limits (part volts, switch/STM32 pins).
-Each finding has a `fix`. checks: enum subset (default: all but schematic_style).
+Each finding has a `fix`. checks: enum subset (default: all but schematic_style, emc).
 Example: design_review(checks=['decoupling','usb_c_cc'])""",
       {"checks": {"type": "array", "items": {"type": "string", "enum": DR.CHECKS}},
        "project": PROJECT,
@@ -343,7 +344,8 @@ Example: design_review(checks=['decoupling','usb_c_cc'])""",
         design_review(checks=['sourcing','footprints'], limit=80)
         design_review(checks=['schematic_style'])            # drawing style only
         design_review(checks=['cap_voltage','ic_supply','tvs_clamp'], rail_volts={'VBUS_M': 24})
-        design_review(checks=['joined_pins','mcu_pins','crystal_caps'])""")
+        design_review(checks=['joined_pins','mcu_pins','crystal_caps'])
+        design_review(checks=['emc'])                        # EMC layout and connector advice only""")
 def design_review(checks=None, project=None, limit=40, rail_volts=None):
     pr = P.resolve(project)
     r = DR.review(pr, checks=checks, rail_volts=rail_volts)
@@ -354,6 +356,10 @@ def design_review(checks=None, project=None, limit=40, rail_volts=None):
         st = r["style"]
         data["style"] = {"count": len(st), **_listing(st, limit)}
         summary += f"; style: {len(st)} finding(s)"
+    if r.get("emc") is not None:
+        advice = r["emc"]
+        data["emc"] = {"count": len(advice), **_listing(advice, limit)}
+        summary += f"; emc: {len(advice)} finding(s)"
     return Result(data, summary=summary)
 
 
@@ -363,6 +369,7 @@ def _style_rules_help() -> str:
 
 
 add_help("design_review", _style_rules_help())
+add_help("design_review", "## EMC advice (emc)\n\n" + emc.help_text())
 
 
 @tool("render", """Look at the design: returns PNG image(s) the model can see. Use after edits to check layout, and with `crop` to zoom on a finding's `at`.

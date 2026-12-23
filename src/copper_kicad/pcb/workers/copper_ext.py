@@ -9,6 +9,7 @@ to the normal ``board`` worker; it can also be run as the worker script itself. 
     elegance_extra   everything the elegance score needs that only pcbnew knows (read-only)
     silk_tidy2       re-seat reference designators that are unreadable (the score's own definition)
     polish           merge collinear segments, chamfer 90 degree corners, centre pad entries
+    emc_measure      return paths, dead pour, signal vias, parallel runs, pad places (read-only)
 
 It also upgrades two helpers of ``board.py`` in place: ``outline_info`` (polygon always present,
 decimated; cutouts; area; provenance) and ``fp_local_geom`` (adds the fab-layer box ``lfab``).
@@ -18,6 +19,7 @@ import bisect
 import math
 import os
 import sys
+import time
 
 _main = sys.modules.get("__main__")
 if _main is not None and hasattr(_main, "OPS") and hasattr(_main, "edge_shapes"):
@@ -2290,6 +2292,265 @@ def op_prune_tracks(b, a, ctx):
     return {"tracks": len(gone), "vias": vias, "length_mm": round(sum(tomm(t.GetLength()) for t in gone), 3),
             "removed": [{"net": t.GetNetname(), "from": vxy(t.GetStart()), "to": vxy(t.GetEnd()),
                          "width": round(tomm(t.GetWidth()), 4), "layer": t.GetLayerName()} for t in gone[:_FM_MAX_KEEP]]}
+
+
+# ── EMC layout advice: geometry only; review/emc.py judges ─────────────────────
+def _emc_fill(zones, lid):
+    """Union of the filled copper of ``zones`` on one layer."""
+    ps = P.SHAPE_POLY_SET()
+    for z in zones:
+        if z.GetLayerSet().Contains(lid):
+            ps.Append(z.GetFilledPolysList(lid))
+    ps.Simplify()
+    return ps
+
+
+def _emc_add(ps, item, lid, grow):
+    item.TransformShapeToPolygon(ps, lid, int(grow), _FM_ERR_NM, P.ERROR_OUTSIDE)
+
+
+def _emc_pieces(ps):
+    """One poly set per outline (with its holes) of ``ps``."""
+    for i in range(ps.OutlineCount()):
+        one = P.SHAPE_POLY_SET()
+        one.AddOutline(ps.Outline(i))
+        for j in range(ps.HoleCount(i)):
+            one.AddHole(ps.Hole(i, j), 0)
+        yield one
+
+
+def _emc_point(ps):
+    """A point in ``ps``: the bbox centre of its largest outline if inside, else one of its vertices."""
+    one = max(_emc_pieces(ps), key=lambda p: p.Area())
+    c = one.BBox().Centre()
+    if not one.Contains(c):
+        c = one.Outline(0).CPoint(0)
+    return c.x, c.y
+
+
+def _emc_runs(samples, link):
+    """Cluster uncovered samples ``(x, y, length)`` that lie within ``link`` of each other."""
+    grid = {}
+    for i, (x, y, _w) in enumerate(samples):
+        grid.setdefault((x // link, y // link), []).append(i)
+    seen = [False] * len(samples)
+    for i in range(len(samples)):
+        if seen[i]:
+            continue
+        seen[i] = True
+        todo, run = [i], []
+        while todo:
+            k = todo.pop()
+            run.append(samples[k])
+            x, y = samples[k][0], samples[k][1]
+            for cx in (x // link - 1, x // link, x // link + 1):
+                for cy in (y // link - 1, y // link, y // link + 1):
+                    for j in grid.get((cx, cy), ()):
+                        if not seen[j] and math.hypot(samples[j][0] - x, samples[j][1] - y) <= link:
+                            seen[j] = True
+                            todo.append(j)
+        yield run
+
+
+@op("emc_measure")
+def op_emc_measure(b, a, ctx):
+    """Geometry for design_review's emc advice. Refills zones in memory; the caller must not save (mm).
+
+    ``gnd`` / ``power``: net names by role; ``skip``: nets left out of the return-path sampling.
+    """
+    gnd, power, skip = set(a.get("gnd") or ()), set(a.get("power") or ()), set(a.get("skip") or ())
+    step = mm(float(a.get("step_mm", 0.25)))
+    min_area = float(a.get("dead_area_min_mm2", 25.0)) * 1e12
+    via_r = mm(float(a.get("via_mm", 0.6))) // 2
+    clear = mm(float(a.get("clearance_mm", 0.2)))
+    cos_par = math.cos(math.radians(float(a.get("parallel_deg", 3.0))))
+    factor = float(a.get("parallel_factor", 3.0))
+
+    def _signal(net):
+        return bool(net) and net not in gnd and net not in power and not net.startswith("unconnected-")
+
+    def _mm(v):
+        return round(v / 1e6, 3)
+
+    segs, vias = _fm_track_segs(b)
+    fps = list(b.GetFootprints())
+    pads = [p for f in fps for p in f.Pads()]
+    zones = list(b.Zones()) + [z for f in fps for z in f.Zones()]
+    out = {"routed": bool(segs), "notes": [], "return_gap": [], "dead": [], "vias": [], "parallel": [], "pads": {}}
+    for f in fps:
+        side = "B.Cu" if f.IsFlipped() else "F.Cu"
+        out["pads"][f.GetReference()] = [[p.GetNumber(), p.GetNetname(), _mm(p.GetPosition().x),
+                                          _mm(p.GetPosition().y), side] for p in f.Pads()]
+    if not segs:
+        return out
+
+    gzones = [z for z in zones if not z.GetIsRuleArea() and z.GetNetname() in gnd]
+    fill_s = 0.0
+    if len(b.Zones()):
+        b.BuildConnectivity()
+        start = time.monotonic()
+        filled = P.ZONE_FILLER(b).Fill(b.Zones())
+        fill_s = time.monotonic() - start
+        if not filled:
+            out["notes"].append("zone refill failed: zones measured as saved")
+    # stack order, not layer id order: B.Cu has a low id but is the last layer
+    lids = sorted((lid for lid, _ in _fm_copper_layers(b)), key=lambda l: (l == P.B_Cu, l))
+    name = {lid: b.GetLayerName(lid) for lid in lids}
+    fill = {lid: _emc_fill(gzones, lid) for lid in lids}
+
+    # ground copper per layer: pours, plus ground tracks, pads and vias
+    ground = {}
+    for lid in lids:
+        ps = P.SHAPE_POLY_SET(fill[lid])
+        for item in list(b.GetTracks()) + pads:
+            if item.GetNetname() in gnd and item.IsOnLayer(lid):
+                _emc_add(ps, item, lid, 0)
+        ps.BuildBBoxCaches()
+        ground[lid] = ps
+
+    # a) signal track length with no ground copper on a neighbouring layer
+    bare = {}
+    for s in segs:
+        net, lid = s["net"], s["lid"]
+        if not net or net in gnd or net in skip or net.startswith("unconnected-") or lid not in lids:
+            continue
+        i = lids.index(lid)
+        near = [ground[l] for l in lids[max(i - 1, 0):i + 2] if l != lid]
+        x0, y0, x1, y1 = s["s"].x, s["s"].y, s["e"].x, s["e"].y
+        length = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(math.ceil(length / step)))
+        for k in range(n):
+            x, y = int(x0 + (x1 - x0) * (k + 0.5) / n), int(y0 + (y1 - y0) * (k + 0.5) / n)
+            pt = P.VECTOR2I(x, y)
+            if not any(g.Contains(pt, -1, 0, True) for g in near):
+                bare.setdefault((net, lid), []).append((x, y, length / n))
+    for (net, lid), samples in sorted(bare.items()):
+        run = max(_emc_runs(samples, int(step * 1.6)), key=lambda r: sum(w for _x, _y, w in r))
+        total = sum(w for _x, _y, w in run)
+        cx, cy = sum(x for x, _y, _w in run) / len(run), sum(y for _x, y, _w in run) / len(run)
+        x, y, _w = min(run, key=lambda q: math.hypot(q[0] - cx, q[1] - cy))
+        out["return_gap"].append({"net": net, "layer": name[lid], "len": _mm(total), "x": _mm(x), "y": _mm(y)})
+
+    # c) signal vias: distance to the nearest ground via or plated ground pad
+    back = [(v["x"], v["y"]) for v in vias if v["net"] in gnd]
+    back += [(p.GetPosition().x, p.GetPosition().y) for p in pads
+             if p.GetNetname() in gnd and p.GetAttribute() == P.PAD_ATTRIB_PTH]
+    for v in vias:
+        if _signal(v["net"]):
+            d = min((math.hypot(v["x"] - x, v["y"] - y) for x, y in back), default=None)
+            out["vias"].append({"net": v["net"], "x": _mm(v["x"]), "y": _mm(v["y"]),
+                                "layers": f"{b.GetLayerName(v['item'].TopLayer())}-"
+                                          f"{b.GetLayerName(v['item'].BottomLayer())}",
+                                "dist": None if d is None else _mm(d)})
+
+    # d) long parallel runs of two signal nets on one layer
+    sig = []
+    for s in segs:
+        dx, dy = s["e"].x - s["s"].x, s["e"].y - s["s"].y
+        length = math.hypot(dx, dy)
+        if length and _signal(s["net"]):
+            sig.append((s, length, dx / length, dy / length))
+    cell = mm(2)
+    grid = {}
+    for j, (s, *_) in enumerate(sig):
+        # own width only: a pair's limit is the wider track's, so the wider one's cells already cover it
+        for c in _fm_cells((s["s"].x, s["s"].y, s["e"].x, s["e"].y), int(factor * s["w"]), cell):
+            grid.setdefault((s["lid"],) + c, []).append(j)
+    spans, seen = {}, set()
+    for members in grid.values():
+        for i in members:
+            for j in members:
+                sa, la, ux, uy = sig[i]
+                sb, _lb, vx, vy = sig[j]
+                if sa["net"] >= sb["net"] or (i, j) in seen:
+                    continue
+                seen.add((i, j))
+                if abs(ux * vx + uy * vy) < cos_par:
+                    continue
+                x0, y0 = sa["s"].x, sa["s"].y
+                t = [(q.x - x0) * ux + (q.y - y0) * uy for q in (sb["s"], sb["e"])]
+                off = [(q.y - y0) * ux - (q.x - x0) * uy for q in (sb["s"], sb["e"])]
+                lo, hi = max(0.0, min(t)), min(la, max(t))
+                if hi - lo <= 0 or t[0] == t[1]:
+                    continue
+                dist = abs(off[0] + (off[1] - off[0]) * ((lo + hi) / 2 - t[0]) / (t[1] - t[0]))
+                if dist < factor * max(sa["w"], sb["w"]):
+                    spans.setdefault((sa["net"], sb["net"], sa["lid"]), {}).setdefault(i, []).append((lo, hi, dist))
+    for (na, nb, lid), by_seg in sorted(spans.items()):
+        total, best, gap = 0.0, (0.0, 0, 0), None
+        for i, ivs in by_seg.items():
+            sa, _la, ux, uy = sig[i]
+            merged = []
+            for lo, hi, dist in sorted(ivs):
+                gap = dist if gap is None else min(gap, dist)
+                if merged and lo <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], hi)
+                else:
+                    merged.append([lo, hi])
+            for lo, hi in merged:
+                total += hi - lo
+                if hi - lo > best[0]:
+                    mid = (lo + hi) / 2
+                    best = (hi - lo, sa["s"].x + ux * mid, sa["s"].y + uy * mid)
+        out["parallel"].append({"a": na, "b": nb, "layer": name[lid], "len": _mm(total), "dist": _mm(gap),
+                                "x": _mm(best[1]), "y": _mm(best[2])})
+
+    # b) pour area that is empty only because its islands were removed, per ground net: a via joins one net only.
+    # Last: it refills with the islands kept, and that fill stays (the board is not saved).
+    if not gzones:
+        return out
+    if fill_s > float(a.get("slow_fill_s", 60.0)):
+        out["notes"].append(f"the board's zone fill took {fill_s:.0f} s: dead ground areas not measured (it needs a second fill)")
+        return out
+    by_net = {}
+    for z in gzones:
+        by_net.setdefault(z.GetNetname(), []).append(z)
+    cut = {net: {lid: _emc_fill(zs, lid) for lid in lids} for net, zs in by_net.items()}
+    modes = [(z, z.GetIslandRemovalMode()) for z in gzones]
+    for z, _mode in modes:
+        z.SetIslandRemovalMode(P.ISLAND_REMOVAL_MODE_NEVER)
+    ok = P.ZONE_FILLER(b).Fill(b.Zones())
+    full = {net: {lid: _emc_fill(zs, lid) for lid in lids} for net, zs in by_net.items()} if ok else {}
+    for z, mode in modes:
+        z.SetIslandRemovalMode(mode)
+    if not ok:
+        out["notes"].append("zone refill with islands kept failed: dead ground areas not measured")
+    for net, lid in ((net, lid) for net in sorted(full) for lid in lids):
+        ps = full[net][lid]
+        ps.BooleanSubtract(cut[net][lid])
+        for piece in _emc_pieces(ps):
+            area = piece.Area()
+            if area < min_area:
+                continue
+            # a via must sit in this area and land on this net's copper on another layer, clear of everything else
+            spot = P.SHAPE_POLY_SET(piece)
+            spot.Deflate(via_r, P.CORNER_STRATEGY_ROUND_ALL_CORNERS, _FM_ERR_NM)
+            land, block = P.SHAPE_POLY_SET(), P.SHAPE_POLY_SET()
+            for other in lids:
+                if other != lid:
+                    part = P.SHAPE_POLY_SET(cut[net][other])
+                    part.Deflate(via_r, P.CORNER_STRATEGY_ROUND_ALL_CORNERS, _FM_ERR_NM)
+                    land.Append(part)
+            land.Simplify()
+            spot.BooleanIntersection(land)
+            for item in list(b.GetTracks()) + pads:
+                for other in lids:
+                    if item.IsOnLayer(other) and (item.GetNetname() != net or item.GetClass() != "PCB_TRACK"):
+                        _emc_add(block, item, other, via_r + clear)
+            for z in zones:
+                if z.GetIsRuleArea() and z.GetDoNotAllowVias():
+                    keep = P.SHAPE_POLY_SET(z.Outline())
+                    keep.Inflate(via_r, P.CORNER_STRATEGY_ROUND_ALL_CORNERS, _FM_ERR_NM)
+                    block.Append(keep)
+            block.Simplify()
+            spot.BooleanSubtract(block)
+            has_via = spot.OutlineCount() > 0
+            inner = P.SHAPE_POLY_SET(spot)
+            inner.Deflate(mm(0.1), P.CORNER_STRATEGY_ROUND_ALL_CORNERS, _FM_ERR_NM)     # keep the rounded place legal
+            x, y = _emc_point(inner if inner.OutlineCount() else spot if has_via else piece)
+            out["dead"].append({"net": net, "layer": name[lid], "area": round(area / 1e12, 1), "x": _mm(x),
+                                "y": _mm(y), "via": has_via})
+    return out
 
 
 if __name__ == "__main__":
