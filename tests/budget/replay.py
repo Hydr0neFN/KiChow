@@ -58,12 +58,15 @@ def sandbox(prefix: str = "copper budget ") -> dict:
         inst = kenv.kicad()
     finally:
         sys.path.remove(str(SRC))
-    ver = ".".join(str(inst.version).split(".")[:2])
+    ver = inst.series or ".".join(str(inst.full_version or inst.version).split(".")[:2])
     vdir = kcfg / ver
     vdir.mkdir(exist_ok=True)
     tpl = None
-    for cand in (Path(inst.root) / "share" / "kicad" / "template", Path(inst.root) / "template",
-                 Path("/usr/share/kicad/template")):
+    cands = [Path(inst.root) / "share" / "kicad" / "template", Path(inst.root) / "template",
+             Path("/usr/share/kicad/template")]
+    if inst.share:
+        cands.insert(0, Path(inst.share) / "template")
+    for cand in cands:
         if (cand / "sym-lib-table").exists():
             tpl = cand
             break

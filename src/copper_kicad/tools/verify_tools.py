@@ -92,15 +92,13 @@ def _trim(fs: list[dict], limit: int) -> list[dict]:
     return _compact(fs, limit)[0]
 
 
-@tool("verify", """Run KiCad's own checks and get actionable findings. Use after EVERY batch of edits (sch_apply, pcb_*), and before fab_export.
-
-what: list of 'erc' (schematic electrical rules), 'drc' (board rules + unrouted nets + schematic↔board parity; zones are refilled in memory,
-the file is not modified) and 'review' (engineering heuristics, see design_review). Default: ['erc'] plus 'drc' when a board exists.
-Each finding has severity, type, message, refs (pins like 'U1.3' / footprints), at [x,y] mm (on `sheet` for sub-sheets) and `fix` = the exact
-next tool call, already pointed at the right sub-sheet. Repeats of one problem are merged into one entry with `count` + all `refs`.
-`next` is the single most useful call to make now; `new` / `fixed` compare with the previous run. Checks run on the SAVED files.
+@tool("verify", """Run KiCad's checks; use after EVERY batch of edits and before fab_export.
+what: 'erc', 'drc' (parity; zones refilled in memory, file not modified), 'review' (see design_review), 'fab' (published fab limits; opt-in).
+Default: ['erc'] + 'drc' if board exists.
+Findings include refs, at [x,y] mm, and `fix` (ready next call). Repeats merge with `count`. `next` = best next call; `new`/`fixed` compare
+with the previous run. Runs on SAVED files.
 Example: verify(what=['erc','drc'])""",
-      {"what": {"type": "array", "items": {"type": "string", "enum": ["erc", "drc", "review"]}},
+      {"what": {"type": "array", "items": {"type": "string", "enum": ["erc", "drc", "review", "fab"]}},
        "project": PROJECT,
        "refill": {"type": "boolean", "description": "refill zones before DRC (default true)"},
        "parity": {"type": "boolean", "description": "check schematic↔board parity in DRC (default true)"},
@@ -111,6 +109,7 @@ Example: verify(what=['erc','drc'])""",
         verify(what=['erc'])
         verify(what=['erc','drc','review'], limit=40)
         verify(what=['drc'], parity=false)                   # board rules only, while the schematic is still moving
+        verify(what=['fab'])                                 # measured limits of the active fab profile
 
         ## Reading findings
         - `fix` is a ready call. On a sub-sheet it already names the sheet:
@@ -172,6 +171,24 @@ def verify(what=None, project=None, refill=True, parity=True, limit=25, _progres
             r["findings"] = [f for f in r["findings"] if f["type"] != "rail_not_driven"]
         data["review"] = {"counts": r["counts"], **_listing(r["findings"], limit), "stats": _review_stats(r["stats"])}
         parts.append(f"review {r['counts']['error']}E/{r['counts']['warning']}W/{r['counts']['info']}I")
+    if "fab" in what:
+        if not pr.pcb.exists():
+            data["fab"] = {"skipped": "no board yet — pcb_sync() creates it"}
+        else:
+            prog(0.9, "fab limits")
+            from ..review import fab_check as FC
+            try:
+                fc = FC.check_board(pr)
+            except Exception as e:  # noqa: BLE001 — a fab problem must not lose the erc/drc results
+                data["fab"] = {"error": f"{type(e).__name__}: {e}"[:600]}
+                parts.append("fab error")
+            else:
+                data["fab"] = FC.compact_report(fc)
+                c = fc["counts"]
+                if fc.get("note"):
+                    parts.append(f"fab: {fc['note']}")
+                else:
+                    parts.append(f"fab {c['fail']} fail/{c['advice']} advice/{c['pass']} pass")
     try:
         if pr.sch.exists() and not any(re.search(r"^\s*\(symbol\s+\(lib_id ", f.read_text(encoding="utf-8", errors="replace"), re.M)
                                        for f in pr.sheets()):
@@ -249,6 +266,12 @@ def _next(d: dict) -> str:
         return f"pcb_route() — {dr['unconnected']} unrouted connection(s) on {', '.join(dr.get('unrouted_nets', [])[:6])}"
     if dr.get("errors"):
         return _drc_next(dr)
+    fab = d.get("fab") or {}
+    if fab.get("error"):
+        return "fix what fab.error names (fab profile or board), then verify(what=['fab'])"
+    failed = [r["rule"] for r in fab.get("issues") or [] if r["status"] == "fail"]
+    if failed:
+        return f"fix the fab limit fails ({', '.join(failed[:5])}) as in fab.issues[].fix, then verify(what=['fab'])"
     rv = d.get("review") or {}
     if (rv.get("counts") or {}).get("error"):
         return "address design_review errors"

@@ -72,5 +72,98 @@
   },
   "order_notes": [
     "Order: upload the zip at jlcpcb.com/quote → enable PCB Assembly → upload BOM + CPL → check every part's orientation in JLC's placement preview before paying"
-  ]
+  ],
+  "capabilities": {
+    "source": "https://jlcpcb.com/capabilities/pcb-capabilities",
+    "checked": "2026-12-23",
+    "notes": "Published limits for FR-4 rigid PCBs. Board copper weight defaults to 1 oz when absent from the stackup.",
+    "layers": {
+      "2": {
+        "board_min_mm": [3, 3],
+        "board_max_mm": [670, 600],
+        "plated_slot_min_width_mm": 0.5,
+        "copper": {
+          "1": {
+            "track_width_min_mm": 0.1,
+            "track_space_min_mm": 0.1,
+            "pad_to_track_min_mm": 0.1,
+            "pth_annular_min_mm": 0.18,
+            "pth_annular_rec_mm": 0.25,
+            "mask_bridge_min_mm": 0.1,
+            "mask_bridge_bw_min_mm": 0.13
+          },
+          "2": {
+            "track_width_min_mm": 0.16,
+            "track_space_min_mm": 0.16,
+            "pth_annular_min_mm": 0.254,
+            "mask_bridge_min_mm": 0.2,
+            "mask_bridge_bw_min_mm": 0.2
+          },
+          "2.5": {
+            "track_width_min_mm": 0.2,
+            "track_space_min_mm": 0.2
+          },
+          "3.5": {
+            "track_width_min_mm": 0.25,
+            "track_space_min_mm": 0.25
+          },
+          "4.5": {
+            "track_width_min_mm": 0.3,
+            "track_space_min_mm": 0.3
+          }
+        }
+      },
+      "multilayer": {
+        "board_min_mm": [3, 3],
+        "board_max_mm": [663, 593],
+        "board_max_by_layers": {
+          "4": [663, 593],
+          "6": [656, 586]
+        },
+        "plated_slot_min_width_mm": 0.35,
+        "copper": {
+          "1": {
+            "track_width_min_mm": 0.09,
+            "track_space_min_mm": 0.09,
+            "pad_to_track_min_mm": 0.1,
+            "pth_annular_min_mm": 0.15,
+            "pth_annular_rec_mm": 0.2,
+            "mask_bridge_min_mm": 0.1,
+            "mask_bridge_bw_min_mm": 0.13
+          },
+          "2": {
+            "track_width_min_mm": 0.15,
+            "track_space_min_mm": 0.15,
+            "pth_annular_min_mm": 0.254,
+            "mask_bridge_min_mm": 0.2,
+            "mask_bridge_bw_min_mm": 0.2
+          }
+        }
+      }
+    },
+    "common": {
+      "via_hole_min_mm": 0.15,
+      "via_hole_rec_mm": 0.2,
+      "via_diameter_min_mm": 0.25,
+      "via_diameter_minus_hole_min_mm": 0.1,
+      "via_hole_to_hole_mm": 0.2,
+      "pad_hole_to_hole_mm": 0.45,
+      "drill_max_mm": 6.3,
+      "npth_min_mm": 0.5,
+      "slot_length_width_ratio_min": 2.0,
+      "npth_slot_min_width_mm": 1.0,
+      "via_hole_to_track_mm": 0.2,
+      "pth_to_track_min_mm": 0.28,
+      "pth_to_track_rec_mm": 0.35,
+      "npth_to_track_mm": 0.2,
+      "copper_to_edge_mm": 0.2,
+      "smd_pad_gap_min_mm": 0.15,
+      "smd_pad_min_mm": [0.25, 0.25],
+      "silk_line_min_mm": 0.15,
+      "silk_text_height_min_mm": 1.0,
+      "silk_to_pad_mm": 0.15,
+      "plugged_via_max_mm": 0.5,
+      "same_net_track_space_mm": 0.25
+    }
+  }
 }

@@ -77,6 +77,8 @@ def fab_export(project=None, profile=None, waive=None, assembly=None, out_dir=No
         if w["code"] == "stock":
             line += (f". STOCK WARNING: {len(w['parts'])} BOM part(s) short for {st.get('boards', '?')} board(s) ({', '.join(x['part'] for x in w['parts'][:6])}) — "
                      f"{w['parts'][0]['fix']}")
+        elif w["code"] == "fab_limits":
+            line += f". FAB LIMITS: {w['message']}"
     if st.get("unchecked"):
         line += f". Stock NOT checked for {st['unchecked']} of {st['lines']} BOM part(s): {st.get('not_checked')}"
     return Result(r, summary=line)

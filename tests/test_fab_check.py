@@ -1,0 +1,801 @@
+"""Tests for the measured fab capability check (review/fab_check.py + worker op fab_measure).
+
+Unit tests run without KiCad. The real-board test builds small boards in a temp
+folder using KiCad's pcbnew worker (independent of the KiCad demo projects) and
+skips cleanly when KiCad is not installed.
+
+    python tests/test_fab_check.py
+    python -m pytest tests/test_fab_check.py -q
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+_TMP = Path(tempfile.mkdtemp(prefix="copper-test-fabcheck-"))
+os.environ.setdefault("COPPER_HOME", str(_TMP / "home"))
+os.environ.setdefault("KICAD_CONFIG_HOME", str(_TMP / "kicad"))
+Path(os.environ["COPPER_HOME"]).mkdir(parents=True, exist_ok=True)
+Path(os.environ["KICAD_CONFIG_HOME"]).mkdir(parents=True, exist_ok=True)
+
+from copper_kicad import project as P  # noqa: E402
+from copper_kicad.review import fab as FAB  # noqa: E402
+from copper_kicad.review import fab_check as FC  # noqa: E402
+from copper_kicad.review import fab_profiles as FP  # noqa: E402
+
+
+def _row(res: dict, rule: str) -> dict:
+    for r in res["rows"]:
+        if r["rule"] == rule:
+            return r
+    raise AssertionError(f"missing row {rule!r}; got {[r['rule'] for r in res['rows']]}")
+
+
+def _stat(worst: float, at: str = "X1", x: float = 1.0, y: float = 2.0, layer: str = "F.Cu") -> dict:
+    return {"worst": worst, "items": [{"v": worst, "at": at, "x": x, "y": y, "layer": layer}]}
+
+
+def _passing_measured(layers: int = 2) -> dict:
+    return {
+        "board": {"width_mm": 50.0, "height_mm": 40.0, "copper_layers": layers},
+        "track_width": _stat(0.25, "SIG"),
+        "track_spacing": _stat(0.25, "A - B"),
+        "pth_annular_ring": _stat(0.30, "J1.1"),
+        "via_hole": _stat(0.30, "GND"),
+        "via_diameter": _stat(0.48, "GND"),
+        "via_diameter_minus_hole": _stat(0.18, "GND"),
+        "via_hole_to_hole": _stat(0.50, "GND - VCC"),
+        "pad_hole_to_hole": _stat(1.00, "J1.1 - J1.2"),
+        "drill_max": [{"v": 1.2, "at": "J1.1", "x": 10.0, "y": 10.0, "layer": "F.Cu"}],
+        "npth_min": _stat(1.00, "H1.1"),
+        "plated_slot_width": _stat(0.60, "J2.1"),
+        "plated_slot_length_ratio": [{"v": 2.5, "at": "J2.1", "x": 5.0, "y": 5.0, "layer": "F.Cu"}],
+        "npth_slot_width": _stat(1.20, "H2.1"),
+        "via_hole_to_track": _stat(0.30, "GND - SIG"),
+        "pth_to_track": _stat(0.40, "J1.1 - SIG"),
+        "npth_to_track": _stat(0.35, "H1.1 - SIG"),
+        "pad_to_track": _stat(0.25, "R1.1 - SIG"),
+        "copper_to_edge": _stat(0.35, "GND - edge"),
+        "smd_pad_gap": _stat(0.25, "R1.1 - R1.2"),
+        "smd_pad_min": _stat(0.50, "R1.1"),
+        "mask_bridge": _stat(0.25, "R1.1 - R1.2"),
+        "silk_line_width": _stat(0.15, "R1", layer="F.SilkS"),
+        "silk_text_height": _stat(1.00, "R1", layer="F.SilkS"),
+        "silk_to_pad": _stat(0.20, "R1 - R1.1", layer="F.SilkS"),
+        "plugged_vias": [{"v": 0.45, "at": "GND", "x": 2.0, "y": 3.0, "layer": "F.Cu"}],
+        "same_net_track_space": {"worst": None, "items": []},
+        "via_in_pad": [],
+    }
+
+
+def _jlc() -> dict:
+    return FP.load("jlcpcb")
+
+
+def test_profile_without_capabilities_gives_note_and_no_rows():
+    prof = FP.load("generic")
+    assert "capabilities" not in prof
+    res = FC.judge(_passing_measured(), prof)
+    assert res["rows"] == []
+    assert "capabilities" in res["note"]
+    assert res["counts"] == {"fail": 0, "advice": 0, "pass": 0, "skip": 0}
+    comp = FC.compact_report(res)
+    assert comp["issues"] == [] and comp["passed"] == [] and "note" in comp
+
+
+def test_all_rules_pass_on_clean_board():
+    res = FC.judge(_passing_measured(layers=2), _jlc())
+    assert res["counts"]["fail"] == 0, [r for r in res["rows"] if r["status"] == "fail"]
+    assert res["counts"]["advice"] == 0, [r for r in res["rows"] if r["status"] == "advice"]
+    comp = FC.compact_report(res)
+    assert comp["issues"] == []
+    assert "pth_annular_ring: 0.3 (0.18)" in comp["passed"]
+    assert "track_width: 0.25 (0.1)" in comp["passed"]
+    assert "copper_weight: 1 oz (default) (1 oz / 2 oz)" in comp["passed"]
+
+
+def test_every_rule_fail_and_advice():
+    m = _passing_measured(layers=2)
+    m["board"]["width_mm"] = 2.0
+    m["board"]["height_mm"] = 2.0
+    m["track_width"] = _stat(0.08)
+    m["track_spacing"] = _stat(0.08)
+    m["pth_annular_ring"] = _stat(0.15)
+    m["via_hole"] = _stat(0.12)
+    m["via_diameter"] = _stat(0.20)
+    m["via_diameter_minus_hole"] = _stat(0.08)
+    m["via_hole_to_hole"] = _stat(0.15)
+    m["pad_hole_to_hole"] = _stat(0.40)
+    m["drill_max"] = [{"v": 6.5, "at": "H1", "x": 1.0, "y": 1.0, "layer": "F.Cu"}]
+    m["npth_min"] = _stat(0.40)
+    m["plated_slot_width"] = _stat(0.40)
+    m["plated_slot_length_ratio"] = [{"v": 1.5, "at": "J2.1", "x": 1.0, "y": 1.0, "layer": "F.Cu"}]
+    m["npth_slot_width"] = _stat(0.80)
+    m["via_hole_to_track"] = _stat(0.15)
+    m["pth_to_track"] = _stat(0.20)
+    m["npth_to_track"] = _stat(0.15)
+    m["pad_to_track"] = _stat(0.08)
+    m["copper_to_edge"] = _stat(0.15)
+    m["smd_pad_gap"] = _stat(0.10)
+    m["smd_pad_min"] = _stat(0.20)
+    m["mask_bridge"] = _stat(0.08)
+    m["silk_line_width"] = _stat(0.12, layer="F.SilkS")
+    m["silk_text_height"] = _stat(0.80, layer="F.SilkS")
+    m["silk_to_pad"] = _stat(0.10, layer="F.SilkS")
+    m["plugged_vias"] = [{"v": 0.60, "at": "GND", "x": 2.0, "y": 2.0, "layer": "F.Cu"}]
+    m["same_net_track_space"] = _stat(0.15, "VCC")
+    m["via_in_pad"] = [{"at": "U1.1", "x": 3.0, "y": 4.0, "layer": "F.Cu"}]
+
+    res = FC.judge(m, _jlc())
+    expected_fails = [
+        "board_size_min", "track_width", "track_spacing", "pth_annular_ring",
+        "via_hole", "via_diameter", "via_diameter_minus_hole", "via_hole_to_hole",
+        "pad_hole_to_hole", "pad_to_track", "npth_min", "plated_slot_width",
+        "plated_slot_length_ratio", "npth_slot_width", "via_hole_to_track",
+        "pth_to_track", "npth_to_track", "copper_to_edge", "smd_pad_gap",
+        "smd_pad_min", "mask_bridge", "silk_text_height",
+        "silk_to_pad",
+    ]
+    for rule in expected_fails:
+        r = _row(res, rule)
+        assert r["status"] == "fail", (rule, r)
+        assert r.get("fix"), rule
+    for rule in ("plugged_vias", "same_net_track_space", "via_in_pad", "copper_weight",
+                 "drill_max", "silk_line_width"):  # routed holes and thin silk lines: advice only
+        r = _row(res, rule)
+        assert r["status"] == "advice", (rule, r)
+    assert "tented" in _row(res, "plugged_vias")["fix"].lower()
+    assert "filled" in _row(res, "via_in_pad")["fix"].lower()
+
+    # Check recommended-only advice rows (above min, below recommended)
+    m2 = _passing_measured(layers=2)
+    m2["board"]["width_mm"] = 700.0
+    m2["pth_annular_ring"] = _stat(0.20)   # >= 0.18 min, < 0.25 rec
+    m2["via_hole"] = _stat(0.17)           # >= 0.15 min, < 0.20 rec
+    m2["pth_to_track"] = _stat(0.30)       # >= 0.28 min, < 0.35 rec
+    res2 = FC.judge(m2, _jlc())
+    assert _row(res2, "board_size_max")["status"] == "fail"
+    assert _row(res2, "pth_annular_ring")["status"] == "advice"
+    assert _row(res2, "via_hole")["status"] == "advice"
+    assert _row(res2, "pth_to_track")["status"] == "advice"
+
+
+def test_1oz_vs_2oz_and_mask_color():
+    m = _passing_measured(layers=2)
+    m["track_width"] = _stat(0.12)       # pass 1 oz (0.10), fail 2 oz (0.16)
+    m["pth_annular_ring"] = _stat(0.20)  # advice 1 oz (0.18/0.25), fail 2 oz (0.254)
+    m["mask_bridge"] = _stat(0.12)       # pass green 1 oz (0.10), fail black/white 1 oz (0.13), fail 2 oz (0.20)
+
+    r1 = FC.judge(m, _jlc(), copper_oz=1.0, copper_oz_source="default", mask_color="green")
+    assert _row(r1, "track_width")["status"] == "pass"
+    assert _row(r1, "pth_annular_ring")["status"] == "advice"
+    assert _row(r1, "mask_bridge")["status"] == "pass"
+    cw = _row(r1, "copper_weight")
+    assert cw["status"] == "advice"
+    assert "track_width" in cw["fix"] and "pth_annular_ring" in cw["fix"] and "mask_bridge" in cw["fix"]
+
+    r1b = FC.judge(m, _jlc(), copper_oz=1.0, copper_oz_source="stackup", mask_color="black")
+    assert _row(r1b, "mask_bridge")["status"] == "fail"
+    assert _row(r1b, "mask_bridge")["limit"] == 0.13
+
+    r2 = FC.judge(m, _jlc(), copper_oz=2.0, copper_oz_source="stackup", mask_color="green")
+    assert _row(r2, "track_width")["status"] == "fail"
+    assert _row(r2, "track_width")["limit"] == 0.16
+    assert _row(r2, "pth_annular_ring")["status"] == "fail"
+    assert _row(r2, "pth_annular_ring")["limit"] == 0.254
+    assert _row(r2, "mask_bridge")["status"] == "fail"
+    assert _row(r2, "mask_bridge")["limit"] == 0.2
+    assert _row(r2, "copper_weight")["status"] == "pass"
+
+
+def test_2layer_vs_multilayer():
+    m = _passing_measured(layers=2)
+    m["board"]["width_mm"] = 668.0
+    m["board"]["height_mm"] = 598.0
+    m["track_width"] = _stat(0.095)
+    m["pth_annular_ring"] = _stat(0.16)
+    m["plated_slot_width"] = _stat(0.40)
+
+    r2 = FC.judge(m, _jlc())
+    assert _row(r2, "board_size_max")["status"] == "pass"
+    assert _row(r2, "track_width")["status"] == "fail"
+    assert _row(r2, "pth_annular_ring")["status"] == "fail"
+    assert _row(r2, "plated_slot_width")["status"] == "fail"
+
+    m4 = dict(m, board={"width_mm": 668.0, "height_mm": 598.0, "copper_layers": 4})
+    r4 = FC.judge(m4, _jlc())
+    assert _row(r4, "board_size_max")["status"] == "fail"
+    assert _row(r4, "board_size_max")["limit"] == "663x593"
+    assert _row(r4, "track_width")["status"] == "pass"
+    assert _row(r4, "track_width")["limit"] == 0.09
+    assert _row(r4, "pth_annular_ring")["status"] == "advice"
+    assert _row(r4, "pth_annular_ring")["limit"] == 0.15
+    assert _row(r4, "pth_annular_ring")["recommended"] == 0.2
+    assert _row(r4, "plated_slot_width")["status"] == "pass"
+    assert _row(r4, "plated_slot_width")["limit"] == 0.35
+
+
+def test_read_stackup_parses_oz_mask_and_layers():
+    p = _TMP / "stack.kicad_pcb"
+    p.write_text(
+        '(kicad_pcb (version 20240108)\n'
+        '  (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal))\n'
+        '  (setup (stackup\n'
+        '    (layer "F.Mask" (type "Top Solder Mask") (color "Black") (thickness 0.01))\n'
+        '    (layer "F.Cu" (type "copper") (thickness 0.07))\n'
+        '    (layer "B.Cu" (type "copper") (thickness 0.035))\n'
+        '  ))\n'
+        ')\n',
+        encoding="utf-8",
+    )
+    st = FC.read_stackup(p)
+    assert st["copper_layers"] == 4
+    assert st["copper_oz"] == 2.0
+    assert st["copper_oz_source"] == "stackup"
+    assert st["mask_color"] == "black"
+
+    p2 = _TMP / "nostack.kicad_pcb"
+    p2.write_text('(kicad_pcb (version 20240108) (layers (0 "F.Cu" signal) (31 "B.Cu" signal)))\n', encoding="utf-8")
+    st2 = FC.read_stackup(p2)
+    assert st2["copper_layers"] == 2
+    assert st2["copper_oz"] == 1.0
+    assert st2["copper_oz_source"] == "default"
+    assert st2["mask_color"] is None
+
+
+def test_verify_default_does_not_include_fab():
+    from copper_kicad.tools import verify_tools as VT
+    from copper_kicad.mcp import registry
+    tool = registry.TOOLS["verify"]
+    assert "fab" in tool.schema["properties"]["what"]["items"]["enum"]
+    assert "fab" in tool.description.lower()
+    src = Path(VT.__file__).read_text(encoding="utf-8")
+    assert 'what = ["erc"] + (["drc"] if pr.pcb.exists() else [])' in src
+
+
+def _have_kicad() -> bool:
+    try:
+        from copper_kicad.kicad import env
+        env.kicad()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _build_board(pcb_path: Path, bad: bool) -> None:
+    """Create a tiny 2-layer test board directly with KiCad's Python."""
+    from copper_kicad.kicad import env
+    kpy = str(env.kicad().python)
+    script = """
+import sys, pcbnew as P
+path = sys.argv[1]
+bad = sys.argv[2] == "bad"
+b = P.CreateEmptyBoard()
+b.SetCopperLayerCount(2)
+mm = lambda v: int(round(v * 1e6))
+
+# 30 x 20 mm outline on Edge.Cuts
+r = P.PCB_SHAPE(b)
+r.SetShape(P.SHAPE_T_RECT)
+r.SetLayer(P.Edge_Cuts)
+r.SetStart(P.VECTOR2I(mm(0), mm(0)))
+r.SetEnd(P.VECTOR2I(mm(30), mm(20)))
+r.SetWidth(mm(0.1))
+b.Add(r)
+
+net_a = P.NETINFO_ITEM(b, "NET_A")
+net_b = P.NETINFO_ITEM(b, "NET_B")
+b.Add(net_a); b.Add(net_b)
+
+# PTH pad: bad ring = (0.9 - 0.6)/2 = 0.15 mm; good ring = (1.2 - 0.6)/2 = 0.30 mm
+fp1 = P.FOOTPRINT(b)
+fp1.SetReference("J1")
+fp1.SetPosition(P.VECTOR2I(mm(6), mm(10)))
+fp1.Reference().SetVisible(True)
+fp1.Reference().SetLayer(P.F_SilkS)
+fp1.Reference().SetPosition(P.VECTOR2I(mm(6), mm(5)))
+fp1.Reference().SetTextHeight(mm(0.8 if bad else 1.0))
+fp1.Reference().SetTextWidth(mm(0.8 if bad else 1.0))
+fp1.Reference().SetTextThickness(mm(0.12 if bad else 0.15))
+
+pad_p = P.PAD(fp1)
+pad_p.SetNumber("1")
+pad_p.SetAttribute(P.PAD_ATTRIB_PTH)
+pad_p.SetShape(P.PAD_SHAPE_CIRCLE)
+pad_p.SetLayerSet(pad_p.PTHMask())
+pad_p.SetSize(P.VECTOR2I(mm(0.9 if bad else 1.2), mm(0.9 if bad else 1.2)))
+pad_p.SetDrillSize(P.VECTOR2I(mm(0.6), mm(0.6)))
+pad_p.SetPosition(P.VECTOR2I(mm(6), mm(10)))
+pad_p.SetNet(net_a)
+fp1.Add(pad_p)
+
+# Plated slot pad: bad 0.4 x 0.6 (ratio 1.5); good 0.6 x 1.5 (ratio 2.5)
+pad_s = P.PAD(fp1)
+pad_s.SetNumber("2")
+pad_s.SetAttribute(P.PAD_ATTRIB_PTH)
+pad_s.SetShape(P.PAD_SHAPE_OVAL)
+pad_s.SetLayerSet(pad_s.PTHMask())
+pad_s.SetDrillShape(P.PAD_DRILL_SHAPE_OBLONG)
+if bad:
+    pad_s.SetSize(P.VECTOR2I(mm(1.0), mm(1.2)))
+    pad_s.SetDrillSize(P.VECTOR2I(mm(0.4), mm(0.6)))
+else:
+    pad_s.SetSize(P.VECTOR2I(mm(1.4), mm(2.3)))
+    pad_s.SetDrillSize(P.VECTOR2I(mm(0.6), mm(1.5)))
+pad_s.SetPosition(P.VECTOR2I(mm(12), mm(10)))
+pad_s.SetNet(net_b)
+fp1.Add(pad_s)
+
+# Silk line inside board: bad width 0.12, good width 0.15
+sl = P.PCB_SHAPE(fp1)
+sl.SetShape(P.SHAPE_T_SEGMENT)
+sl.SetLayer(P.F_SilkS)
+sl.SetStart(P.VECTOR2I(mm(18), mm(4)))
+sl.SetEnd(P.VECTOR2I(mm(24), mm(4)))
+sl.SetWidth(mm(0.12 if bad else 0.15))
+fp1.Add(sl)
+
+# Hidden tiny silk text (Value field persists hide=yes in KiCad; must be ignored)
+fp1.Value().SetText("HID")
+fp1.Value().SetLayer(P.F_SilkS)
+fp1.Value().SetPosition(P.VECTOR2I(mm(18), mm(6)))
+fp1.Value().SetTextHeight(mm(0.5))
+fp1.Value().SetTextThickness(mm(0.05))
+fp1.Value().SetVisible(False)
+
+b.Add(fp1)
+
+# SMD pad with via-in-pad (bad) vs moved via (good)
+fp2 = P.FOOTPRINT(b)
+fp2.SetReference("U1")
+fp2.SetPosition(P.VECTOR2I(mm(20), mm(10)))
+fp2.Reference().SetVisible(False)
+smd = P.PAD(fp2)
+smd.SetNumber("1")
+smd.SetAttribute(P.PAD_ATTRIB_SMD)
+smd.SetShape(P.PAD_SHAPE_RECT)
+smd.SetLayerSet(smd.SMDMask())
+smd.SetSize(P.VECTOR2I(mm(2.0), mm(2.0)))
+smd.SetPosition(P.VECTOR2I(mm(20), mm(10)))
+smd.SetNet(net_a)
+fp2.Add(smd)
+
+# Rotated SMD pad near board edge; put silk outside the board next to it (must NOT trigger silk_to_pad)
+smd2 = P.PAD(fp2)
+smd2.SetNumber("2")
+smd2.SetAttribute(P.PAD_ATTRIB_SMD)
+smd2.SetShape(P.PAD_SHAPE_RECT)
+smd2.SetLayerSet(smd2.SMDMask())
+smd2.SetSize(P.VECTOR2I(mm(1.0), mm(1.0)))
+smd2.SetOrientationDegrees(45)
+smd2.SetPosition(P.VECTOR2I(mm(28.5), mm(10)))
+smd2.SetNet(net_b)
+fp2.Add(smd2)
+b.Add(fp2)
+
+out_silk = P.PCB_SHAPE(b)
+out_silk.SetShape(P.SHAPE_T_SEGMENT)
+out_silk.SetLayer(P.F_SilkS)
+out_silk.SetStart(P.VECTOR2I(mm(31), mm(9)))
+out_silk.SetEnd(P.VECTOR2I(mm(31), mm(11)))
+out_silk.SetWidth(mm(0.2))
+b.Add(out_silk)
+
+v = P.PCB_VIA(b)
+v.SetPosition(P.VECTOR2I(mm(20 if bad else 23), mm(10)))
+v.SetWidth(mm(0.45))
+v.SetDrill(mm(0.2))
+v.SetNet(net_a)
+b.Add(v)
+
+# Same-net tracks: a 90-degree bend (no false hit) + parallel non-touching run at gap 0.15 mm (bad) or 0.35 mm (good)
+def add_t(x0, y0, x1, y1, w=0.2, net=net_a):
+    t = P.PCB_TRACK(b)
+    t.SetStart(P.VECTOR2I(mm(x0), mm(y0)))
+    t.SetEnd(P.VECTOR2I(mm(x1), mm(y1)))
+    t.SetWidth(mm(w))
+    t.SetLayer(P.F_Cu)
+    t.SetNet(net)
+    b.Add(t)
+
+add_t(5, 16, 12, 16)
+add_t(12, 16, 12, 18)          # bend at (12, 16) — must NOT trigger same-net spacing
+# Parallel track to (5,16)-(12,16) with centerline diff 0.35 -> gap 0.15 (bad); 0.55 -> gap 0.35 (good)
+add_t(5, 16.35 if bad else 16.55, 10, 16.35 if bad else 16.55)
+
+P.SaveBoard(path, b)
+"""
+    p = subprocess.run([kpy, "-c", script, str(pcb_path), "bad" if bad else "good"],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, f"failed to build test board:\n{p.stdout}\n{p.stderr}"
+
+
+def test_kicad_real_board_violations_and_corrected():
+    if not _have_kicad():
+        print("SKIP test_kicad_real_board_violations_and_corrected (no KiCad)")
+        return
+    pdir = _TMP / "proj_bad"
+    pdir.mkdir(parents=True, exist_ok=True)
+    pcb = pdir / "proj_bad.kicad_pcb"
+    (pdir / "proj_bad.kicad_pro").write_text("{}", encoding="utf-8")
+    _build_board(pcb, bad=True)
+    pr = P.Project(dir=pdir, name="proj_bad")
+    res = FC.check_board(pr, profile=_jlc())
+
+    ar = _row(res, "pth_annular_ring")
+    assert ar["status"] == "fail" and abs(ar["value"] - 0.15) < 0.006, ar
+    th = _row(res, "silk_text_height")
+    assert th["status"] == "fail" and abs(th["value"] - 0.8) < 0.005, th  # hidden 0.5 ignored
+    lw = _row(res, "silk_line_width")
+    assert lw["status"] == "advice" and abs(lw["value"] - 0.12) < 0.005, lw  # hidden 0.05 ignored
+    vip = _row(res, "via_in_pad")
+    assert vip["status"] == "advice" and vip["count"] == 1 and vip["places"][0]["at"] == "U1.1", vip
+    sw = _row(res, "plated_slot_width")
+    assert sw["status"] == "fail" and abs(sw["value"] - 0.4) < 0.005, sw
+    sr = _row(res, "plated_slot_length_ratio")
+    assert sr["status"] == "fail" and abs(sr["value"] - 1.5) < 0.01, sr
+    sn = _row(res, "same_net_track_space")
+    assert sn["status"] == "advice" and abs(sn["value"] - 0.15) < 0.005 and sn["count"] == 1, sn
+    # Silk outside board must not be flagged against pad U1.2
+    sp = _row(res, "silk_to_pad")
+    assert sp["status"] != "fail", sp
+
+    # Now the corrected board: zero fails, zero via-in-pad, zero same-net tight parallel gap.
+    gdir = _TMP / "proj_good"
+    gdir.mkdir(parents=True, exist_ok=True)
+    gpcb = gdir / "proj_good.kicad_pcb"
+    (gdir / "proj_good.kicad_pro").write_text("{}", encoding="utf-8")
+    _build_board(gpcb, bad=False)
+    gpr = P.Project(dir=gdir, name="proj_good")
+    gres = FC.check_board(gpr, profile=_jlc())
+    assert gres["counts"]["fail"] == 0, [r for r in gres["rows"] if r["status"] == "fail"]
+    assert _row(gres, "via_in_pad")["status"] == "pass"
+    assert _row(gres, "same_net_track_space")["status"] in ("skip", "pass")
+    assert _row(gres, "pth_annular_ring")["status"] == "pass"
+    assert _row(gres, "plated_slot_width")["status"] == "pass"
+    assert _row(gres, "plated_slot_length_ratio")["status"] == "pass"
+
+
+def test_heavy_copper_uses_its_own_limits_or_skips():
+    m = _passing_measured(layers=2)
+    for oz, lim in ((2.5, 0.2), (3.5, 0.25), (4.5, 0.3)):
+        res = FC.judge(m, _jlc(), copper_oz=oz, copper_oz_source="stackup")
+        for rule in ("track_width", "track_spacing"):
+            assert _row(res, rule)["limit"] == lim, (oz, rule, _row(res, rule))
+    for oz, layers in ((3.0, 2), (2.5, 4)):  # no published value: never the thinner copper's limit
+        res = FC.judge(_passing_measured(layers), _jlc(), copper_oz=oz, copper_oz_source="stackup")
+        assert _row(res, "track_width")["status"] == "skip" and _row(res, "track_width")["limit"] is None
+        assert any("not checked" in n for n in res["notes"]), res["notes"]
+
+
+def test_bad_capability_values_fail_at_profile_load():
+    from copper_kicad.mcp.registry import ToolError
+    fabs = Path(os.environ["COPPER_HOME"]) / "fabs"
+    fabs.mkdir(parents=True, exist_ok=True)
+    bad = {
+        "bad-oz": {"layers": {"2": {"copper": {"1oz": {"track_width_min_mm": 0.1}}}}},
+        "bad-key": {"layers": {"2": {"copper": {"1.0": {"track_width_min_mm": 0.3}}}}},
+        "bad-str": {"layers": {"2": {"copper": {"1": {"track_width_min_mm": "0.1"}}}}},
+        "bad-size": {"layers": {"2": {"board_max_mm": 100}}},
+    }
+    for name, cap in bad.items():
+        f = fabs / f"{name}.json"
+        f.write_text(json.dumps({"extends": "jlcpcb", "capabilities": cap}), encoding="utf-8")
+        try:
+            FP.load(name)
+        except ToolError as e:
+            assert "capabilities" in str(e), (name, str(e))
+        else:
+            raise AssertionError(f"{name}: bad capability value was accepted")
+
+
+def test_verify_keeps_erc_drc_on_fab_error_and_next_names_fab_fails():
+    from copper_kicad.tools import verify_tools as VT
+    pdir = _TMP / "proj_verify"
+    pdir.mkdir(parents=True, exist_ok=True)
+    (pdir / "proj_verify.kicad_pcb").write_text("(kicad_pcb)", encoding="utf-8")
+    pr = P.Project(dir=pdir, name="proj_verify")
+    run = {"errors": 0, "warnings": 0, "new": 0, "fixed": 0, "by_type": {}, "violations": [],
+           "fixed_findings": [], "report": "r", "unconnected": 0, "parity": 0, "unrouted_nets": []}
+
+    def boom(*a, **kw):
+        raise ValueError("bad limit")
+
+    saved = (VT.P.resolve, VT.V.run_erc, VT.V.run_drc, FC.check_board)
+    try:
+        VT.P.resolve = lambda *a, **kw: pr
+        VT.V.run_erc = lambda *a, **kw: dict(run)
+        VT.V.run_drc = lambda *a, **kw: dict(run)
+        FC.check_board = boom
+        out = VT.verify(what=["erc", "drc", "fab"])
+    finally:
+        VT.P.resolve, VT.V.run_erc, VT.V.run_drc, FC.check_board = saved
+    data = getattr(out, "data", out)
+    assert data["erc"]["errors"] == 0 and data["drc"]["errors"] == 0, data
+    assert "bad limit" in data["fab"]["error"] and "fab.error" in data["next"], data
+    nxt = VT._next({"drc": {"errors": 0, "unconnected": 0, "parity": 0},
+                    "fab": {"issues": [{"rule": "pth_annular_ring", "status": "fail"}]}})
+    assert "pth_annular_ring" in nxt and "clean" not in nxt, nxt
+
+
+# Small boards for the measured cases; all built by one KiCad-Python run.
+_CASES = r"""
+import sys, pcbnew as P
+from pathlib import Path
+root = Path(sys.argv[1])
+V = lambda x, y: P.VECTOR2I(P.FromMM(x), P.FromMM(y))
+
+def new(layers=2):
+    b = P.CreateEmptyBoard()
+    b.SetCopperLayerCount(layers)
+    r = P.PCB_SHAPE(b, P.SHAPE_T_RECT); r.SetLayer(P.Edge_Cuts)
+    r.SetStart(V(0, 0)); r.SetEnd(V(40, 30)); r.SetWidth(P.FromMM(0.05)); b.Add(r)
+    return b
+
+def net(b, n):
+    ni = b.FindNet(n)
+    if ni is None or ni.GetNetname() != n:
+        ni = P.NETINFO_ITEM(b, n); b.Add(ni)
+    return ni
+
+def track(b, a, c, n, w=0.25, layer=P.F_Cu):
+    t = P.PCB_TRACK(b); t.SetStart(V(*a)); t.SetEnd(V(*c)); t.SetWidth(P.FromMM(w))
+    t.SetLayer(layer); t.SetNet(net(b, n)); b.Add(t)
+
+def via(b, at, n, d=0.6, drill=0.3):
+    v = P.PCB_VIA(b); v.SetPosition(V(*at)); v.SetWidth(P.FromMM(d)); v.SetDrill(P.FromMM(drill))
+    v.SetNet(net(b, n)); b.Add(v)
+
+def fp(b, ref):
+    f = P.FOOTPRINT(b); f.SetReference(ref); f.SetPosition(V(10, 10))
+    f.Reference().SetVisible(False); f.Value().SetVisible(False); b.Add(f)
+    return f
+
+def pad(b, f, num, at, size, n=None, kind="smd", drill=None):
+    p = P.PAD(f); p.SetNumber(num)
+    if kind == "smd":
+        p.SetAttribute(P.PAD_ATTRIB_SMD); p.SetLayerSet(p.SMDMask()); p.SetShape(P.PAD_SHAPE_RECT)
+    else:
+        p.SetAttribute(P.PAD_ATTRIB_PTH if kind == "pth" else P.PAD_ATTRIB_NPTH)
+        p.SetLayerSet(p.PTHMask() if kind == "pth" else p.UnplatedHoleMask()); p.SetShape(P.PAD_SHAPE_CIRCLE)
+    p.SetSize(V(*size))
+    if isinstance(drill, tuple):
+        p.SetShape(P.PAD_SHAPE_OVAL); p.SetDrillShape(P.PAD_DRILL_SHAPE_OBLONG); p.SetDrillSize(V(*drill))
+    elif drill:
+        p.SetDrillSize(V(drill, drill))
+    p.SetPosition(V(*at))
+    if n:
+        p.SetNet(net(b, n))
+    f.Add(p)
+    return p
+
+def zone(b):
+    z = P.ZONE(b); z.SetLayer(P.F_Cu); z.SetNet(net(b, "GND"))
+    o = z.Outline(); o.NewOutline()
+    for q in ((1, 1), (20, 1), (20, 20), (1, 20)):
+        o.Append(V(*q))
+    z.SetLocalClearance(P.FromMM(0.2)); z.SetMinThickness(P.FromMM(0.2)); b.Add(z)
+
+def save(b, name):
+    d = root / name; d.mkdir(parents=True)
+    (d / (name + ".kicad_pro")).write_text("{}")
+    P.SaveBoard(str(d / (name + ".kicad_pcb")), b)
+
+# pad edge at y=10.5, track half width 0.125
+for name, y in (("pad_track", 10.655), ("pad_track_limit", 10.725)):
+    b = new(); pad(b, fp(b, "R1"), "1", (10, 10), (1, 1), "A"); track(b, (8, y), (12, y), "B"); save(b, name)
+b = new(); pad(b, fp(b, "R1"), "1", (10, 10), (1, 1), "A"); via(b, (10.83, 10), "B"); save(b, "pad_via")
+for name, x in (("via_via", 10.63), ("via_via_limit", 10.7)):
+    b = new(); via(b, (10, 10), "A"); via(b, (x, 10), "B"); save(b, name)
+b = new(); zone(b); via(b, (10, 10), "A"); save(b, "zone_unfilled")
+b = new(); zone(b); P.ZONE_FILLER(b).Fill(b.Zones()); track(b, (5, 10), (15, 10), "A"); save(b, "zone_stale")
+b = new()
+s = P.PCB_SHAPE(b, P.SHAPE_T_SEGMENT); s.SetLayer(P.F_Cu); s.SetStart(V(0.05, 5)); s.SetEnd(V(0.05, 15))
+s.SetWidth(P.FromMM(0.05)); b.Add(s); save(b, "graphic")
+b = new(4); via(b, (10, 10), "A"); track(b, (8, 10.455), (12, 10.455), "B", layer=P.In1_Cu); save(b, "inner_via")
+for name, size, drill in (("ring_136", (1.36, 1.36), 1.0), ("ring_096", (0.96, 0.96), 0.6),
+                          ("ring_116", (1.16, 1.16), 0.8), ("ring_rec", (1.5, 1.5), 1.0),
+                          ("ring_slot", (1.36, 2.36), (1.0, 2.0))):
+    b = new(); pad(b, fp(b, "J1"), "1", (10, 10), size, "A", "pth", drill); save(b, name)
+b = new(); pad(b, fp(b, "J1"), "1", (10, 10), (1.6, 1.6), "A", "pth", 1.0).SetOffset(V(0.2, 0)); save(b, "ring_offset")
+b = new(); pad(b, fp(b, "H1"), "", (10, 10), (6.4, 6.4), None, "npth", 6.4); save(b, "hole_64")
+b = new(); pad(b, fp(b, "J1"), "1", (10, 10), (2, 8), "A", "pth", (1.0, 7.0)); save(b, "slot_long")
+b = new(); pad(b, fp(b, "J1"), "1", (10, 10), (1.6, 1.6), "A", "pth", 1.0); via(b, (10.7, 10), "A"); save(b, "via_padhole")
+b = new(); f = fp(b, "U1"); pad(b, f, "9", (10, 10), (2, 2)); pad(b, f, "9", (10.5, 10), (2, 2)); save(b, "same_number")
+b = new(); f = fp(b, "NT1"); pad(b, f, "1", (10, 10), (1, 1), "A"); pad(b, f, "2", (11.5, 10), (1, 1), "B")
+s = P.PCB_SHAPE(f, P.SHAPE_T_RECT); s.SetLayer(P.F_Cu); s.SetStart(V(10.4, 9.8)); s.SetEnd(V(11.1, 10.2))
+s.SetWidth(P.FromMM(0.2)); s.SetFilled(True); f.Add(s); f.AddNetTiePadGroup("1,2"); save(b, "net_tie")
+
+# An arc 0.2 mm from the wall of a 1.0 mm PTH hole, from four sides.
+import math
+for deg in (0, 90, 180, 270):
+    b = new(); pad(b, fp(b, "J1"), "1", (10, 10), (1.1, 1.1), "A", "pth", 1.0)
+    at = lambda r, a: V(10 + 3.825 * math.cos(math.radians(deg)) + r * math.cos(math.radians(deg + 180 + a)),
+                        10 + 3.825 * math.sin(math.radians(deg)) + r * math.sin(math.radians(deg + 180 + a)))
+    t = P.PCB_ARC(b); t.SetStart(at(3, -60)); t.SetMid(at(3, 0)); t.SetEnd(at(3, 60)); t.SetWidth(P.FromMM(0.25))
+    t.SetLayer(P.F_Cu); t.SetNet(net(b, "B")); b.Add(t); save(b, "arc_%d" % deg)
+# Rings that KiCad leaves out on an inner layer are not copper there.
+b = new(4); via(b, (10, 10), "A", 0.8, 0.3); v = list(b.GetTracks())[0]
+v.SetRemoveUnconnected(True); v.SetKeepStartEnd(True)
+track(b, (8, 10), (10, 10), "A"); track(b, (8, 10.555), (12, 10.555), "B", layer=P.In1_Cu); save(b, "unflashed_via")
+b = new(4); p = pad(b, fp(b, "J1"), "1", (10, 10), (2.0, 2.0), "A", "pth", 1.0); p.SetRemoveUnconnected(True)
+p.SetKeepTopBottom(True)
+track(b, (8, 11.15), (12, 11.15), "B", layer=P.In1_Cu); save(b, "unflashed_pad")
+b = new(4)
+for n, top, bot in (("A", P.F_Cu, P.In1_Cu), ("B", P.In2_Cu, P.B_Cu)):
+    via(b, (10, 10), n)
+    v = [x for x in b.GetTracks() if x.GetNetname() == n][0]
+    v.SetViaType(P.VIATYPE_BLIND); v.SetLayerPair(top, bot)
+save(b, "blind_stacked")
+b = new(); p = pad(b, fp(b, "J1"), "1", (10, 10), (1.36, 1.36), "A", "pth", 1.0)
+p.SetAnchorPadShape(P.F_Cu, P.PAD_SHAPE_CIRCLE); p.SetShape(P.PAD_SHAPE_CUSTOM); save(b, "ring_custom")
+"""
+
+_built: dict = {}
+
+
+def _case(name: str) -> dict:
+    """Measure one of the _CASES boards (built on first use)."""
+    if not _built:
+        from copper_kicad.kicad import env
+        root = _TMP / "cases"
+        p = subprocess.run([str(env.kicad().python), "-c", _CASES, str(root)], capture_output=True, text=True)
+        assert p.returncode == 0, f"failed to build test boards:\n{p.stdout}\n{p.stderr}"
+        _built["root"] = root
+    return FC.check_board(P.Project(dir=_built["root"] / name, name=name), profile=_jlc())
+
+
+def _fails(res: dict) -> dict:
+    return {r["rule"]: r["value"] for r in res["rows"] if r["status"] == "fail"}
+
+
+def _near(value, want) -> bool:
+    return value is not None and abs(value - want) < 0.0015
+
+
+def test_kicad_spacing_covers_pads_vias_zones_and_graphics():
+    if not _have_kicad():
+        print("SKIP test_kicad_spacing_covers_pads_vias_zones_and_graphics (no KiCad)")
+        return
+    for name, rule in (("pad_track", "pad_to_track"), ("pad_via", "track_spacing"),
+                       ("via_via", "track_spacing"), ("inner_via", "track_spacing")):
+        f = _fails(_case(name))
+        assert _near(f.get(rule), 0.03), (name, f)
+        # one violation, one spacing rule (via hole to track is its own published limit)
+        assert set(f) - {"via_hole_to_track"} == {rule}, (name, f)
+    for name, rule in (("pad_track_limit", "pad_to_track"), ("via_via_limit", "track_spacing")):
+        res = _case(name)
+        assert not _fails(res) and _near(_row(res, rule)["value"], 0.1), (name, res["rows"])
+    for name in ("zone_unfilled", "zone_stale"):  # refilled in memory, then measured
+        res = _case(name)
+        sp = _row(res, "track_spacing")
+        assert sp["status"] == "pass" and abs(sp["value"] - 0.2) < 0.02, (name, sp)
+    f = _fails(_case("graphic"))
+    assert _near(f.get("track_width"), 0.05) and _near(f.get("copper_to_edge"), 0.025), f
+
+
+def test_kicad_annular_ring_is_exact_at_the_limit():
+    if not _have_kicad():
+        print("SKIP test_kicad_annular_ring_is_exact_at_the_limit (no KiCad)")
+        return
+    for name in ("ring_136", "ring_096", "ring_116", "ring_slot"):
+        ar = _row(_case(name), "pth_annular_ring")
+        assert ar["status"] != "fail" and _near(ar["value"], 0.18), (name, ar)
+    ar = _row(_case("ring_rec"), "pth_annular_ring")
+    assert ar["status"] == "pass" and _near(ar["value"], 0.25), ar
+    ar = _row(_case("ring_offset"), "pth_annular_ring")
+    assert ar["status"] == "fail" and _near(ar["value"], 0.1), ar
+
+
+def test_kicad_holes_and_slots():
+    if not _have_kicad():
+        print("SKIP test_kicad_holes_and_slots (no KiCad)")
+        return
+    dm = _row(_case("hole_64"), "drill_max")
+    assert dm["status"] == "advice" and _near(dm["value"], 6.4), dm
+    dm = _row(_case("slot_long"), "drill_max")  # 1 x 7 slot: width counts, not length
+    assert dm["status"] == "pass", dm
+    f = _fails(_case("via_padhole"))
+    assert _near(f.get("via_hole_to_hole"), 0.05), f
+
+
+def test_worst_value_of_a_pair_is_its_smallest_gap():
+    if not _have_kicad():
+        print("SKIP test_worst_value_of_a_pair_is_its_smallest_gap (no KiCad)")
+        return
+    for deg in (0, 90, 180, 270):
+        row = _row(_case(f"arc_{deg}"), "pth_to_track")
+        assert row["status"] == "fail" and _near(row["value"], 0.2) and row["count"] == 1, (deg, row)
+
+
+def test_kicad_unflashed_rings_and_blind_vias():
+    if not _have_kicad():
+        print("SKIP test_kicad_unflashed_rings_and_blind_vias (no KiCad)")
+        return
+    for name in ("unflashed_via", "unflashed_pad"):
+        f = _fails(_case(name))
+        assert not {"track_spacing", "pad_to_track"} & set(f), (name, f)
+    f = _fails(_case("blind_stacked"))
+    assert "via_hole_to_hole" not in f, f
+    ar = _row(_case("ring_custom"), "pth_annular_ring")
+    assert ar["status"] != "fail" and _near(ar["value"], 0.18), ar
+
+
+def test_kicad_no_false_fail_for_joined_pads():
+    if not _have_kicad():
+        print("SKIP test_kicad_no_false_fail_for_joined_pads (no KiCad)")
+        return
+    for name in ("same_number", "net_tie"):
+        f = _fails(_case(name))
+        assert not {"smd_pad_gap", "mask_bridge", "track_spacing", "pad_to_track"} & set(f), (name, f)
+
+
+def test_fab_export_does_not_break_when_fab_check_fails():
+    src = Path(FAB.__file__).read_text(encoding="utf-8")
+    assert 'code": "fab_limits"' in src
+    assert "fab limits were not checked" in src
+    # Simulate check_board raising and confirm fab_export warns/notes instead of crashing.
+    orig = FC.check_board
+    try:
+        def boom(*a, **kw):
+            raise RuntimeError("worker crashed")
+        FC.check_board = boom
+        if not _have_kicad():
+            print("SKIP test_fab_export_does_not_break_when_fab_check_fails (no KiCad)")
+            return
+        pdir = _TMP / "proj_exp"
+        pdir.mkdir(parents=True, exist_ok=True)
+        pcb = pdir / "proj_exp.kicad_pcb"
+        (pdir / "proj_exp.kicad_pro").write_text("{}", encoding="utf-8")
+        _build_board(pcb, bad=True)
+        pr = P.Project(dir=pdir, name="proj_exp")
+        res = FAB.fab_export(pr, profile="jlcpcb", waive=["all"], assembly=False, run_checks=False, check_stock=False)
+        notes = res["summary"]["order_notes"]
+        assert any("fab limits were not checked" in n for n in notes), notes
+    finally:
+        FC.check_board = orig
+
+
+TESTS = [
+    test_profile_without_capabilities_gives_note_and_no_rows,
+    test_all_rules_pass_on_clean_board,
+    test_every_rule_fail_and_advice,
+    test_1oz_vs_2oz_and_mask_color,
+    test_2layer_vs_multilayer,
+    test_read_stackup_parses_oz_mask_and_layers,
+    test_verify_default_does_not_include_fab,
+    test_kicad_real_board_violations_and_corrected,
+    test_fab_export_does_not_break_when_fab_check_fails,
+    test_heavy_copper_uses_its_own_limits_or_skips,
+    test_bad_capability_values_fail_at_profile_load,
+    test_verify_keeps_erc_drc_on_fab_error_and_next_names_fab_fails,
+    test_kicad_spacing_covers_pads_vias_zones_and_graphics,
+    test_kicad_annular_ring_is_exact_at_the_limit,
+    test_kicad_holes_and_slots,
+    test_worst_value_of_a_pair_is_its_smallest_gap,
+    test_kicad_unflashed_rings_and_blind_vias,
+    test_kicad_no_false_fail_for_joined_pads,
+]
+
+
+def main() -> int:
+    try:
+        for t in TESTS:
+            t()
+            print(f"PASS {t.__name__}")
+        print(f"\n{len(TESTS)} passed")
+        return 0
+    finally:
+        shutil.rmtree(_TMP, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

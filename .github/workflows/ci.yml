@@ -43,6 +43,8 @@ jobs:
         run: python tests/test_tokens.py
       - name: Schematic style rules (the KiCad tests skip)
         run: python tests/test_sch_style.py
+      - name: Fab capability check (the KiCad tests skip)
+        run: python tests/test_fab_check.py
 
   intent:
     # the parts this fork adds; no KiCad here, so tests that need it are not in this list

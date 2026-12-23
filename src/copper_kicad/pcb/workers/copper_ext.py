@@ -14,6 +14,7 @@ It also upgrades two helpers of ``board.py`` in place: ``outline_info`` (polygon
 decimated; cutouts; area; provenance) and ``fp_local_geom`` (adds the fab-layer box ``lfab``).
 """
 import importlib.util
+import bisect
 import math
 import os
 import sys
@@ -1064,6 +1065,884 @@ def op_polish(b, a, ctx):
     stats["steps"] = steps
     a.pop("_new", None)
     return stats
+
+
+# ── measurements for the fab capability check ────────────────────────────
+_FM_MAX_KEEP = 20
+_FM_TOL_NM = 1000           # 0.001 mm rounding tolerance
+_FM_TOUCH_NM = 5000         # 0.005 mm endpoint / overlap tolerance
+_FM_ERR_NM = 1000           # polygon chord error: within the tolerance, so an exact limit passes
+
+
+class _FmStat(object):
+    """Tracks minimum value, exact fail/advice counts, and worst places."""
+
+    def __init__(self, min_nm=None, rec_nm=None, keep=_FM_MAX_KEEP):
+        self.min_nm = int(min_nm) if min_nm is not None else None
+        self.rec_nm = int(rec_nm) if rec_nm is not None else None
+        self.keep = keep
+        self.worst_nm = None
+        self.fail_count = 0
+        self.advice_count = 0
+        self.items = []
+        self.seen = {}
+
+    def _count(self, val_nm, step):
+        if self.min_nm is not None and val_nm < self.min_nm - _FM_TOL_NM:
+            self.fail_count += step
+        elif self.rec_nm is not None and val_nm < self.rec_nm - _FM_TOL_NM:
+            self.advice_count += step
+
+    def add(self, val_nm, at, x_nm, y_nm, layer="", key=None):
+        val_nm = int(round(val_nm))
+        # One violating pair counts once, with its smallest gap, however many layers or arc chords it has.
+        if key is not None:
+            old = self.seen.get(key)
+            if old is not None:
+                if old[0] <= val_nm:
+                    return
+                self._count(old[0], -1)
+                if old in self.items:
+                    self.items.remove(old)
+            if val_nm < (self.scan_limit_nm() or 0) - _FM_TOL_NM:
+                self.seen[key] = (val_nm, at, int(x_nm), int(y_nm), layer)
+        if self.worst_nm is None or val_nm < self.worst_nm:
+            self.worst_nm = val_nm
+        self._count(val_nm, 1)
+        if len(self.items) < self.keep or val_nm < self.items[-1][0]:
+            self.items.append((val_nm, at, int(x_nm), int(y_nm), layer))
+            self.items.sort(key=lambda t: t[0])
+            if len(self.items) > self.keep:
+                self.items.pop()
+
+    def scan_limit_nm(self):
+        if self.min_nm is not None and self.rec_nm is not None:
+            return max(self.min_nm, self.rec_nm)
+        return self.min_nm if self.min_nm is not None else self.rec_nm
+
+    def to_dict(self):
+        if self.worst_nm is None:
+            return {"worst": None, "fail_count": 0, "advice_count": 0, "items": []}
+        return {
+            "worst": round(self.worst_nm / 1e6, 4),
+            "fail_count": self.fail_count,
+            "advice_count": self.advice_count,
+            "items": [
+                {"v": round(t[0] / 1e6, 4), "at": t[1],
+                 "x": round(t[2] / 1e6, 4), "y": round(t[3] / 1e6, 4), "layer": t[4]}
+                for t in self.items
+            ],
+        }
+
+
+def _fm_seg_seg_dist(a0x, a0y, a1x, a1y, b0x, b0y, b1x, b1y):
+    """Exact distance between two 2D segments (returns value and midpoint of closest pair)."""
+    def _seg_pt(px, py, x0, y0, x1, y1):
+        dx, dy = x1 - x0, y1 - y0
+        l2 = dx * dx + dy * dy
+        if l2 == 0:
+            return math.hypot(px - x0, py - y0), x0, y0
+        t = max(0.0, min(1.0, ((px - x0) * dx + (py - y0) * dy) / float(l2)))
+        qx, qy = x0 + t * dx, y0 + t * dy
+        return math.hypot(px - qx, py - qy), qx, qy
+
+    def _cross(ax, ay, bx, by, cx, cy):
+        return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+    def _on_seg(ax, ay, bx, by, px, py):
+        return min(ax, bx) <= px <= max(ax, bx) and min(ay, by) <= py <= max(ay, by)
+
+    d1 = _cross(b0x, b0y, b1x, b1y, a0x, a0y)
+    d2 = _cross(b0x, b0y, b1x, b1y, a1x, a1y)
+    d3 = _cross(a0x, a0y, a1x, a1y, b0x, b0y)
+    d4 = _cross(a0x, a0y, a1x, a1y, b1x, b1y)
+    if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and ((d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)):
+        denom = float((a1x - a0x) * (b1y - b0y) - (a1y - a0y) * (b1x - b0x))
+        t = ((b0x - a0x) * (b1y - b0y) - (b0y - a0y) * (b1x - b0x)) / denom if denom else 0.0
+        ix, iy = a0x + t * (a1x - a0x), a0y + t * (a1y - a0y)
+        return 0.0, int(round(ix)), int(round(iy))
+    if d1 == 0 and _on_seg(b0x, b0y, b1x, b1y, a0x, a0y):
+        return 0.0, a0x, a0y
+    if d2 == 0 and _on_seg(b0x, b0y, b1x, b1y, a1x, a1y):
+        return 0.0, a1x, a1y
+    if d3 == 0 and _on_seg(a0x, a0y, a1x, a1y, b0x, b0y):
+        return 0.0, b0x, b0y
+    if d4 == 0 and _on_seg(a0x, a0y, a1x, a1y, b1x, b1y):
+        return 0.0, b1x, b1y
+    cands = []
+    d, qx, qy = _seg_pt(a0x, a0y, b0x, b0y, b1x, b1y)
+    cands.append((d, (a0x + qx) / 2.0, (a0y + qy) / 2.0))
+    d, qx, qy = _seg_pt(a1x, a1y, b0x, b0y, b1x, b1y)
+    cands.append((d, (a1x + qx) / 2.0, (a1y + qy) / 2.0))
+    d, qx, qy = _seg_pt(b0x, b0y, a0x, a0y, a1x, a1y)
+    cands.append((d, (b0x + qx) / 2.0, (b0y + qy) / 2.0))
+    d, qx, qy = _seg_pt(b1x, b1y, a0x, a0y, a1x, a1y)
+    cands.append((d, (b1x + qx) / 2.0, (b1y + qy) / 2.0))
+    best = min(cands, key=lambda c: c[0])
+    return best[0], int(round(best[1])), int(round(best[2]))
+
+
+def _fm_poly_segs(ps):
+    """Boundary segments (x0, y0, x1, y1) in nm of every outline and hole in a SHAPE_POLY_SET."""
+    segs = []
+    for i in range(ps.OutlineCount()):
+        o = ps.Outline(i)
+        n = o.PointCount()
+        if n < 2:
+            continue
+        for j in range(n):
+            a = o.CPoint(j)
+            b = o.CPoint((j + 1) % n)
+            if a.x != b.x or a.y != b.y:
+                segs.append((a.x, a.y, b.x, b.y))
+        for h in range(ps.HoleCount(i)):
+            ho = ps.Hole(i, h)
+            m = ho.PointCount()
+            if m < 2:
+                continue
+            for j in range(m):
+                a = ho.CPoint(j)
+                b = ho.CPoint((j + 1) % m)
+                if a.x != b.x or a.y != b.y:
+                    segs.append((a.x, a.y, b.x, b.y))
+    return segs
+
+
+def _fm_pt_seg_dist(px, py, x0, y0, x1, y1):
+    dx, dy = x1 - x0, y1 - y0
+    l2 = dx * dx + dy * dy
+    if l2 == 0:
+        return math.hypot(px - x0, py - y0)
+    t = max(0.0, min(1.0, ((px - x0) * dx + (py - y0) * dy) / float(l2)))
+    return math.hypot(px - (x0 + t * dx), py - (y0 + t * dy))
+
+
+# Every copper shape is an "item": segments with a radius (a track, round pad, via or
+# hole is exact that way) or the boundary of a filled polygon (r = 0).
+def _fm_item(segs, fill=False, pts=None, **info):
+    it = {"segs": segs, "fill": fill, "kind": "", "at": "", "layer": "", "net": "", "id": None}
+    it.update(info)
+    it["pts"] = pts if pts is not None else [(segs[0][0], segs[0][1])]
+    it["bb"] = (min(min(s[0], s[2]) - s[4] for s in segs), min(min(s[1], s[3]) - s[4] for s in segs),
+                max(max(s[0], s[2]) + s[4] for s in segs), max(max(s[1], s[3]) + s[4] for s in segs))
+    return it
+
+
+def _fm_poly_item(ps, **info):
+    """Item for a SHAPE_POLY_SET, or None when it is empty."""
+    segs = [s + (0,) for s in _fm_poly_segs(ps)]
+    if not segs:
+        return None
+    pts = []
+    for i in range(ps.OutlineCount()):
+        if ps.Outline(i).PointCount():
+            p = ps.Outline(i).CPoint(0)
+            pts.append((p.x, p.y))
+    return _fm_item(segs, True, pts, **info)
+
+
+def _fm_capsule(cx, cy, sx, sy, deg):
+    """(x0, y0, x1, y1, r) of a circle or oval sx by sy turned deg (KiCad: CCW on screen, y down)."""
+    half = abs(sx - sy) / 2.0
+    vx, vy = (half, 0.0) if sx >= sy else (0.0, half)
+    a = math.radians(deg)
+    rx = vx * math.cos(a) + vy * math.sin(a)
+    ry = vy * math.cos(a) - vx * math.sin(a)
+    return (int(round(cx - rx)), int(round(cy - ry)), int(round(cx + rx)), int(round(cy + ry)),
+            min(sx, sy) / 2.0)
+
+
+def _fm_inside(it, x, y):
+    """Even-odd point-in-polygon on a filled item; edges are bucketed in 1 mm rows."""
+    rows = it.get("rows")
+    if rows is None:
+        rows = it["rows"] = {}
+        for x0, y0, x1, y1, _r in it["segs"]:
+            if y0 != y1:
+                for k in range(min(y0, y1) // 1000000, max(y0, y1) // 1000000 + 1):
+                    rows.setdefault(k, []).append((x0, y0, x1, y1))
+    hit = False
+    for x0, y0, x1, y1 in rows.get(y // 1000000, ()):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / float(y1 - y0):
+            hit = not hit
+    return hit
+
+
+def _fm_cells(seg, grow, cell):
+    """Grid cells near a segment; long ones are cut so a diagonal does not fill its whole bbox."""
+    x0, y0, x1, y1 = seg[:4]
+    n = int(max(abs(x1 - x0), abs(y1 - y0)) // cell) + 1
+    out = set()
+    for k in range(n):
+        ax, ay = x0 + (x1 - x0) * k // n, y0 + (y1 - y0) * k // n
+        bx, by = x0 + (x1 - x0) * (k + 1) // n, y0 + (y1 - y0) * (k + 1) // n
+        for cx in range(int((min(ax, bx) - grow) // cell), int((max(ax, bx) + grow) // cell) + 1):
+            for cy in range(int((min(ay, by) - grow) // cell), int((max(ay, by) + grow) // cell) + 1):
+                out.add((cx, cy))
+    return out
+
+
+def _fm_near(a_items, b_items, radius, want=None):
+    """{(i, j): (gap, x, y)} for wanted item pairs at most ``radius`` apart (0 = overlap).
+
+    ``b_items`` None means pairs inside ``a_items`` (i < j).
+    """
+    same = b_items is None
+    other = a_items if same else b_items
+    cell = max(int(radius), 1000000)
+    grid = {}
+    for j, it in enumerate(other):
+        for s in it["segs"]:
+            entry = (j, s)
+            for c in _fm_cells(s, s[4], cell):
+                grid.setdefault(c, []).append(entry)
+    best = {}
+    for i, a in enumerate(a_items):
+        if same and i == len(a_items) - 1:
+            break
+        for s in a["segs"]:
+            seen = set()
+            for c in _fm_cells(s, s[4] + radius, cell):
+                for entry in grid.get(c, ()):
+                    j, t = entry
+                    if (same and j <= i) or id(entry) in seen:
+                        continue
+                    seen.add(id(entry))
+                    reach = radius + s[4] + t[4]
+                    if (min(t[0], t[2]) - max(s[0], s[2]) > reach or min(s[0], s[2]) - max(t[0], t[2]) > reach or
+                            min(t[1], t[3]) - max(s[1], s[3]) > reach or min(s[1], s[3]) - max(t[1], t[3]) > reach):
+                        continue
+                    cur = best.get((i, j))
+                    if (cur is not None and cur[0] <= 0) or (want is not None and not want(a, other[j])):
+                        continue
+                    d, x, y = _fm_seg_seg_dist(*(s[:4] + t[:4]))
+                    d = max(0.0, d - s[4] - t[4])
+                    if d <= radius and (cur is None or d < cur[0]):
+                        best[(i, j)] = (d, x, y)
+    # An item wholly inside a filled polygon overlaps it although no edges are near.
+    for outer, inner, flip in ((other, a_items, True),) if same else ((other, a_items, True), (a_items, other, False)):
+        if not any(it["fill"] for it in outer):
+            continue
+        pts = sorted((x, y, k) for k, it in enumerate(inner) for x, y in it["pts"])
+        xs = [p[0] for p in pts]
+        for o, poly in enumerate(outer):
+            if not poly["fill"]:
+                continue
+            bb = poly["bb"]
+            for x, y, k in pts[bisect.bisect_left(xs, bb[0]):bisect.bisect_right(xs, bb[2])]:
+                if not bb[1] <= y <= bb[3] or (same and k == o):
+                    continue
+                i, j = (k, o) if flip else (o, k)
+                if same and i > j:
+                    i, j = j, i
+                cur = best.get((i, j))
+                if ((cur is None or cur[0] > 0) and (want is None or want(a_items[i], other[j]))
+                        and _fm_inside(poly, x, y)):
+                    best[(i, j)] = (0.0, x, y)
+    return best
+
+
+def _fm_sweep(a_items, b_items, stat, want=None):
+    """Feed wanted pairs into ``stat``, widening the search until the smallest gap is known."""
+    if not a_items or (b_items is not None and not b_items):
+        return
+    other = a_items if b_items is None else b_items
+    boxes = [it["bb"] for it in a_items] + [it["bb"] for it in other]
+    span = max(max(b[2] for b in boxes) - min(b[0] for b in boxes),
+               max(b[3] for b in boxes) - min(b[1] for b in boxes))
+    radius, done = max(stat.scan_limit_nm() or 0, 300000) + _FM_TOL_NM, -1.0
+    while True:
+        for (i, j), (d, x, y) in _fm_near(a_items, b_items, radius, want).items():
+            if d > done:
+                a, b_ = a_items[i], other[j]
+                stat.add(d, "%s - %s" % (a["at"], b_["at"]), x, y, a["layer"] or b_["layer"],
+                         key=(a["id"], b_["id"]))
+        if (stat.worst_nm is not None and stat.worst_nm <= radius) or radius > 2 * span:
+            return
+        done, radius = radius, radius * 8
+
+
+def _fm_related(a, b):
+    """True when two pieces of copper are allowed to touch."""
+    if a["net"] and a["net"] == b["net"]:
+        return True
+    if a.get("fp") is not None and a.get("fp") == b.get("fp"):
+        if a.get("tie") is not None or (not a["net"] and not b["net"]):
+            return True
+        if a.get("num") and a.get("num") == b.get("num"):
+            return True
+    # Net-tie copper has no net of its own: it belongs to every net of its footprint.
+    for g, o in ((a, b), (b, a)):
+        if g["kind"] == "gfx" and not g["net"] and g.get("tie") is not None and o["net"] in g["tie"]:
+            return True
+    # Without nets, only a pad next to another footprint's pad or drawn copper is judged.
+    if not a["net"] and not b["net"]:
+        return {a["kind"], b["kind"]} not in ({"pad"}, {"pad", "gfx"})
+    return False
+
+
+def _fm_pair_rule(a, b):
+    """Which spacing rule judges a pair of copper items."""
+    if {a["kind"], b["kind"]} == {"pad", "track"}:
+        return "pad_to_track"
+    if a.get("smd") and b.get("smd"):
+        return "smd_pad_gap"
+    return "track_spacing"
+
+
+def _fm_ring_nm(pad_item, hole):
+    """Radial annular ring: exact for circle and oval pads, offset holes included."""
+    x0, y0, x1, y1, r = hole
+    if not pad_item["fill"]:
+        p = pad_item["segs"][0]
+        ring = p[4] - max(_fm_pt_seg_dist(x0, y0, *p[:4]), _fm_pt_seg_dist(x1, y1, *p[:4])) - r
+    elif _fm_inside(pad_item, x0, y0) and _fm_inside(pad_item, x1, y1):
+        ring = min(_fm_seg_seg_dist(x0, y0, x1, y1, *s[:4])[0] for s in pad_item["segs"]) - r
+    else:
+        ring = 0
+    return max(0, int(round(ring)))
+
+
+def _fm_pad_item(pad, cu, **info):
+    shape = pad.GetShape()
+    if shape in (P.PAD_SHAPE_CIRCLE, P.PAD_SHAPE_OVAL):
+        pos, size = pad.ShapePos(cu), pad.GetSize()
+        sy = size.x if shape == P.PAD_SHAPE_CIRCLE else size.y
+        seg = _fm_capsule(pos.x, pos.y, size.x, sy, pad.GetOrientationDegrees())
+        return _fm_item([seg], **info) if seg[4] > 0 else None
+    ps = P.SHAPE_POLY_SET()
+    if shape == P.PAD_SHAPE_CUSTOM:
+        pad.TransformShapeToPolygon(ps, cu, 0, _FM_ERR_NM, P.ERROR_OUTSIDE)
+    else:
+        pad.TransformShapeToPolygon(ps, cu, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+    return _fm_poly_item(ps, **info)
+
+
+def _fm_pad_smd_dims_nm(pad, ps):
+    """(w_nm, h_nm) of an SMD pad in its own rotated frame."""
+    sh = pad.GetShape()
+    if sh in (P.PAD_SHAPE_CUSTOM, P.PAD_SHAPE_TRAPEZOID) and ps.OutlineCount() > 0:
+        try:
+            ang = math.radians(-pad.GetOrientationDegrees())
+        except Exception:  # noqa: BLE001
+            ang = 0.0
+        ca, sa = math.cos(ang), math.sin(ang)
+        pos = pad.GetPosition()
+        xs, ys = [], []
+        for i in range(ps.OutlineCount()):
+            o = ps.Outline(i)
+            for j in range(o.PointCount()):
+                pt = o.CPoint(j)
+                dx, dy = pt.x - pos.x, pt.y - pos.y
+                xs.append(dx * ca - dy * sa)
+                ys.append(dx * sa + dy * ca)
+        if xs and ys:
+            return int(round(max(xs) - min(xs))), int(round(max(ys) - min(ys)))
+    return pad.GetSizeX(), pad.GetSizeY()
+
+
+def _fm_copper_layers(b):
+    out = []
+    for lid in range(P.PCB_LAYER_ID_COUNT):
+        if P.IsCopperLayer(lid) and b.IsLayerEnabled(lid):
+            out.append((lid, b.GetLayerName(lid)))
+    return out
+
+
+def _fm_track_segs(b):
+    """Collect track segments (approximating arcs) and vias from the board."""
+    segs = []
+    vias = []
+    for t in b.GetTracks():
+        cls = t.GetClass()
+        uid = t.m_Uuid.AsString()
+        net = t.GetNetname()
+        if cls == "PCB_VIA":
+            pos = t.GetPosition()
+            top = t.TopLayer()
+            vias.append({
+                "x": pos.x, "y": pos.y, "d": int(t.GetWidth(top)), "drill": int(t.GetDrill()),
+                "net": net, "at": net or "via", "id": uid, "layer": b.GetLayerName(top), "item": t,
+            })
+            continue
+        if cls == "PCB_ARC":
+            s, m, e = t.GetStart(), t.GetMid(), t.GetEnd()
+            # Chord error of at most _FM_ERR_NM.
+            da = min(math.pi / 12, 2 * math.acos(max(0.0, 1.0 - _FM_ERR_NM / max(t.GetRadius(), 1.0))))
+            pts = ir.prim_pts(("A", (tomm(s.x), tomm(s.y)), (tomm(m.x), tomm(m.y)), (tomm(e.x), tomm(e.y))),
+                              da=da)
+            pts = [P.VECTOR2I(mm(p[0]), mm(p[1])) for p in pts]
+        else:
+            pts = [t.GetStart(), t.GetEnd()]
+        w = int(t.GetWidth())
+        lid = t.GetLayer()
+        for k in range(len(pts) - 1):
+            p0, p1 = pts[k], pts[k + 1]
+            segs.append(_fm_item(
+                [(p0.x, p0.y, p1.x, p1.y, w / 2.0)], kind="track", s=p0, e=p1, w=w, lid=lid,
+                layer=b.GetLayerName(lid), net=net, at=net or ("arc" if cls == "PCB_ARC" else "track"),
+                id=uid, parent=uid))
+    return segs, vias
+
+
+def _fm_copper_graphics(b, cu_names):
+    """(items, stroke widths) for drawings and text on copper layers, footprint ones included."""
+    items, widths = [], []
+
+    def handle(g, label, fp_key, tie):
+        lid = g.GetLayer()
+        cls = g.GetClass()
+        if lid not in cu_names:
+            return
+        info = {"kind": "gfx", "at": label, "layer": cu_names[lid], "lid": lid, "fp": fp_key, "tie": tie,
+                "id": g.m_Uuid.AsString(), "net": ""}
+        pos = g.GetPosition()
+        ps = P.SHAPE_POLY_SET()
+        it = None
+        if cls in ("PCB_TEXT", "PCB_TEXTBOX", "PCB_FIELD"):
+            if not g.IsVisible():
+                return
+            g.TransformTextToPolySet(ps, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+            ps.Simplify()
+            widths.append((int(g.GetEffectiveTextPenWidth()), label, pos.x, pos.y, cu_names[lid]))
+            it = _fm_poly_item(ps, **info)
+        elif cls == "PCB_SHAPE":
+            info["net"] = g.GetNetname()
+            w = int(g.GetWidth())
+            is_line = g.GetShape() == P.SHAPE_T_SEGMENT
+            if w > 0 and (is_line or not g.IsSolidFill()):
+                widths.append((w, label, pos.x, pos.y, cu_names[lid]))
+            if is_line:
+                s, e = g.GetStart(), g.GetEnd()
+                it = _fm_item([(s.x, s.y, e.x, e.y, w / 2.0)], **info)
+            else:
+                g.TransformShapeToPolygon(ps, lid, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+                ps.Simplify()
+                it = _fm_poly_item(ps, **info)
+        if it is not None:
+            items.append(it)
+
+    for fp in b.GetFootprints():
+        ref = fp.GetReference()
+        tie = frozenset(p.GetNetname() for p in fp.Pads()) if fp.IsNetTie() else None
+        for g in [fp.Reference(), fp.Value()] + list(fp.GraphicalItems()):
+            handle(g, ref + " copper", fp.m_Uuid.AsString(), tie)
+    for d in b.GetDrawings():
+        handle(d, "drawing", None, None)
+    return items, widths
+
+
+def _fm_same_net_space(st, segs, hubs):
+    """Add to ``st`` parallel tracks of one net on one layer, 0 < gap < its limit, not touching.
+
+    ``hubs``: pads and vias of that layer (two tracks entering the same one are not judged).
+    """
+    limit_nm = st.min_nm
+    info = []
+    for seg in segs:
+        dx = seg["e"].x - seg["s"].x
+        dy = seg["e"].y - seg["s"].y
+        ln = math.hypot(dx, dy)
+        if seg["net"] and ln >= 1000:
+            info.append(dict(seg, ux=dx / ln, uy=dy / ln))
+    touch = {}
+    for i, j in _fm_near(info, hubs, _FM_TOUCH_NM, lambda a, b_: a["net"] == b_["net"]):
+        touch.setdefault(i, set()).add(j)
+    cos_tol = math.cos(math.radians(10.0))
+    pairs = _fm_near(info, None, limit_nm, lambda a, b_: (
+        a["net"] == b_["net"] and a["parent"] != b_["parent"] and abs(a["ux"] * b_["ux"] + a["uy"] * b_["uy"]) >= cos_tol))
+    for (i, j), (d, x, y) in pairs.items():
+        sa, sb = info[i], info[j]
+        if d <= _FM_TOUCH_NM or d >= limit_nm - _FM_TOL_NM:
+            continue
+        # Require longitudinal overlap along segment A's direction.
+        a0, a1, b0, b1 = (p.x * sa["ux"] + p.y * sa["uy"] for p in (sa["s"], sa["e"], sb["s"], sb["e"]))
+        if min(max(a0, a1), max(b0, b1)) - max(min(a0, a1), min(b0, b1)) <= 10000:
+            continue
+        # Exclude bends and junctions, and pairs entering the same pad or via.
+        if any(math.hypot(p.x - q.x, p.y - q.y) <= _FM_TOUCH_NM
+               for p in (sa["s"], sa["e"]) for q in (sb["s"], sb["e"])):
+            continue
+        if touch.get(i, set()) & touch.get(j, set()):
+            continue
+        st.add(d, sa["net"], x, y, sa["layer"])
+
+
+def _fm_silk_items(b, ol_ps):
+    """Collect visible silkscreen graphics and text on F.SilkS / B.SilkS."""
+    line_items = []
+    text_items = []
+    silk_shapes = {P.F_SilkS: [], P.B_SilkS: []}
+    has_ol = ol_ps is not None and ol_ps.OutlineCount() > 0
+    seen = set()
+
+    def add_shape(ps, lay, label, lname):
+        # Ignore silk outside the board outline for silk-to-pad clearance.
+        if ps.OutlineCount() > 0 and (not has_ol or ps.Collide(ol_ps, 0)):
+            ps.Simplify()
+            item = _fm_poly_item(ps, at=label, layer=lname, id=len(silk_shapes[lay]) + lay * 1000000)
+            if item is not None:
+                silk_shapes[lay].append(item)
+
+    def handle_item(item, owner_ref):
+        try:
+            uid = item.m_Uuid.AsString()
+            if uid in seen:
+                return
+            seen.add(uid)
+        except Exception:  # noqa: BLE001
+            pass
+        lay = item.GetLayer()
+        if lay not in (P.F_SilkS, P.B_SilkS):
+            return
+        lname = "F.SilkS" if lay == P.F_SilkS else "B.SilkS"
+        cls = item.GetClass()
+        if cls in ("PCB_TEXT", "PCB_TEXTBOX", "PCB_FIELD"):
+            try:
+                if not item.IsVisible():
+                    return
+            except Exception:  # noqa: BLE001
+                return
+            try:
+                txt = str(item.GetShownText()).strip()
+            except Exception:  # noqa: BLE001
+                txt = str(item.GetText()).strip()
+            if not txt:
+                return
+            pos = item.GetPosition()
+            label = owner_ref or txt[:12]
+            h = int(item.GetTextHeight())
+            try:
+                pen = int(item.GetEffectiveTextPenWidth())
+            except Exception:  # noqa: BLE001
+                pen = int(item.GetTextThickness())
+            text_items.append((h, label, pos.x, pos.y, lname))
+            if pen > 0:
+                line_items.append((pen, label, pos.x, pos.y, lname))
+            tp = P.SHAPE_POLY_SET()
+            try:
+                item.TransformTextToPolySet(tp, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+            except Exception:  # noqa: BLE001
+                try:
+                    item.TransformShapeToPolygon(tp, lay, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+                except Exception:  # noqa: BLE001
+                    pass
+            add_shape(tp, lay, label, lname)
+        elif cls == "PCB_SHAPE":
+            try:
+                w = int(item.GetWidth())
+            except Exception:  # noqa: BLE001
+                w = 0
+            try:
+                solid = bool(item.IsSolidFill())
+            except Exception:  # noqa: BLE001
+                solid = False
+            pos = item.GetPosition()
+            label = owner_ref or "silk"
+            if w > 0 or not solid:
+                line_items.append((w, label, pos.x, pos.y, lname))
+            sp = P.SHAPE_POLY_SET()
+            try:
+                item.TransformShapeToPolygon(sp, lay, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+            except Exception:  # noqa: BLE001
+                pass
+            add_shape(sp, lay, label, lname)
+
+    for fp in b.GetFootprints():
+        ref = fp.GetReference()
+        handle_item(fp.Reference(), ref)
+        handle_item(fp.Value(), ref)
+        for g in fp.GraphicalItems():
+            handle_item(g, ref)
+    for d in b.GetDrawings():
+        handle_item(d, "board")
+    return line_items, text_items, silk_shapes
+
+
+@op("fab_measure")
+def op_fab_measure(b, a, ctx):
+    """Measure real PCB geometry for the fab capability check (never saves the board, mm)."""
+    lim_arg = a.get("limits") or {}
+
+    def _lm(key, default_mm):
+        v = lim_arg.get(key)
+        if v is None:
+            return int(round(default_mm * 1e6))
+        return int(round(float(v) * 1e6))
+
+    def _lm_opt(key):
+        v = lim_arg.get(key)
+        return int(round(float(v) * 1e6)) if v is not None else None
+
+    def _at(v, label, x, y, layer):
+        return {"v": round(v / 1e6, 4), "at": label, "x": round(x / 1e6, 4), "y": round(y / 1e6, 4), "layer": layer}
+
+    # Zone fills as saved may be stale or missing: refill in memory (DRC does the same).
+    notes = []
+    if len(b.Zones()):
+        try:
+            b.BuildConnectivity()
+            filled = P.ZONE_FILLER(b).Fill(b.Zones())
+            b.BuildConnectivity()
+        except Exception:  # noqa: BLE001
+            filled = False
+        if not filled:
+            notes.append("zone refill failed: zones measured as saved")
+
+    cu_layers = _fm_copper_layers(b)
+    ol = B.outline_info(b)
+    ol_ps = P.SHAPE_POLY_SET()
+    has_ol = False
+    try:
+        has_ol = bool(b.GetBoardPolygonOutlines(ol_ps, False)) and ol_ps.OutlineCount() > 0
+    except Exception:  # noqa: BLE001
+        has_ol = False
+
+    edges = []
+    if has_ol:
+        edges = [_fm_item([s + (0,)], at="edge", layer="Edge.Cuts", id="edge%d" % k)
+                 for k, s in enumerate(_fm_poly_segs(ol_ps))]
+
+    segs, vias = _fm_track_segs(b)
+
+    # Stats accumulators
+    st_tw = _FmStat(_lm("track_width_min_mm", 0.2))
+    st_ts = _FmStat(_lm("track_space_min_mm", 0.2))
+    st_p2t = _FmStat(_lm("pad_to_track_min_mm", 0.2))
+    st_ar = _FmStat(_lm("pth_annular_min_mm", 0.254), _lm_opt("pth_annular_rec_mm"))
+    st_vh = _FmStat(_lm("via_hole_min_mm", 0.15), _lm_opt("via_hole_rec_mm"))
+    st_vd = _FmStat(_lm("via_diameter_min_mm", 0.25))
+    st_vdiff = _FmStat(_lm("via_diameter_minus_hole_min_mm", 0.1))
+    st_vhh = _FmStat(_lm("via_hole_to_hole_mm", 0.2))
+    st_phh = _FmStat(_lm("pad_hole_to_hole_mm", 0.45))
+    st_npth = _FmStat(_lm("npth_min_mm", 0.5))
+    st_pslot_w = _FmStat(_lm("plated_slot_min_width_mm", 0.5))
+    st_nslot_w = _FmStat(_lm("npth_slot_min_width_mm", 1.0))
+    st_vht = _FmStat(_lm("via_hole_to_track_mm", 0.2))
+    st_ptht = _FmStat(_lm("pth_to_track_min_mm", 0.28), _lm_opt("pth_to_track_rec_mm"))
+    st_nptht = _FmStat(_lm("npth_to_track_mm", 0.2))
+    st_edge = _FmStat(_lm("copper_to_edge_mm", 0.2))
+    st_smd_gap = _FmStat(_lm("smd_pad_gap_min_mm", 0.15))
+    st_smd_min = _FmStat(_lm("smd_pad_min_mm", 0.25))
+    st_mask = _FmStat(_lm("mask_bridge_min_mm", 0.2))
+    st_silk_w = _FmStat(_lm("silk_line_min_mm", 0.15))
+    st_silk_h = _FmStat(_lm("silk_text_height_min_mm", 1.0))
+    st_silk_pad = _FmStat(_lm("silk_to_pad_mm", 0.15))
+    spacing = {"track_spacing": st_ts, "pad_to_track": st_p2t, "smd_pad_gap": st_smd_gap}
+
+    drill_max_items = []
+    plugged_vias = []
+    slot_ratios = []
+    via_in_pad = []
+    in_pad = set()
+
+    # Tracks: width
+    for seg in segs:
+        mx = (seg["s"].x + seg["e"].x) // 2
+        my = (seg["s"].y + seg["e"].y) // 2
+        st_tw.add(seg["w"], seg["at"], mx, my, seg["layer"])
+
+    # Vias: hole, diameter, diameter-hole, drill max, plugged vias
+    via_holes = []
+    for v in vias:
+        st_vh.add(v["drill"], v["at"], v["x"], v["y"], v["layer"])
+        st_vd.add(v["d"], v["at"], v["x"], v["y"], v["layer"])
+        st_vdiff.add(v["d"] - v["drill"], v["at"], v["x"], v["y"], v["layer"])
+        drill_max_items.append(_at(v["drill"], v["at"], v["x"], v["y"], v["layer"]))
+        plugged_vias.append(_at(v["d"], v["at"], v["x"], v["y"], v["layer"]))
+        via_holes.append(_fm_item([(v["x"], v["y"], v["x"], v["y"], v["drill"] / 2.0)],
+                                  at=v["at"], layer=v["layer"], net=v["net"], id=v["id"],
+                                  span=frozenset(lid for lid, _ln in cu_layers if v["item"].IsOnLayer(lid))))
+
+    # Collect pads across all footprints
+    pads_by_lid = {lid: [] for lid, _ln in cu_layers}
+    mask_pads_by_side = {P.F_Cu: [], P.B_Cu: []}
+    pad_holes = []
+    pth_holes = []
+    npth_holes = []
+
+    for fp in b.GetFootprints():
+        ref = fp.GetReference()
+        fp_key = fp.m_Uuid.AsString()
+        tie = frozenset(p.GetNetname() for p in fp.Pads()) if fp.IsNetTie() else None
+        for pad in fp.Pads():
+            label = "%s.%s" % (ref, pad.GetNumber())
+            attr = pad.GetAttribute()
+            net = pad.GetNetname()
+            pos = pad.GetPosition()
+            uid = pad.m_Uuid.AsString()
+            dx, dy = int(pad.GetDrillSizeX()), int(pad.GetDrillSizeY())
+            has_hole = bool(pad.HasHole()) and dx > 0 and dy > 0
+            is_npth = (attr == P.PAD_ATTRIB_NPTH)
+            is_smd = (attr == P.PAD_ATTRIB_SMD)
+            is_pth = (attr in (P.PAD_ATTRIB_PTH, P.PAD_ATTRIB_CONN)) and has_hole
+            hole = None
+
+            if has_hole:
+                is_slot = (pad.GetDrillShape() == P.PAD_DRILL_SHAPE_OBLONG) or (dx != dy)
+                hw, hl = min(dx, dy), max(dx, dy)
+                hole = _fm_capsule(pos.x, pos.y, dx, dy, pad.GetOrientationDegrees())
+                layer_lbl = "F.Cu" if pad.IsOnLayer(P.F_Cu) else ("B.Cu" if pad.IsOnLayer(P.B_Cu) else "")
+                hole_item = _fm_item([hole], at=label, layer=layer_lbl, net=net, id=uid, pad=pad)
+                # A slot is routed or drilled by its width, so length is not a drill size.
+                drill_max_items.append(_at(hw, label, pos.x, pos.y, layer_lbl))
+                if is_npth:
+                    (st_nslot_w if is_slot else st_npth).add(hw, label, pos.x, pos.y, layer_lbl)
+                    npth_holes.append(hole_item)
+                else:
+                    if is_slot:
+                        st_pslot_w.add(hw, label, pos.x, pos.y, layer_lbl)
+                        slot_ratios.append({"v": round(hl / float(hw), 4), "at": label, "x": round(pos.x / 1e6, 4),
+                                            "y": round(pos.y / 1e6, 4), "layer": layer_lbl})
+                    pth_holes.append(hole_item)
+                pad_holes.append(hole_item)
+
+            # Copper per layer
+            if is_npth and pad.GetSizeX() <= dx and pad.GetSizeY() <= dy:
+                continue
+            min_annular = None
+            min_ann_layer = ""
+            for lid, lname in cu_layers:
+                # KiCad can leave out the ring on layers where the pad is not connected.
+                if not pad.IsOnLayer(lid) or not pad.FlashLayer(lid):
+                    continue
+                item = _fm_pad_item(pad, lid, kind="pad", at=label, layer=lname, net=net, lid=lid, id=uid,
+                                    fp=fp_key, num=pad.GetNumber(), tie=tie, smd=is_smd)
+                if item is None:
+                    continue
+                pads_by_lid[lid].append(item)
+                if lid in (P.F_Cu, P.B_Cu) and pad.IsOnLayer(P.F_Mask if lid == P.F_Cu else P.B_Mask):
+                    mask_pads_by_side[lid].append(item)
+                if is_pth and has_hole:
+                    ann = _fm_ring_nm(item, hole)
+                    if min_annular is None or ann < min_annular:
+                        min_annular, min_ann_layer = ann, lname
+            if min_annular is not None:
+                st_ar.add(min_annular, label, pos.x, pos.y, min_ann_layer)
+
+            if is_smd:
+                side = P.F_Cu if pad.IsOnLayer(P.F_Cu) else (P.B_Cu if pad.IsOnLayer(P.B_Cu) else None)
+                if side is not None:
+                    ps = P.SHAPE_POLY_SET()
+                    pad.TransformShapeToPolygon(ps, side, 0, _FM_ERR_NM, P.ERROR_INSIDE)
+                    w_nm, h_nm = _fm_pad_smd_dims_nm(pad, ps)
+                    st_smd_min.add(min(w_nm, h_nm), label, pos.x, pos.y, "F.Cu" if side == P.F_Cu else "B.Cu")
+
+    # Hole to hole: vias, pads, and vias against pads (judged by the via limit)
+    # (blind and buried vias on separate layers never meet)
+    _fm_sweep(via_holes, None, st_vhh, lambda x, y: bool(x["span"] & y["span"]))
+    _fm_sweep(pad_holes, None, st_phh)
+    _fm_sweep(via_holes, pad_holes, st_vhh)
+
+    # Filled zones per copper layer
+    zones_by_lid = {lid: [] for lid, _ln in cu_layers}
+    all_zones = list(b.Zones()) + [z for fp in b.GetFootprints() for z in fp.Zones()]
+    for z in all_zones:
+        if z.GetIsRuleArea():
+            continue
+        net = z.GetNetname()
+        for lid, lname in cu_layers:
+            if not z.GetLayerSet().Contains(lid):
+                continue
+            item = _fm_poly_item(z.GetFilledPolysList(lid), kind="zone", at=(net or "zone") + " pour",
+                                 layer=lname, net=net, id=z.m_Uuid.AsString())
+            if item is not None:
+                zones_by_lid[lid].append(item)
+
+    graphics, gfx_widths = _fm_copper_graphics(b, dict(cu_layers))
+    for w, label, x, y, lname in gfx_widths:
+        st_tw.add(w, label, x, y, lname)
+
+    st_sn = _FmStat(_lm("same_net_track_space_mm", 0.25))
+
+    # One pass per copper layer
+    for lid, lname in cu_layers:
+        l_segs = [s for s in segs if s["lid"] == lid]
+        # Through vias are on inner layers too, although their ids are not between top and bottom.
+        on = [v for v in vias if v["item"].IsOnLayer(lid)]
+        l_vias = [_fm_item([(v["x"], v["y"], v["x"], v["y"], v["d"] / 2.0)], kind="via", at=v["at"],
+                           layer=lname, net=v["net"], id=v["id"]) for v in on if v["item"].FlashLayer(lid)]
+        l_vholes = [_fm_item([(v["x"], v["y"], v["x"], v["y"], v["drill"] / 2.0)], at=v["at"],
+                             layer=lname, net=v["net"], id=v["id"]) for v in on]
+        l_pads = pads_by_lid[lid]
+        smd = [p for p in l_pads if p["smd"]]
+        copper = l_segs + l_vias + l_pads + [g for g in graphics if g["lid"] == lid] + zones_by_lid[lid]
+
+        # Different-net spacing: each pair goes to exactly one rule.
+        for rule, first, second in (("track_spacing", copper, None), ("pad_to_track", l_pads, l_segs),
+                                    ("smd_pad_gap", smd, None)):
+            _fm_sweep(first, second, spacing[rule], lambda x, y, rule=rule: (
+                not _fm_related(x, y) and _fm_pair_rule(x, y) == rule))
+
+        # Via / PTH hole to track (different net), NPTH hole to track (any net)
+        other_net = lambda h, s: h["net"] != s["net"]  # noqa: E731
+        _fm_sweep(l_vholes, l_segs, st_vht, other_net)
+        _fm_sweep([h for h in pth_holes if h["pad"].IsOnLayer(lid)], l_segs, st_ptht, other_net)
+        _fm_sweep(npth_holes, l_segs, st_nptht)
+
+        # Copper to routed edge
+        _fm_sweep(copper, edges, st_edge)
+
+        # Same-net parallel track spacing (advice only)
+        _fm_same_net_space(st_sn, l_segs, l_pads + l_vias)
+
+        # Via in SMD pad (advice)
+        if lid in (P.F_Cu, P.B_Cu):
+            for i, j in sorted(_fm_near(smd, l_vholes, 0)):
+                if smd[i]["id"] not in in_pad:
+                    in_pad.add(smd[i]["id"])
+                    via_in_pad.append({"at": smd[i]["at"],
+                                       "x": round(l_vholes[j]["segs"][0][0] / 1e6, 4),
+                                       "y": round(l_vholes[j]["segs"][0][1] / 1e6, 4), "layer": lname})
+
+    # Soldermask bridge between pads of different nets
+    for side in (P.F_Cu, P.B_Cu):
+        _fm_sweep(mask_pads_by_side[side], None, st_mask, lambda x, y: not _fm_related(x, y))
+
+    # Silkscreen (both sides, visible items only, ignore silk outside board for pad clearance)
+    silk_lines, silk_texts, silk_shapes = _fm_silk_items(b, ol_ps if has_ol else None)
+    for w, label, x, y, lname in silk_lines:
+        st_silk_w.add(w, label, x, y, lname)
+    for h, label, x, y, lname in silk_texts:
+        st_silk_h.add(h, label, x, y, lname)
+    for s_lay, c_lay in ((P.F_SilkS, P.F_Cu), (P.B_SilkS, P.B_Cu)):
+        _fm_sweep(silk_shapes[s_lay], pads_by_lid.get(c_lay, []), st_silk_pad)
+
+    return {
+        "board": {
+            "width_mm": round(ol["width"], 4) if ol else None,
+            "height_mm": round(ol["height"], 4) if ol else None,
+            "copper_layers": int(b.GetCopperLayerCount()),
+        },
+        "notes": notes,
+        "track_width": st_tw.to_dict(),
+        "track_spacing": st_ts.to_dict(),
+        "pad_to_track": st_p2t.to_dict(),
+        "pth_annular_ring": st_ar.to_dict(),
+        "via_hole": st_vh.to_dict(),
+        "via_diameter": st_vd.to_dict(),
+        "via_diameter_minus_hole": st_vdiff.to_dict(),
+        "via_hole_to_hole": st_vhh.to_dict(),
+        "pad_hole_to_hole": st_phh.to_dict(),
+        "drill_max": drill_max_items,
+        "npth_min": st_npth.to_dict(),
+        "plated_slot_width": st_pslot_w.to_dict(),
+        "plated_slot_length_ratio": slot_ratios,
+        "npth_slot_width": st_nslot_w.to_dict(),
+        "via_hole_to_track": st_vht.to_dict(),
+        "pth_to_track": st_ptht.to_dict(),
+        "npth_to_track": st_nptht.to_dict(),
+        "copper_to_edge": st_edge.to_dict(),
+        "smd_pad_gap": st_smd_gap.to_dict(),
+        "smd_pad_min": st_smd_min.to_dict(),
+        "mask_bridge": st_mask.to_dict(),
+        "silk_line_width": st_silk_w.to_dict(),
+        "silk_text_height": st_silk_h.to_dict(),
+        "silk_to_pad": st_silk_pad.to_dict(),
+        "plugged_vias": plugged_vias,
+        "same_net_track_space": st_sn.to_dict(),
+        "via_in_pad": via_in_pad,
+    }
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SPLIT = ("pcb", "guided_route")
-WHOLE = {"protocol": 3, "schematic": 62, "verify": 107, "focus": 12, "parts": 30, "distribution": 5}
+WHOLE = {"protocol": 3, "schematic": 62, "verify": 107, "focus": 12, "parts": 30, "distribution": 5, "fab_check": 8}
 DEFAULT_SECONDS = 6
 # measured on a GitHub runner, KiCad 10.0
 SECONDS = {

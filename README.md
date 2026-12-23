@@ -64,6 +64,7 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
   column, and a net name is not printed twice because two labels have different arrows.
 - **Silkscreen that names the right part.** A reference that stands nearer to another part is moved. If there is no room it is
   reported as `SILK_MISLEADING`.
+- **Measured fab check.** `verify(what=['fab'])` measures real board geometry against the active fab profile's published `capabilities` limits (and `fab_export` warns on failures).
 - **An optional second look.** A small decision model checks close-ups of the sheet for overlaps and loose parts. It is off by
   default, it only advises, and nothing needs it. The model used and measured here is Google's `gemini-decision-2`, with your own
   API key ([setup](docs/CONFIG.md#second-look)).

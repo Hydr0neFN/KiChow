@@ -14,6 +14,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
 - Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
 - `sch_apply` connect: `shape` sets the arrow of a global or hierarchical label. Without it the arrow follows the pin types.
   When they do not tell the direction (GPIO, connector, passive part) the batch is refused with `LABEL_DIRECTION`.
+- `verify(what=['fab'])`: measures real board geometry against optional published limits in a fab profile's `capabilities`
+  key (`jlcpcb` populated from JLCPCB's capabilities page). Not in the default `verify()` set; `fab_export` runs it and
+  adds failures as `fab_limits` warnings without blocking export. It refills zones in memory, checks spacing between
+  tracks, vias, pads, zones and copper graphics, reports thin silk lines and holes over the drill range as advice, and
+  skips copper weights the profile has no data for. A problem in the fab check does not lose the ERC and DRC results.
 
 ### Changed
 

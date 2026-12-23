@@ -28,6 +28,7 @@ Keys (all optional except ``name``; DEFAULTS fills the rest)::
     part_classes {field, aliases, fee_usd}    assembly price classes, when the fab has them
     blocks [codes]                            what refuses an export: erc drc unrouted parity parts outline empty
     limits {...}, order_notes [...]           advice printed with the pack
+    capabilities {...}                        optional published fab limits used by verify(what=['fab'])
 """
 from __future__ import annotations
 
@@ -246,6 +247,40 @@ def _validate(p: dict, path: Path, text: str) -> None:
     if rot.get("table") and rotation_table_path(p) is None:
         need(False, "table", f"names a rotation table that does not exist ({rot['table']})",
              "put the file next to the profile, or remove the key")
+    if "capabilities" in p:
+        cap = p["capabilities"]
+        need(isinstance(cap, dict), "capabilities", "must be an object", '"capabilities": {"common": {...}, "layers": {...}}')
+
+        def number(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < float("inf")
+
+        def pair(v):
+            return isinstance(v, (list, tuple)) and len(v) == 2 and all(number(x) for x in v)
+
+        def limits(obj, where):
+            need(isinstance(obj, dict), where, "must be an object", '{"track_width_min_mm": 0.1}')
+            for k, v in obj.items():
+                key = f"{where}.{k}"
+                if k in ("board_min_mm", "board_max_mm", "smd_pad_min_mm"):
+                    need(pair(v), key, "must be [width, height] in mm", f'"{k}": [3, 3]')
+                elif k == "board_max_by_layers":
+                    need(isinstance(v, dict) and all(pair(x) for x in v.values()), key,
+                         "must map a layer count to [width, height] in mm", f'"{k}": {{"4": [663, 593]}}')
+                elif k.endswith("_mm") or k == "slot_length_width_ratio_min":
+                    need(number(v), key, "must be a number (not a string)", f'"{k}": 0.15')
+
+        limits(cap.get("common", {}), "capabilities.common")
+        layers = cap.get("layers", {})
+        need(isinstance(layers, dict), "capabilities.layers", "must be an object", '"layers": {"2": {...}, "multilayer": {...}}')
+        for lk, lv in layers.items():
+            where = f"capabilities.layers.{lk}"
+            limits(lv, where)
+            copper = lv.get("copper", {})
+            need(isinstance(copper, dict), f"{where}.copper", "must be an object", '"copper": {"1": {...}}')
+            for ck, cv in copper.items():
+                need(re.fullmatch(r"(0|[1-9]\d*)(\.\d*[1-9])?", ck) is not None, f"{where}.copper.{ck}",
+                     "must be keyed by the copper weight in oz, without trailing zeros", '"copper": {"1": {...}, "2.5": {...}}')
+                limits(cv, f"{where}.copper.{ck}")
 
 
 def rotation_table_path(profile: dict) -> Path | None:

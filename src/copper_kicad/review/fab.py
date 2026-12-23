@@ -695,8 +695,28 @@ def fab_export(pr, profile: str | None = None, out_dir: str | None = None, waive
                                                    f"board — save in KiCad and re-run fab_export if you changed anything there")
     result["checks"] = g["checks"]
     result["waived"] = g["waived"]
-    if g["warnings"]:
-        result["warnings"] = g["warnings"]
+    warnings = list(g["warnings"])
+    try:
+        from . import fab_check as FC
+        fc = FC.check_board(pr, profile=prof)
+        if fc.get("note"):
+            result["summary"]["order_notes"].append(f"fab limits not checked: {fc['note']}")
+        else:
+            result["summary"]["order_notes"] += [f"fab limits: {n}" for n in fc.get("notes") or []]
+            fails = [r for r in fc["rows"] if r["status"] == "fail"]
+            if fails:
+                warnings.append({
+                    "code": "fab_limits",
+                    "message": f"{len(fails)} published {prof.get('short') or prof['label']} limit(s) failed: "
+                               + ", ".join(f"{r['rule']} ({r['value']} vs {r['limit']})" for r in fails[:5]),
+                    "fix": "verify(what=['fab']) to inspect every failing rule and location",
+                    "rules": [{"rule": r["rule"], "value": r["value"], "limit": r["limit"], "count": r["count"]}
+                              for r in fails],
+                })
+    except Exception as e:  # noqa: BLE001 — fab check must never break export
+        result["summary"]["order_notes"].append(f"fab limits were not checked ({type(e).__name__}: {e})")
+    if warnings:
+        result["warnings"] = warnings
     if g["advisories"]:
         result["advisories"] = g["advisories"]
     _p(1.0, "done")
