@@ -82,6 +82,16 @@ jobs:
           chown -R kicad:kicad /tmp/src
           install -d -o kicad -g kicad /tmp/kicad-config /tmp/copper-home /tmp/home
       - run: runuser -u kicad -- env HOME=/tmp/home kicad-cli version
+      - name: Java for the router tests
+        # Copper downloads its Java from the Adoptium API. The shards do not: that API went offline on 2026-12-24
+        # after a security incident, and eight downloads per run were a needless load on it anyway.
+        # The job java-download checks the real download once a week.
+        if: ${{ matrix.tag != '9.0' }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "25"
+          java-package: jre
       - name: Compatibility suite
         if: ${{ matrix.shard == '1/4' || matrix.shard == 'compat' }}
         working-directory: /tmp/src
@@ -94,7 +104,7 @@ jobs:
         # runs even when the compatibility suite failed, so one failure never hides the others
         if: ${{ !cancelled() && matrix.tag != '9.0' }}
         working-directory: /tmp/src
-        run: runuser -u kicad -- env HOME=/tmp/home python3 tests/run_suites.py --shard ${{ matrix.shard }} --jobs 2
+        run: runuser -u kicad -- env HOME=/tmp/home COPPER_JAVA="$JAVA_HOME/bin/java" python3 tests/run_suites.py --shard ${{ matrix.shard }} --jobs 2
       - name: Record the kicad-cli command tree
         if: ${{ always() && (matrix.shard == '1/4' || matrix.shard == 'compat') }}
         working-directory: /tmp/src
@@ -110,4 +120,22 @@ jobs:
               if a != b:
                   print(cmd or "(root)", "removed:", sorted(a - b), "added:", sorted(b - a))
           print("KiCad", k.full_version, "learned formats", compat.learned_stamps(k))
+          PY
+
+  java-download:
+    # What a user without Java 25 gets on the first autoroute: the Temurin runtime from the Adoptium API.
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    env:
+      COPPER_HOME: /tmp/copper-home
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      # PATH is empty so that a Java of the runner is not used in place of the download
+      - run: |
+          PATH= "$(command -v python3)" - <<'PY'
+          from copper_kicad.pcb import freerouting
+          java = str(freerouting.ensure_java())
+          print(java)
+          assert java.startswith("/tmp/copper-home/"), "no download: another Java was used"
           PY
