@@ -11,3 +11,19 @@ its text is in LICENSES/MIT-copper-kicad-mcp.txt and stays in force for it.
 The additions and changes by Hydr0neFN are the design intent layer, the second
 look, and the readability and silkscreen rules listed in CHANGELOG.md under
 "kicad-intent-mcp". The git history shows every changed line.
+
+Third-party data in this repository (the Apache License above does not relabel
+it):
+
+- bench/route/corpus/ holds modified copies of demo boards from KiCad
+  (https://gitlab.com/kicad/code/kicad, demos/), used as routing-benchmark
+  data. The synth_*, cons_* and phone_breathalyzer boards are not KiCad demos.
+  KiCad's LICENSE.README places its demo files under CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/). Where a board file states
+  its own licence, that statement applies (tinytapeout: Apache License 2.0,
+  (C) 2023 Pat Deegan).
+- src/copper_kicad/data/basic_parts.json.gz is built from rows of the JLC parts
+  API and from CDFER/jlcpcb-parts-database
+  (https://github.com/CDFER/jlcpcb-parts-database), Copyright (c) 2024 Chris,
+  MIT License (the permission text is the one in
+  LICENSES/MIT-copper-kicad-mcp.txt).

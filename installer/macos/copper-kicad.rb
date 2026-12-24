@@ -22,7 +22,7 @@ class CopperKicad < Formula
   url "https://github.com/claynicholson/copper-kicad-mcp/releases/download/v1.1.1/copper_kicad-1.1.1-py3-none-any.whl",
       using: :nounzip
   sha256 "0000000000000000000000000000000000000000000000000000000000000000" # placeholder: stamp at release
-  license "MIT"
+  license all_of: ["Apache-2.0", "MIT"]
 
   depends_on "pillow"
   depends_on "python@3.13"

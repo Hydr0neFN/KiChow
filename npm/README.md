@@ -37,4 +37,4 @@ so the AI apps they connect keep working after npm clears its cache. To remove C
 
 Docs, Windows installer and source: <https://github.com/claynicholson/copper-kicad-mcp> · <https://coppereda.com>
 
-MIT licensed.
+Apache-2.0 licensed; the code from Copper for KiCad stays under the MIT license.

@@ -9,6 +9,6 @@
   },
   "homepage": "https://coppereda.com",
   "repository": "https://github.com/claynicholson/copper-kicad-mcp",
-  "license": "MIT",
+  "license": "Apache-2.0 AND MIT",
   "keywords": ["kicad", "pcb", "schematic", "electronics", "eda", "lcsc", "jlcpcb", "mcp"]
 }

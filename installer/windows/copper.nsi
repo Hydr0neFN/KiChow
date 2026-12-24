@@ -63,7 +63,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "MIT License"
+VIAddVersionKey "LegalCopyright" "Apache-2.0 AND MIT"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -96,7 +96,7 @@ Var KiCadFound
 !define MUI_WELCOMEPAGE_TITLE_3LINES
 !define MUI_WELCOMEPAGE_TEXT "Copper lets the AI apps you already use (Claude, Codex, Cursor and others) design real circuit boards in KiCad: schematics, LCSC/JLCPCB parts, layout, routing and fabrication files. KiCad checks every change.$\r$\n$\r$\nSetup takes about a minute and needs no administrator rights. It installs for you only, in its own folder, and does not change your KiCad installation.$\r$\n$\r$\nClick Next to continue."
 
-!define MUI_LICENSEPAGE_TEXT_TOP "Copper for KiCad is free, open-source software (MIT License)."
+!define MUI_LICENSEPAGE_TEXT_TOP "Copper for KiCad is free, open-source software (Apache License 2.0; code from Copper for KiCad under MIT)."
 
 !define MUI_COMPONENTSPAGE_TEXT_TOP "Pick the AI apps Copper should connect to. Apps found on this PC are ticked; you can connect more later from Copper setup."
 
