@@ -40,6 +40,11 @@ Repository = "https://github.com/Hydr0neFN/kicad-intent-mcp"
 Issues = "https://github.com/Hydr0neFN/kicad-intent-mcp/issues"
 Upstream = "https://github.com/claynicholson/copper-kicad-mcp"
 
+# uv.lock serves only the development environment. Python 3.10 gets no Pillow release without known security
+# holes (Pillow 13 needs 3.11), so the lock leaves 3.10 out. The package itself still runs on 3.10.
+[tool.uv]
+environments = ["python_full_version >= '3.11'"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/copper_kicad"]
 
