@@ -131,4 +131,11 @@ jobs:
       PYTHONPATH: src
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -c "from copper_kicad.pcb import freerouting; print(freerouting.ensure_java())"
+      # PATH is empty so that a Java of the runner is not used in place of the download
+      - run: |
+          PATH= "$(command -v python3)" - <<'PY'
+          from copper_kicad.pcb import freerouting
+          java = str(freerouting.ensure_java())
+          print(java)
+          assert java.startswith("/tmp/copper-home/"), "no download: another Java was used"
+          PY
