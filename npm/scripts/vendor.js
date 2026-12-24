@@ -46,5 +46,11 @@ function copy(from, to) {
 fs.rmSync(path.join(here, 'py'), { recursive: true, force: true });
 copy(src, dst);
 fs.writeFileSync(path.join(here, 'py', 'VERSION'), pkg.version + '\n');
-fs.copyFileSync(path.join(repo, 'LICENSE'), path.join(here, 'LICENSE'));
+// Copper's MIT text must travel with the code (NOTICE says where it is), not only our own LICENSE.
+for (const f of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(repo, f), path.join(here, f));
+fs.rmSync(path.join(here, 'LICENSES'), { recursive: true, force: true });
+fs.mkdirSync(path.join(here, 'LICENSES'));
+for (const f of fs.readdirSync(path.join(repo, 'LICENSES'))) {
+  fs.copyFileSync(path.join(repo, 'LICENSES', f), path.join(here, 'LICENSES', f));
+}
 console.error(`vendor: copper_kicad ${pkg.version}: ${files} files, ${(bytes / 1e6).toFixed(1)} MB -> npm/py/`);

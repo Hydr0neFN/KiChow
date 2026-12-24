@@ -478,6 +478,35 @@ def test_nsis_script_flow():
     assert "COPPER_CONFIG_HOME_OVERRIDE" in nsi
 
 
+def test_licence_texts_ship_in_every_package():
+    """LICENSE alone is not enough: Copper's MIT text and NOTICE must travel with every copy."""
+    import zipfile
+    want = {"LICENSE", "NOTICE", "LICENSES/MIT-copper-kicad-mcp.txt"}
+    files = json.loads((ROOT / "npm" / "package.json").read_text(encoding="utf-8"))["files"]
+    assert {"LICENSE", "NOTICE", "LICENSES/"} <= set(files), files
+    nsi = (ROOT / "installer" / "windows" / "copper.nsi").read_text(encoding="utf-8")
+    for put, drop in (('File "${STAGE}\\NOTICE.txt"', 'Delete "$INSTDIR\\NOTICE.txt"'),
+                      ('File "${STAGE}\\LICENSES\\*.txt"', 'RMDir /r "$INSTDIR\\LICENSES"')):
+        assert put in nsi and drop in nsi, (put, drop)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_release as br
+    old = br.BUILD, br.DIST
+    with Sandbox() as sb:
+        try:
+            br.BUILD, br.DIST = sb.dir / "build", sb.dir / "dist"
+            br.DIST.mkdir()
+            with zipfile.ZipFile(br.build_mcpb("0")) as z:
+                assert want <= set(z.namelist()), sorted(want - set(z.namelist()))
+            f = sb.dir / "x.bin"
+            f.write_bytes(b"x")
+            stage = br.stage_installer("0", f, f, [], f, "py/x.bin")
+            for name in ("LICENSE.txt", "NOTICE.txt", "LICENSES/MIT-copper-kicad-mcp.txt"):
+                data = (stage / name).read_bytes()
+                assert data and data.count(b"\n") == data.count(b"\r\n"), name
+        finally:
+            br.BUILD, br.DIST = old
+
+
 def test_one_line_installers():
     ps = (ROOT / "installer" / "install.ps1").read_bytes()
     assert all(b < 128 for b in ps), "install.ps1 must be ASCII (PowerShell 5.1 reads BOM-less files as ANSI)"

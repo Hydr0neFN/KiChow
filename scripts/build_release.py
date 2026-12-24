@@ -294,8 +294,9 @@ def build_mcpb(v: str, validate=False) -> Path:
     man["version"] = v
     (stage / "manifest.json").write_text(json.dumps(man, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "mcpb" / "icon.png", stage / "icon.png")   # .mcpbignore is for `mcpb pack`, not the bundle
-    for f in ("pyproject.toml", "README.md", "LICENSE"):
+    for f in ("pyproject.toml", "README.md", "LICENSE", "NOTICE"):
         shutil.copy2(ROOT / f, stage / f)
+    shutil.copytree(ROOT / "LICENSES", stage / "LICENSES")
     shutil.copytree(ROOT / "src" / "copper_kicad", stage / "src" / "copper_kicad",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     if validate:
@@ -445,8 +446,13 @@ def stage_installer(v: str, whl: Path, uv: Path, wheels: list[Path], pyarchive: 
         shutil.copy2(w, stage / "wheels" / w.name)
     (stage / "python-dist" / pyrel).parent.mkdir(parents=True)
     shutil.copy2(pyarchive, stage / "python-dist" / pyrel)
-    lic = (ROOT / "LICENSE").read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
-    (stage / "LICENSE.txt").write_bytes(lic.encode("utf-8"))
+    # the licence texts, with Windows line ends; NOTICE names the file below LICENSES
+    (stage / "LICENSES").mkdir()
+    texts = {ROOT / "LICENSE": "LICENSE.txt", ROOT / "NOTICE": "NOTICE.txt"}
+    texts.update({p: f"LICENSES/{p.name}" for p in sorted((ROOT / "LICENSES").iterdir())})
+    for src, name in texts.items():
+        lic = src.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
+        (stage / name).write_bytes(lic.encode("utf-8"))
     shutil.copy2(ROOT / "installer" / "windows" / "QUICKSTART.html", stage / "QUICKSTART.html")
     (stage / "copper-doctor.cmd").write_bytes(DOCTOR_CMD.replace("\n", "\r\n").encode("ascii"))
     return stage
@@ -515,7 +521,8 @@ def build_npm(v: str) -> Path | None:
     import tarfile
     with tarfile.open(out) as tf:
         names = set(tf.getnames())
-    for must in ("package/bin/copper-kicad.js", "package/py/copper_kicad/cli.py", "package/package.json"):
+    for must in ("package/bin/copper-kicad.js", "package/py/copper_kicad/cli.py", "package/package.json",
+                 "package/LICENSE", "package/NOTICE", "package/LICENSES/MIT-copper-kicad-mcp.txt"):
         if must not in names:
             raise SystemExit(f"{out.name} is missing {must}")
     pkg = ROOT / "src" / "copper_kicad"

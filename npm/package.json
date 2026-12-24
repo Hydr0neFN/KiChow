@@ -33,7 +33,9 @@
     "lib/",
     "py/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE",
+    "LICENSES/"
   ],
   "engines": {
     "node": ">=18"
