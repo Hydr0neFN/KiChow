@@ -12,6 +12,8 @@ __pycache__/
 # npm launcher: vendored at pack time
 /npm/py/
 /npm/LICENSE
+/npm/NOTICE
+/npm/LICENSES/
 /npm/node_modules/
 *.tgz
 

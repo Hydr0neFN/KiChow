@@ -33,7 +33,7 @@
   "tools_generated": true,
   "prompts_generated": true,
   "keywords": ["kicad", "pcb", "schematic", "electronics", "eda", "lcsc", "jlcpcb", "gerber"],
-  "license": "MIT",
+  "license": "Apache-2.0 AND MIT",
   "privacy_policies": ["https://github.com/claynicholson/copper-kicad-mcp#privacy"],
   "compatibility": {
     "platforms": ["win32", "darwin", "linux"],

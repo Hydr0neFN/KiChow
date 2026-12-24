@@ -23,7 +23,7 @@
     "url": "git+https://github.com/claynicholson/copper-kicad-mcp.git",
     "directory": "npm"
   },
-  "license": "MIT",
+  "license": "Apache-2.0 AND MIT",
   "author": "Clay Nicholson (https://github.com/claynicholson)",
   "bin": {
     "copper-kicad": "bin/copper-kicad.js"
@@ -33,7 +33,9 @@
     "lib/",
     "py/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE",
+    "LICENSES/"
   ],
   "engines": {
     "node": ">=18"

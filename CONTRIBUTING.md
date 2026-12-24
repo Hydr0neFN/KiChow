@@ -19,4 +19,4 @@ python tests/test_protocol.py                     # drives the real MCP server o
   [docs/FAB_PROFILES.md](docs/FAB_PROFILES.md)); the server never calls a language model.
 
 Architecture and module contracts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
-By contributing you agree that your work is released under the [MIT license](LICENSE).
+By contributing you agree that your work is released under the [Apache License 2.0](LICENSE).
