@@ -361,7 +361,7 @@ def test_too_new_project_is_refused_everywhere_and_stays_restorable():
             assert err and d.get("error") == "FORMAT_TOO_NEW", (tool, d)
             text = json.dumps(d)
             assert "10.99" in text and "2026110" in text or "20261031" in text, (tool, d)
-            assert "Copper bug" not in text, (tool, d)
+            assert "KiChow bug" not in text, (tool, d)
             names = {Path(f["file"]).name for f in d["files"]}
             assert {pr.sch.name, pr.pcb.name} <= names, (tool, names)
         # low level: the launcher and the worker refuse too (non-project call sites)
@@ -1098,7 +1098,7 @@ def test_latest_release_picks_the_newest_supported_stable_and_caches():
 
 
 def test_update_check_is_not_reachable_from_the_mcp_request_path():
-    """Only `copper doctor` / `copper status` may ask the network; the server-side status reads the cache."""
+    """Only `kichow doctor` / `kichow status` may ask the network; the server-side status reads the cache."""
     src = ROOT / "src" / "copper_kicad"
     offenders = []
     for f in src.rglob("*.py"):
@@ -1305,7 +1305,7 @@ def test_same_series_older_stamp_is_not_described_as_another_kicad():
 
 
 def test_doctor_does_not_call_a_nested_config_folder_with_files_empty():
-    """`copper doctor` said "<config>/10.0/10.0 is an empty folder ... safe to delete" for a folder that held
+    """`kichow doctor` said "<config>/10.0/10.0 is an empty folder ... safe to delete" for a folder that held
     KiCad settings files; --fix (rightly) left it alone, so the row contradicted the fix."""
     cfg = _TMP / "nested-cfg"
     n = cfg / "10.0" / "10.0" / "colors"

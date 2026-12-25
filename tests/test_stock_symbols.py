@@ -17,7 +17,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 sys.path.insert(0, str(SRC))
 
-# never the real ~/.copper or the real KiCad config: both must be set before copper_kicad is imported
+# never the real ~/.kichow or the real KiCad config: both must be set before copper_kicad is imported
 os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-test-home-"))
 os.environ.setdefault("KICAD_CONFIG_HOME", tempfile.mkdtemp(prefix="copper-test-kicfg-"))
 from copper_kicad.parts import common as C, easyeda as E, importer, stock as S  # noqa: E402

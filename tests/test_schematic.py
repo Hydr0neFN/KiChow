@@ -3,7 +3,7 @@
     python -m pytest tests/test_schematic.py      (pytest optional)
     python tests/test_schematic.py                (plain runner)
 
-Every connectivity claim is checked with KiCad's own netlist / ERC, never with Copper's model.
+Every connectivity claim is checked with KiCad's own netlist / ERC, never with KiChow's model.
 """
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def _overlaps(sch: Schematic) -> list[tuple]:
 
 # ── geometry ──────────────────────────────────────────────────────────────
 def test_pin_transforms_all_orientations_match_kicad_netlist():
-    """Labels dropped at Copper-computed pin tips must land on the pins in KiCad's netlist,
+    """Labels dropped at KiChow-computed pin tips must land on the pins in KiCad's netlist,
     for every rotation × mirror, on symbols with pins on all four sides."""
     pr = _project("orient")
     s = Schematic.new(pr.sch, pr.name, "A3")

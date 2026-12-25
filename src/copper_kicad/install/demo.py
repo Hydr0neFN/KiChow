@@ -1,13 +1,13 @@
-"""`copper setup --demo [DIR]`: try (or record) setup without touching this computer's real settings.
+"""`kichow setup --demo [DIR]`: try (or record) setup without touching this computer's real settings.
 
-Before anything else runs, every location Copper and KiCad read or write is pointed inside ``DIR``:
+Before anything else runs, every location KiChow and KiCad read or write is pointed inside ``DIR``:
 
     USERPROFILE / HOME            DIR                         (Path.home(), ~/.cursor, ~/.codex, ~/.claude.json …)
     APPDATA / LOCALAPPDATA        DIR/AppData/Roaming|Local   (Windows: Claude Desktop, VS Code, Zed …)
     XDG_CONFIG_HOME / _DATA / _CACHE   DIR/.config|.local/share|.cache   (Linux: Claude Desktop, Zed …)
     TEMP / TMP / TMPDIR           DIR/AppData/Local/Temp      (kicad-cli probes use throw-away config roots there)
-    COPPER_CONFIG_HOME_OVERRIDE   DIR                         (Copper's own sandbox switch; see clients.py)
-    COPPER_HOME                   DIR/.copper
+    COPPER_CONFIG_HOME_OVERRIDE   DIR                         (KiChow's own sandbox switch; see clients.py)
+    COPPER_HOME                   DIR/.kichow
     KICAD_CONFIG_HOME             DIR/AppData/Roaming/kicad   (KiCad appends <major.minor> itself)
     KICAD_DOCUMENTS_HOME          DIR/Documents/KiCad         (env.documents_dir() would otherwise ask Windows)
     KICAD_CACHE_HOME              DIR/AppData/Local/kicad
@@ -40,7 +40,7 @@ from pathlib import Path
 
 ENV = "COPPER_DEMO_HOME"
 IS_WIN = sys.platform == "win32"
-DOWNLOADS_OFF = ("Demo mode: downloads are switched off, so nothing is fetched. In a normal `copper setup` this "
+DOWNLOADS_OFF = ("Demo mode: downloads are switched off, so nothing is fetched. In a normal `kichow setup` this "
                  "step downloads Freerouting and a Java runtime (about 120 MB) once.")
 
 
@@ -66,7 +66,7 @@ def _layout(d: Path) -> dict[str, Path]:
             "XDG_CACHE_HOME": d / ".cache", "XDG_STATE_HOME": d / ".local" / "state",
             "TEMP": d / "AppData" / "Local" / "Temp", "TMP": d / "AppData" / "Local" / "Temp",
             "TMPDIR": d / "AppData" / "Local" / "Temp",
-            "COPPER_CONFIG_HOME_OVERRIDE": d, "COPPER_HOME": d / ".copper",
+            "COPPER_CONFIG_HOME_OVERRIDE": d, "COPPER_HOME": d / ".kichow",
             "KICAD_CONFIG_HOME": d / "AppData" / "Roaming" / "kicad",
             "KICAD_DOCUMENTS_HOME": d / "Documents" / "KiCad",
             "KICAD_CACHE_HOME": d / "AppData" / "Local" / "kicad"}
@@ -74,7 +74,7 @@ def _layout(d: Path) -> dict[str, Path]:
 
 def activate(dir: str | os.PathLike | None = None, seed_empty: bool = True) -> Path:  # noqa: A002
     """Point every location at ``dir`` (a new temp folder when None). Must run before any other
-    Copper module computes a path; returns the demo home."""
+    KiChow module computes a path; returns the demo home."""
     cur = active()
     if cur is not None and (dir is None or Path(dir).resolve() == cur):
         return cur
@@ -126,7 +126,7 @@ def seed(d: str | os.PathLike) -> Path:
     d = Path(d).expanduser().resolve()
     d.mkdir(parents=True, exist_ok=True)
     roam, docs = d / "AppData" / "Roaming", d / "Documents"
-    # AI apps (installed, Copper not connected yet)
+    # AI apps (installed, KiChow not connected yet)
     # where clients.py looks for Claude Desktop once the demo env is active: %APPDATA% on Windows,
     # ~/Library/Application Support on macOS, $XDG_CONFIG_HOME (DIR/.config) on Linux
     cfg = roam if IS_WIN else d / "Library" / "Application Support" if sys.platform == "darwin" else d / ".config"

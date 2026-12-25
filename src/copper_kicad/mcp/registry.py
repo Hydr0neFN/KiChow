@@ -1,4 +1,4 @@
-"""Tool registry + result types shared by every Copper tool.
+"""Tool registry + result types shared by every KiChow tool.
 
 A tool is a plain function ``fn(**args) -> Result | dict | str`` registered
 with :func:`tool`. Arguments are validated against a light JSON-schema subset
@@ -324,14 +324,14 @@ def call_tool(name: str, args: dict, progress: Callable[[float, str], None] | No
             import sys
             print(tb, file=sys.stderr)
         return _error_payload(ToolError(f"{type(e).__name__}: {e}", code="INTERNAL",
-                                        fix="this is a Copper bug: calling again with the same arguments will fail the "
-                                            "same way. Try a different approach, or run `copper doctor` and report it "
+                                        fix="this is a KiChow bug: calling again with the same arguments will fail the "
+                                            "same way. Try a different approach, or run `kichow doctor` and report it "
                                             "with the trace (COPPER_DEBUG=1 prints it)",
                                         data={"retry": False, "trace": tb.splitlines()[-4:]}))
 
 
 # Tools that are not read-only but never edit a design (they write outputs, wait for clicks or only read
-# libraries): a save that lands while they run is not Copper's edit, so they never stamp.
+# libraries): a save that lands while they run is not KiChow's edit, so they never stamp.
 _NO_STAMP = frozenset({"focus", "export", "fab_export", "library"})
 
 
@@ -345,7 +345,7 @@ def _stamp_target(args: dict):
 
 
 def _stamp(args: dict, started: float, before=None):
-    """Note in the project's text variables that Copper edited it (project.stamp; documented in the README).
+    """Note in the project's text variables that KiChow edited it (project.stamp; documented in the README).
     Both the project the call started on and the one active after it (project_create / project_open switch it)
     are candidates; each is stamped only if its own files changed during the call. Never fails the call."""
     try:

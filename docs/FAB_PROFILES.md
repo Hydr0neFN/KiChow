@@ -1,11 +1,11 @@
 # Fab profiles
 
-A fab profile is one JSON file holding everything Copper knows about a PCB manufacturer: design-rule minimums,
+A fab profile is one JSON file holding everything KiChow knows about a PCB manufacturer: design-rule minimums,
 how Gerbers and drill files are plotted and named, the zip layout, BOM and placement columns, assembly rotation
 corrections, which part-number field the BOM uses, and what blocks an order. `fab_export` writes the order pack
 for a profile; `project_create` and `pcb_setup` take their design rules from it.
 
-The active profile is `fab.profile` in the Copper config ([CONFIG.md](CONFIG.md)), `jlcpcb` unless changed.
+The active profile is `fab.profile` in the KiChow config ([CONFIG.md](CONFIG.md)), `jlcpcb` unless changed.
 `fab_export(profile='list')` shows every available profile with its key numbers and notes.
 
 ## Built-in profiles
@@ -86,11 +86,11 @@ Every key is optional except `name`; anything left out comes from `extends`, els
 | `bom.part_field` | the schematic field that is "the part number" for this fab; `null` = the project's (`parts.policy.part_field`, else the first provider's) |
 | `bom.part_label` | how messages name it ("LCSC number") |
 | `bom.columns` | `[[header, template], …]`. Templates: `{value}` `{refs}` `{qty}` `{footprint}` `{part}` `{mpn}` `{manufacturer}` `{description}` `{item}` (line number) `{mount}` (SMD / THT) `{supplier}` `{supplier_notes}` `{field:<Any Schematic Field>}` |
-| `placement.format` | `"kicad"`: KiCad's own position file, untouched. `"columns"`: Copper writes the rows. |
+| `placement.format` | `"kicad"`: KiCad's own position file, untouched. `"columns"`: KiChow writes the rows. |
 | `placement.columns` | for `"columns"`: `{ref}` `{x}` `{y}` `{rotation}` `{layer}` `{value}` `{footprint}`, with format specs (`{x:.4f}`) |
 | `placement.position` | `pads_center` (centre of the soldered pads, what most pick-and-place services expect) or `anchor` |
 | `placement.layer_names` | `{"top": "Top", "bottom": "Bottom"}` |
-| `placement.rotation` | `table` (a corrections file next to the profile or in Copper's data folder; same format as `data/jlc_rotations.json`), `project_tables` (file names looked up in `<project>/.copper/`, default `rotations.json`), `offset_fields` / `position_offset_fields` (per-part override fields), `native_libraries` / `native_source` (regexes for footprints that already use the fab's orientation and must not be corrected) |
+| `placement.rotation` | `table` (a corrections file next to the profile or in KiChow's data folder; same format as `data/jlc_rotations.json`), `project_tables` (file names looked up in `<project>/.copper/`, default `rotations.json`), `offset_fields` / `position_offset_fields` (per-part override fields), `native_libraries` / `native_source` (regexes for footprints that already use the fab's orientation and must not be corrected) |
 | `part_classes` | `field`, `aliases`, `fee_usd`: assembly price classes, for fabs that have them |
 | `blocks` | which findings refuse the export: `erc`, `drc`, `unrouted`, `parity`, `parts` (an assembled part without `bom.part_field`), `outline`, `empty`. Findings not listed are reported under `advisories` instead. |
 | `limits` | advice thresholds: `price_tier_mm`, `assembly_min_mm`, `small_drill_surcharge_mm`, `through_vias_only`, `tht_note`, `stackup_notes` |

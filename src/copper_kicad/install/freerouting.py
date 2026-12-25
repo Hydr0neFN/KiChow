@@ -1,7 +1,7 @@
-"""Freerouting + Java for `copper freerouting`, the installer component and
+"""Freerouting + Java for `kichow freerouting`, the installer component and
 doctor. A thin front end over :mod:`copper_kicad.pcb.freerouting`, which owns
 the pinned versions, the download location (``$COPPER_HOME/tools``, default
-``~/.copper/tools``) and the Java requirement, so the CLI and ``pcb_route``
+``~/.kichow/tools``) and the Java requirement, so the CLI and ``pcb_route``
 always agree.
 
     find() -> {"ok", "available", "first_use_downloads", "java", "java_version", "jar", "version",
@@ -19,8 +19,8 @@ import shutil
 from pathlib import Path
 
 def _fix(tools_dir) -> str:
-    where = tools_dir or "~/.copper/tools"
-    return (f"run `copper freerouting --install` (downloads Freerouting + a Java runtime, about 120 MB, into {where}; "
+    where = tools_dir or "~/.kichow/tools"
+    return (f"run `kichow freerouting --install` (downloads Freerouting + a Java runtime, about 120 MB, into {where}; "
             "COPPER_HOME moves it, so run it with the same COPPER_HOME your AI client uses)")
 
 
@@ -40,7 +40,7 @@ def find() -> dict:
         return {"ok": False, "available": False, "first_use_downloads": [], "java": None, "java_version": None, "jar": None, "version": None,
                 "tools_dir": str(default_tools_dir()),
                 "problem": f"routing backend unavailable ({type(e).__name__}: {e})",
-                "fix": "reinstall Copper: `uv tool install --reinstall copper-kicad`"}
+                "fix": "reinstall KiChow: `uv tool install --reinstall kichow`"}
     try:
         td = str(fr.tools_dir())
     except Exception:  # noqa: BLE001
@@ -59,7 +59,7 @@ def find() -> dict:
 
 
 def describe(f: dict) -> str:
-    """One line for doctor / `copper freerouting` / copper_status."""
+    """One line for doctor / `kichow freerouting` / copper_status."""
     where = f" in {f['tools_dir']}" if f.get("tools_dir") else ""
     if f.get("ok"):
         # say where the router really is: it can be found outside $COPPER_HOME/tools (a shared install)
@@ -103,17 +103,17 @@ def install(progress=print) -> dict:
 def default_tools_dir() -> Path:
     """pcb.freerouting.tools_dir() without importing it ($COPPER_HOME/tools)."""
     import os
-    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".copper") / "tools"
+    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".kichow") / "tools"
 
 
 def shared_tools_dir() -> Path:
     """Where a plain install (no COPPER_HOME) keeps Freerouting + Java."""
-    return Path.home() / ".copper" / "tools"
+    return Path.home() / ".kichow" / "tools"
 
 
 def reuse_shared(fr=None) -> list[str]:
     """With COPPER_HOME set, the router lives in ``$COPPER_HOME/tools``. Copy an
-    existing ``~/.copper/tools`` install there instead of downloading ~120 MB again."""
+    existing ``~/.kichow/tools`` install there instead of downloading ~120 MB again."""
     fr = fr or _backend()
     try:
         dst, src = Path(fr.tools_dir()), shared_tools_dir()

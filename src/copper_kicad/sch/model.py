@@ -794,7 +794,7 @@ def _set_justify(p, just: str | None):
 # ── live mode ─────────────────────────────────────────────────────────────
 # An edit made for a LIVE HOST (the app has the document open; host/live.py runs the engine on a shadow copy and
 # sends the app a uuid patch) needs neither the kicad-cli re-save nor a file ERC: the app is the canonicaliser and
-# the verifier. In live mode Schematic.save() writes Copper's own s-expression text and stops, and the schematic
+# the verifier. In live mode Schematic.save() writes KiChow's own s-expression text and stops, and the schematic
 # tools skip ERC (tools/sch_tools._erc). The netlist connectivity check still runs: it is the engine's proof that
 # the ops did what was asked. Scope: the current thread / context (host/live.py), or the whole process with
 # COPPER_LIVE=1.
@@ -841,7 +841,7 @@ def canonicalize_file(path: Path) -> dict:
         # KiCad refused the file — keep ours but report it loudly: it means our output is invalid
         path.write_text(before, encoding="utf-8", newline="\n")
         raise ToolError(f"KiCad rejected the written schematic (kicad-cli exit {r.returncode}): {(r.stderr or r.stdout).strip()[-600:]}",
-                        code="KICAD_REJECTED", fix="this is a Copper bug — restore the last checkpoint and report it")
+                        code="KICAD_REJECTED", fix="this is a KiChow bug — restore the last checkpoint and report it")
     return {"canonicalized": True}
 
 

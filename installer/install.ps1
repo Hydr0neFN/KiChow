@@ -1,17 +1,17 @@
-# Copper for KiCad - one-line installer for Windows (PowerShell 5.1+).
+# KiChow - one-line installer for Windows (PowerShell 5.1+).
 #
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/claynicholson/copper-kicad-mcp/main/installer/install.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Hydr0neFN/KiChow/main/installer/install.ps1 | iex"
 #
-# Installs uv (if missing), then Copper into its own Python 3.12 environment
+# Installs uv (if missing), then KiChow into its own Python 3.12 environment
 # (`uv tool install`, per-user, no admin) from the wheel attached to the GitHub
-# release (checked against the release's SHA256SUMS.txt), then runs `copper setup`,
+# release (checked against the release's SHA256SUMS.txt), then runs `kichow setup`,
 # which asks before each change: library tables, KiCad API (only if KiCad is closed),
 # AI-client registration, Freerouting, doctor. With redirected input (CI) it uses --yes.
 #
 # Options (environment variables):
 #   COPPER_VERSION=1.1.1      install a specific release (default: the latest GitHub release)
 #   COPPER_SOURCE=<spec>      anything `uv tool install` accepts (a wheel path or URL); skips the download
-#   COPPER_SETUP_ARGS="..."   arguments for `copper setup` (default: none = interactive; --yes when input is redirected)
+#   COPPER_SETUP_ARGS="..."   arguments for `kichow setup` (default: none = interactive; --yes when input is redirected)
 #   COPPER_NO_SETUP=1         install only
 #   COPPER_NO_MODIFY_PATH=1   do not let uv add its tool folder to your user PATH
 
@@ -19,13 +19,13 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$Repo = 'claynicholson/copper-kicad-mcp'
+$Repo = 'Hydr0neFN/KiChow'
 $DefaultVersion = '1.1.1'          # used when the GitHub API cannot be reached (rate limit, proxy)
 function Say($msg) { Write-Host "  " -NoNewline; Write-Host "::" -ForegroundColor DarkYellow -NoNewline; Write-Host " $msg" }
 function Fail($msg) { Write-Host "  x $msg" -ForegroundColor Red; exit 1 }
 
 Write-Host ""
-Say "Copper for KiCad - installer"
+Say "KiChow - installer"
 Write-Host ""
 
 # 1. uv
@@ -77,18 +77,18 @@ if (-not $spec) {
     if ($want -ne $got) { Fail "checksum mismatch for $name (expected $want, got $got); not installing it" }
     Say "Checksum verified ($name)"
 }
-Say "Installing Copper from $spec"
+Say "Installing KiChow from $spec"
 
 # 3. install
-# A running Copper server (started by Claude Desktop, Cursor, ...) locks its environment;
+# A running KiChow server (started by Claude Desktop, Cursor, ...) locks its environment;
 # `uv tool install --force` would then leave it half-deleted. Stop those processes first.
 try {
     $toolDir = (& $uv tool dir).Trim()
-    $roots = @((Join-Path $toolDir 'copper-kicad'), (Join-Path ((& $uv tool dir --bin).Trim()) 'copper.exe'))
+    $roots = @((Join-Path $toolDir 'kichow'), (Join-Path ((& $uv tool dir --bin).Trim()) 'copper.exe'))
     $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
         $p = $_.Path; $p -and ($roots | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) })
     if ($running.Count -gt 0) {
-        Say "Stopping $($running.Count) running Copper server process(es) so they can be upgraded (restart your AI apps afterwards)."
+        Say "Stopping $($running.Count) running KiChow server process(es) so they can be upgraded (restart your AI apps afterwards)."
         $running | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 1
     }
@@ -107,14 +107,14 @@ if (-not $env:COPPER_NO_MODIFY_PATH) { try { & $uv tool update-shell *> $null } 
 $ErrorActionPreference = 'Stop'
 
 # 4. setup
-& $copper version | Out-Null
+& $kichow version | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail "copper.exe was installed but does not run (exit $LASTEXITCODE). Re-run this installer." }
-if ($env:COPPER_NO_SETUP) { Say "Installed. Run 'copper setup' when you are ready."; exit 0 }
+if ($env:COPPER_NO_SETUP) { Say "Installed. Run 'kichow setup' when you are ready."; exit 0 }
 $setupArgs = if ($env:COPPER_SETUP_ARGS) { $env:COPPER_SETUP_ARGS -split ' ' }
              elseif ([Console]::IsInputRedirected) { @('--yes') }   # nobody to ask (CI)
              else { @() }                                            # asks before each change
-& $copper setup @setupArgs
+& $kichow setup @setupArgs
 $rc = $LASTEXITCODE
 Write-Host ""
-if ($rc -ne 0) { Say "Installed, but setup reported problems - run 'copper doctor' for the fixes." }
-else { Say "Done. Open a new terminal to use 'copper' (copper doctor, copper status)." }
+if ($rc -ne 0) { Say "Installed, but setup reported problems - run 'kichow doctor' for the fixes." }
+else { Say "Done. Open a new terminal to use 'copper' (kichow doctor, kichow status)." }

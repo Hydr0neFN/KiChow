@@ -1,6 +1,6 @@
 """Guided autorouter: AI-written heuristics, deterministic routing, KiCad-verified results.
 
-The model that drives Copper never routes copper itself and Copper never calls
+The model that drives KiChow never routes copper itself and KiChow never calls
 a model: a *plan* (plain JSON — net order, widths, layer preferences, corridors,
 cost regions …) goes in, a deterministic rip-up-and-reroute engine turns it
 into tracks, and KiCad's own DRC decides what counts as routed.

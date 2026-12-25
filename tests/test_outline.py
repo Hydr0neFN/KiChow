@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# Copper's state (active project, recent list) must never land in the real ~/.copper: project.STATE_DIR is
+# KiChow's state (active project, recent list) must never land in the real ~/.kichow: project.STATE_DIR is
 # fixed when copper_kicad is first imported, so this has to come before that import.
 __import__("os").environ.setdefault("COPPER_HOME", __import__("tempfile").mkdtemp(prefix="copper-test-home-"))
 from copper_kicad.cad import dxf as cdxf, ir, outline as cadout, pick as cpick, step as cstep  # noqa: E402

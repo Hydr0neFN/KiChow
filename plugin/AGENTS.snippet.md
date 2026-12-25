@@ -1,5 +1,5 @@
-<!-- Copper for KiCad — paste into your project's AGENTS.md (Codex) or CLAUDE.md -->
-## KiCad work: use Copper
+<!-- KiChow — paste into your project's AGENTS.md (Codex) or CLAUDE.md -->
+## KiCad work: use KiChow
 
 This repository contains KiCad projects. Use the **copper** MCP server (`copper_status` first). Do not hand-edit
 files blindly.
@@ -15,5 +15,5 @@ files blindly.
 - Every part carries the project's part-number field (`LCSC` by default) plus `MPN`. Never invent part numbers.
 - Direct `.kicad_sch`/`.kicad_pcb` edits are allowed for anything the tools don't cover. Close the file in KiCad
   first, then call `verify`.
-- If a Copper tool errors, follow its `fix` hint. If Copper itself looks broken, ask the user to run `copper doctor`.
+- If a KiChow tool errors, follow its `fix` hint. If KiChow itself looks broken, ask the user to run `kichow doctor`.
 - Long operations (routing, exports) can take minutes: give the client a tool timeout of 600 s (Codex: `tool_timeout_sec = 600` for `[mcp_servers.copper]`).

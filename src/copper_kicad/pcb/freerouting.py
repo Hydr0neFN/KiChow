@@ -1,13 +1,13 @@
 """On-demand Freerouting + Java runtime management.
 
-The tools folder is ``$COPPER_HOME/tools`` (default ``~/.copper/tools``). When COPPER_HOME points
-somewhere else and has no install yet, an install already in the shared ``~/.copper/tools`` is used
+The tools folder is ``$COPPER_HOME/tools`` (default ``~/.kichow/tools``). When COPPER_HOME points
+somewhere else and has no install yet, an install already in the shared ``~/.kichow/tools`` is used
 as it is (read-only) instead of downloading ~120 MB again.
 
 Freerouting 2.2.x needs Java 25+. We use, in order:
   1. ``COPPER_JAVA`` (path to a java executable),
   2. a Temurin JRE previously downloaded into ``$COPPER_HOME/tools/jre-<major>``,
-  3. the same in the shared ``~/.copper/tools``,
+  3. the same in the shared ``~/.kichow/tools``,
   4. a ``java`` on PATH if new enough,
   5. otherwise download Temurin JRE from the Adoptium API (sha256 verified).
 
@@ -39,19 +39,19 @@ from ..mcp.registry import ToolError
 # (2.1.0 had CLI bugs, 2.4.x is much slower).
 FREEROUTING_VERSION = os.environ.get("COPPER_FREEROUTING_VERSION", "2.2.3")
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
-UA = {"User-Agent": "copper-kicad (+https://github.com/claynicholson/copper-kicad-mcp)"}
+UA = {"User-Agent": "kichow (+https://github.com/Hydr0neFN/KiChow)"}
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 def tools_dir() -> Path:
-    d = Path(os.environ.get("COPPER_HOME", Path.home() / ".copper")) / "tools"
+    d = Path(os.environ.get("COPPER_HOME", Path.home() / ".kichow")) / "tools"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _shared_tools() -> Path:
     """The default tools folder, used as a read-only fallback when COPPER_HOME points elsewhere."""
-    return Path.home() / ".copper" / "tools"
+    return Path.home() / ".kichow" / "tools"
 
 
 def _os_arch() -> tuple[str, str]:

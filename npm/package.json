@@ -1,7 +1,7 @@
 {
-  "name": "copper-kicad",
+  "name": "kichow",
   "version": "1.1.1",
-  "description": "Copper for KiCad: the MCP server that lets any AI app design real, orderable KiCad boards.",
+  "description": "KiChow: the MCP server that lets any AI app design real, orderable KiCad boards.",
   "mcpName": "io.github.claynicholson/copper",
   "keywords": [
     "mcp",
@@ -14,19 +14,19 @@
     "lcsc",
     "electronics"
   ],
-  "homepage": "https://coppereda.com",
+  "homepage": "https://github.com/Hydr0neFN/KiChow",
   "bugs": {
-    "url": "https://github.com/claynicholson/copper-kicad-mcp/issues"
+    "url": "https://github.com/Hydr0neFN/KiChow/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/claynicholson/copper-kicad-mcp.git",
+    "url": "git+https://github.com/Hydr0neFN/KiChow.git",
     "directory": "npm"
   },
   "license": "MIT",
   "author": "Clay Nicholson (https://github.com/claynicholson)",
   "bin": {
-    "copper-kicad": "bin/copper-kicad.js"
+    "kichow": "bin/kichow.js"
   },
   "files": [
     "bin/",

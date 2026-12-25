@@ -212,7 +212,7 @@ def _region(sc: S.Scene, region, focus: dict) -> list[float]:
 
 
 def crop_png(pr, focus: dict, items: list, sc: S.Scene, region, out_png: Path, width: int = 900) -> Image:
-    """PNG of the focused region with the focus outlined in Copper's accent: the box / point the user drew,
+    """PNG of the focused region with the focus outlined in KiChow's accent: the box / point the user drew,
     each referenced part's outline and its reference. Returns a registry Image; `mm_per_px` is in the caption."""
     from PIL import Image as PImage, ImageDraw, ImageFont
     from .. import svgraster

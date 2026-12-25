@@ -1,4 +1,4 @@
-# KiCad compatibility matrix for Copper.
+# KiCad compatibility matrix for KiChow.
 #
 # STATUS: runs on GitHub Actions since the repository went public. The first runs found Linux-only bugs (a
 # read-only file was replaced anyway, Claude Desktop seeded in the wrong place in demo mode) and that KiCad 10.0.8
@@ -16,7 +16,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "17 5 * * 1"   # weekly: KiCad point releases land without a Copper commit
+    - cron: "17 5 * * 1"   # weekly: KiCad point releases land without a KiChow commit
 
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
             required: true
           - tag: "10.0.6"      # the release with the ERC x100 report bug and the old zone filler
             required: true
-          - tag: "9.0"         # view/verify only: `copper doctor` must say so and every edit must be refused
+          - tag: "9.0"         # view/verify only: `kichow doctor` must say so and every edit must be refused
             required: false
     continue-on-error: ${{ !matrix.required }}
     container:

@@ -533,7 +533,7 @@ def op_silk_tidy2(b, a, ctx):
     that fits nowhere (at most 15 % of all); otherwise it stays where it was and is reported."""
     only = set(a.get("refs") or [])
     hide = a.get("hide", "never")
-    if hide == "if_auto":       # only a layout that is entirely Copper's own may lose a designator
+    if hide == "if_auto":       # only a layout that is entirely KiChow's own may lose a designator
         hide = "auto" if get_prop(b).get("placed") == "auto" else "never"
     min_size = float(a.get("min_size", 0.8))
     max_dist = float(a.get("max_dist", 4.0))

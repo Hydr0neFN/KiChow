@@ -31,9 +31,9 @@ Empty `refs` with a `point_mm` / `box_mm` is meaningful: the user means that **a
 
 ## For the user: how to point
 
-### A. Copper Canvas (works everywhere, schematic and board)
+### A. KiChow Canvas (works everywhere, schematic and board)
 
-Ask your AI to "open the canvas" (it calls `focus(action='open')`), or run `copper canvas` yourself
+Ask your AI to "open the canvas" (it calls `focus(action='open')`), or run `kichow canvas` yourself
 (`python -m copper_kicad.focus [project]` does the same). A browser tab opens on `http://127.0.0.1:<port>/?t=<token>`
 showing your schematic sheets and the board, drawn by KiCad's own SVG export.
 
@@ -59,8 +59,8 @@ The canvas **reloads by itself** whenever a design file changes, so you can watc
 
 ### B. Select in KiCad's PCB editor (optional)
 
-If KiCad's API is enabled (Preferences ▸ Plugins ▸ *Enable KiCad API*, or `copper kicad-api enable`) and the
-optional `kicad-python` package is installed in Copper's Python, whatever you have selected in the PCB editor —
+If KiCad's API is enabled (Preferences ▸ Plugins ▸ *Enable KiCad API*, or `kichow kicad-api enable`) and the
+optional `kicad-python` package is installed in KiChow's Python, whatever you have selected in the PCB editor —
 a box-drag there *is* the bounding box — is the focus. Parts, pads, tracks, vias and zones all count.
 
 Stock KiCad 9/10 have **no schematic API**, so a schematic selection cannot be read there; use the canvas for
@@ -82,7 +82,7 @@ Coordinates and references in chat work too — the AI resolves them with `focus
 
 The canvas listens on `127.0.0.1` only, on a random port, and every request needs the random token in the URL
 (the Host header must be loopback too). It serves three built-in assets and your project's KiCad exports —
-no file paths, no shell, no network requests, no CDN. Focus state and SVG caches live under `~/.copper/`
+no file paths, no shell, no network requests, no CDN. Focus state and SVG caches live under `~/.kichow/`
 (`COPPER_HOME`), never in your project folder. The canvas never changes the design.
 
 ---
@@ -141,7 +141,7 @@ focus.as_resource(pr=None) -> {"uri": "copper://focus", "mimeType": "application
 focus.current(pr, source="auto", wait=0) -> (focus | None, info)
 focus.detail(pr, focus_obj, render=True) -> (payload, [Image])
 focus.canvas.start(pr, launch=False) -> {"url", "port", "pid", "reused", "launched"}
-focus.canvas.serve(project=None, port=0, launch=True) -> int       # blocking; the `copper canvas` command
+focus.canvas.serve(project=None, port=0, launch=True) -> int       # blocking; the `kichow canvas` command
 ```
 
 `resolve` works from the files alone (no canvas, no KiCad GUI) and returns
@@ -170,6 +170,6 @@ executes `canvas.js` itself when `node` is installed).
   labels and tracks inside it).
 * A focus lives on one document and one sheet; shift-adding across sheets starts a new focus.
 * One canvas per project. `focus(action='open')` re-uses a canvas that is already running, including one started
-  with `copper canvas`; a canvas started by the tool lives as long as the MCP server process.
+  with `kichow canvas`; a canvas started by the tool lives as long as the MCP server process.
 * Very large boards take a while on first load (an 85 MB, 10-layer board: about 12 s to index and 8 s for KiCad
   to plot); after that everything is cached until the file changes.

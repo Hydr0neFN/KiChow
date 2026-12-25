@@ -1,4 +1,4 @@
-"""One-time KiCad preparation used by `copper setup` and the installer:
+"""One-time KiCad preparation used by `kichow setup` and the installer:
 
 * enable KiCad's IPC scripting API (``api.enable_server`` in kicad_common.json)
   — only with the user's consent and only while KiCad is closed, because
@@ -101,7 +101,7 @@ def pending_migration() -> Path | None:
     KiCad only offers "Import settings from a previous version" while its own
     ``<config>/<major.minor>`` folder does not exist. Creating that folder first
     (library tables, kicad_common.json) silently skips the import and the user
-    loses their old libraries and preferences, so Copper waits for that start."""
+    loses their old libraries and preferences, so KiChow waits for that start."""
     cd = env.config_dir()
     if cd.exists() or not re.fullmatch(r"\d+\.\d+", cd.name):
         return None
@@ -117,7 +117,7 @@ def pending_migration() -> Path | None:
 def _migration_msg(prev: Path) -> str:
     return (f"KiCad {env.config_dir().name} has not been started yet; start it once and accept "
             f"'Import settings from KiCad {prev.name}' so your libraries and preferences carry over, "
-            "then run `copper setup` again")
+            "then run `kichow setup` again")
 
 
 def _common_path() -> Path:
@@ -165,7 +165,7 @@ def set_api(enabled: bool = True, force: bool = False) -> dict:
         except Exception:  # noqa: BLE001
             pass
     p.parent.mkdir(parents=True, exist_ok=True)
-    bak = p.with_name(p.name + ".copper-backup")
+    bak = p.with_name(p.name + ".kichow-backup")
     if p.exists() and not bak.exists():
         shutil.copy2(p, bak)
     tmp = p.with_name(p.name + ".copper-tmp")
@@ -235,7 +235,7 @@ def ensure_lib_tables() -> dict:
             if src and src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 if dst.exists():
-                    shutil.copy2(dst, str(dst) + ".copper-backup")
+                    shutil.copy2(dst, str(dst) + ".kichow-backup")
                 shutil.copy2(src, dst)
                 result["method"] = result["method"] or "template-copy"
             else:

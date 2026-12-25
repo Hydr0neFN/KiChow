@@ -306,9 +306,9 @@ Example: design_review(checks=['decoupling','usb_c_cc'])""",
 
         - schematic_style, only when asked for (checks=['schematic_style']): drawing advice read from the saved sheets,
           returned apart under `style` (the same `limit`, applied separately), each entry naming its `rule` (listed at
-          the end of this page). Never an error. On a sheet still exactly as Copper's layout engine drew it, the wiring rules (C1, C2,
+          the end of this page). Never an error. On a sheet still exactly as KiChow's layout engine drew it, the wiring rules (C1, C2,
           C6, sideways power symbols) are skipped: the engine labels nets only where they leave a block, by design.
-          On Copper's stub-and-label sheets (layout='keep') C1, C6 and power-symbol direction are notes whose fix is
+          On KiChow's stub-and-label sheets (layout='keep') C1, C6 and power-symbol direction are notes whose fix is
           sch_tidy(), unless sch_tidy cannot re-lay that sheet (buses, sheet symbols).
 
         Net names inside a `fix` are label names (`VBAT`), not KiCad's path form (`/VBAT`, `/power/VBAT`), so the ops can be

@@ -1,8 +1,8 @@
 # KiCad compatibility
 
-Which KiCad versions Copper works with, how it decides which installed KiCad to use, and what it does so that a
+Which KiCad versions KiChow works with, how it decides which installed KiCad to use, and what it does so that a
 KiCad update (or a second KiCad on the same machine) never damages a design. The code is in
-`src/copper_kicad/kicad/compat.py` (rules) and `src/copper_kicad/kicad/compat_report.py` (the `copper doctor` table).
+`src/copper_kicad/kicad/compat.py` (rules) and `src/copper_kicad/kicad/compat_report.py` (the `kichow doctor` table).
 
 Status of this page: written 2026-11-09 against **KiCad 10.0.6** on Windows; updated 2026-11-13 with what the CI
 matrix (`.github/workflows/kicad-matrix.yml`, the official Linux Docker images of KiCad 10.0.8, 10.0.6 and 9.0.9)
@@ -11,7 +11,7 @@ measured on real binaries. Every statement about another version carries one of 
 | Mark | Meaning |
 |---|---|
 | **verified** | run against a real KiCad binary by `tests/test_compat.py` (10.0.6 on Windows and Linux; 10.0.8 and 9.0.9 on Linux in CI where the row says so) |
-| **modelled** | covered by a test that uses `tests/data/fake_kicad_cli.py`, a stand-in built from the real 10.0.6 command tree plus KiCad's release notes and CLI documentation. Proves Copper's logic, not that KiCad version's behaviour |
+| **modelled** | covered by a test that uses `tests/data/fake_kicad_cli.py`, a stand-in built from the real 10.0.6 command tree plus KiCad's release notes and CLI documentation. Proves KiChow's logic, not that KiCad version's behaviour |
 | **unverified** | read from release notes, documentation or source only; no test |
 
 ## Supported versions
@@ -21,23 +21,23 @@ measured on real binaries. Every statement about another version carries one of 
 | 10.0.6 | supported | everything | verified |
 | 10.0.7, 10.0.8 (latest stable, 2026-10-30) | supported, recommended | everything; same file formats and the same kicad-cli command tree as 10.0.6 | 10.0.8: **verified** in CI (kicad/kicad:10.0 image): the same learned format stamps (sch 20260306, pcb 20260206, sym 20251024) and the same kicad-cli command tree as `tests/data/cli-10.0.json`. 10.0.7: modelled |
 | 10.0.x release candidates (`-rc1`) | treated as pre-releases: used only when pinned or when it is the only install; same file format as 10.0, so writes are allowed | selection modelled | unverified on a real binary |
-| 9.0.x | view and verify only | renders, ERC, DRC (without the zone refill), exports that exist in 9. Every edit answers `KICAD_TOO_OLD`. Copper never writes KiCad 9 files | 9.0.9 in CI: `copper doctor` reports it view/verify only; the missing flags below are checked against the real 9.0.9 command tree. The `KICAD_TOO_OLD` refusal of a tool call: **modelled** |
+| 9.0.x | view and verify only | renders, ERC, DRC (without the zone refill), exports that exist in 9. Every edit answers `KICAD_TOO_OLD`. KiChow never writes KiCad 9 files | 9.0.9 in CI: `kichow doctor` reports it view/verify only; the missing flags below are checked against the real 9.0.9 command tree. The `KICAD_TOO_OLD` refusal of a tool call: **modelled** |
 | 10.99 nightlies (KiCad 11 development) | never chosen by default | used only when pinned or when the project is already in its format; reads work through kicad-cli, PCB edits answer `PCB_ENGINE_UNAVAILABLE` (KiCad 11 has no pcbnew Python module) | **modelled, unverified on a real binary** |
-| 11.0 (planned for early 2027) | not supported for PCB editing yet | as for nightlies. Keep KiCad 10.0.x installed next to it: Copper prefers the stable install that can edit boards | **modelled, unverified** |
+| 11.0 (planned for early 2027) | not supported for PCB editing yet | as for nightlies. Keep KiCad 10.0.x installed next to it: KiChow prefers the stable install that can edit boards | **modelled, unverified** |
 
-`copper doctor` prints this for the machine it runs on, one row per installed KiCad:
+`kichow doctor` prints this for the machine it runs on, one row per installed KiCad:
 
 ```
 KiCad                  10.0.6  stable  ACTIVE (newest stable)  sch 20260306  pcb 20260206  engine swig  at C:\Program Files\KiCad\10.0
 KiCad up to date       10.0.6 installed, 10.0.8 available — zone fills can short through-hole pins and other-net pads; fixed in KiCad 10.0.7
 ```
 
-`copper doctor --json` carries the full table under `kicad.installs[*]`: `version`, `series`, `channel`
+`kichow doctor --json` carries the full table under `kicad.installs[*]`: `version`, `series`, `channel`
 (`stable`, `rc`, `nightly`, `old`), `active`, `reason`, `formats`, `engine`, `caps` and `advisories`. The MCP tool
 `copper_status` returns only the active install with its `reason` and `advisories`, so its size does not grow with
 the number of installs.
 
-## Which KiCad Copper uses
+## Which KiCad KiChow uses
 
 `env.kicad()` asks `compat.select()` every time; the answer is cached per project format.
 
@@ -58,7 +58,7 @@ Verified on 10.0.6 with a simulated second install; the Linux case with two KiCa
 have one KiCad each).
 
 Two projects opened in one session can be served by two different KiCads. The `reason` field in `copper_status`
-and `copper doctor` is where that shows.
+and `kichow doctor` is where that shows.
 
 ## File formats
 
@@ -68,7 +68,7 @@ and `copper doctor` is where that shows.
 | `.kicad_pcb`, `.kicad_mod` | 20241229 | 20260206 | 10.0: verified; 9.0: verified for reading (KiCad's bundled demos are in this format) |
 | `.kicad_sym` | 20241209 | 20251024 | 10.0: verified; 9.0: verified (measured on 9.0.9 in CI) |
 
-For a series that is not in this table Copper does not guess: it runs `sch upgrade`, `pcb upgrade` and
+For a series that is not in this table KiChow does not guess: it runs `sch upgrade`, `pcb upgrade` and
 `sym upgrade` once on three one-line files in a temporary folder and reads the stamps the binary wrote (cached
 with the capability probe). Verified on 10.0.6 (0.7 s once) and 10.0.8; for other versions modelled.
 
@@ -84,7 +84,7 @@ Rules, all enforced in one place each (`project.resolve`, `project.guard_writabl
   sub-sheet out of the netlist and reports "0 violations" for it. `copper_status`, `project_open` and `checkpoint`
   still work on such a project and report the problem, so an older state can be restored. Verified.
 * **A design saved by an older KiCad** (KiCad 10's own demos are in KiCad 9 format) opens as it is. The first
-  edit saves the edited file in the active KiCad's format, which is what KiCad itself does on save. Copper takes a
+  edit saves the edited file in the active KiCad's format, which is what KiCad itself does on save. KiChow takes a
   checkpoint first and reports it once per file as `format_upgraded` with the checkpoint id; that checkpoint
   restores the original bytes. Sheets that were not edited keep their format. The exported netlist is identical
   before and after. Verified on the `complex_hierarchy` demo.
@@ -99,7 +99,7 @@ Rules, all enforced in one place each (`project.resolve`, `project.guard_writabl
   release candidate of a new series, edits answer `FORMAT_UPGRADE_BLOCKED` until the project is opened with
   `project_open(path, allow_format_upgrade=true)`. Verified with the real 10.0.6 binary presented as a 10.99
   build; unverified on a real nightly.
-* **Copper's own writers emit the KiCad 10.0 format** on every KiCad 10 or later, and KiCad canonicalises it on
+* **KiChow's own writers emit the KiCad 10.0 format** on every KiCad 10 or later, and KiCad canonicalises it on
   save. They never write a newer stamp over 10.0 content, and never a KiCad 9 file.
 * The guards compare format stamps. They cannot tell a 10.0 file from one written by an early nightly before its
   first format change, they do not look inside libraries a project references, and a sub-sheet whose file name
@@ -107,7 +107,7 @@ Rules, all enforced in one place each (`project.resolve`, `project.guard_writabl
 
 ## kicad-cli commands and flags
 
-Copper does not keep a table of which flag exists in which version. `compat.Caps` asks the binary: a subcommand
+KiChow does not keep a table of which flag exists in which version. `compat.Caps` asks the binary: a subcommand
 exists if its parent's usage line lists it, a flag if the command's `--help` shows it. Answers are cached in
 `$COPPER_HOME/cache/cli-caps-<key>.json`, keyed by the binary's path, size and modification time, so an in-place
 KiCad update is probed again by itself. When help output cannot be parsed the answer is "present": a failed probe
@@ -123,20 +123,20 @@ then carries a `kicad_notes` line saying what was skipped:
 | `pcb export svg` | `--fit-page-to-board` | the plot is not cropped to the board |
 
 All of them exist in 10.0.6 (verified by `tests/data/cli-10.0.json`, the recorded command tree, and a test that
-checks every flag literal in Copper's source against it). That KiCad 9.0 lacks `--refill-zones`, `--save-board`
+checks every flag literal in KiChow's source against it). That KiCad 9.0 lacks `--refill-zones`, `--save-board`
 and `--check-zones` is **verified** against the real 9.0.9 command tree, which the CI matrix records on every run;
 9.0.9 does have `--fit-page-to-board`.
 
 Commands that exist only in KiCad 11 development builds (`api-server`, `sch export png`, `pcb export png`,
-`sch diff`, `pcb diff`, `pcb export specctra`) are detected by the same probe and shown in the doctor table. Copper
+`sch diff`, `pcb diff`, `pcb export specctra`) are detected by the same probe and shown in the doctor table. KiChow
 does not use them yet: there is no binary to test against. **Unverified.**
 
 ## Known issues by version
 
-`compat.KNOWN_ISSUES`, shown by `copper doctor` and as `kicad.advisories` in `copper_status`. Hand-maintained from
+`compat.KNOWN_ISSUES`, shown by `kichow doctor` and as `kicad.advisories` in `copper_status`. Hand-maintained from
 KiCad's release notes; revisit at every KiCad release (see `docs/RELEASING.md`).
 
-| Affects | Issue | What Copper does | Evidence |
+| Affects | Issue | What KiChow does | Evidence |
 |---|---|---|---|
 | 10.0.0 to 10.0.6 | zone fills can short through-hole pins and other-net pads (KiCad #25141, #25670), fixed in 10.0.7 | doctor warns; the first DRC on a board with zones adds one `kicad_advisory` line per project | the bug and its fix are from the 10.0.7 release notes: unverified |
 | up to 10.0.6 | ERC JSON positions are 100 times too small (KiCad #25582), fixed in 10.0.7 | the scale is measured from the report itself (a symbol's real position against the reported one), so it is right on both sides of the fix; the reported `kicad_version` decides only when no marker is on a symbol | the bug: verified on 10.0.6 (44 markers within 0.01 mm). The fix: verified on 10.0.8 in CI (scale x1, 44 markers within 0.01 mm) |
@@ -145,13 +145,13 @@ KiCad's release notes; revisit at every KiCad release (see `docs/RELEASING.md`).
 
 ## Update check
 
-`copper doctor` (unless `--offline`) and `copper status` ask GitLab's public tag list for the newest KiCad release:
+`kichow doctor` (unless `--offline`) and `kichow status` ask GitLab's public tag list for the newest KiCad release:
 one GET to a fixed URL with no user data, cached for 24 hours (a failure for one hour) in
 `$COPPER_HOME/cache/kicad-latest.json`. `COPPER_NO_UPDATE_CHECK=1` turns it off. The MCP server never makes this
 request; `copper_status` only reads the cached answer.
 
-Only releases Copper can use are recommended: the newest `major.minor.patch` tag with major 10 or lower. When
-KiCad 11.0.0 is tagged, doctor shows one information row saying that Copper's PCB tools still need KiCad 10.0.x.
+Only releases KiChow can use are recommended: the newest `major.minor.patch` tag with major 10 or lower. When
+KiCad 11.0.0 is tagged, doctor shows one information row saying that KiChow's PCB tools still need KiCad 10.0.x.
 Verified against the recorded tag list (which contains `10.0.8-rc1` and the four-part `9.0.9.1`) with the HTTP
 layer mocked.
 
@@ -160,11 +160,11 @@ layer mocked.
 * **Config folder.** KiCad appends `<major.minor>` to `KICAD_CONFIG_HOME` itself. Copper 1.0.0 and older exported
   the versioned folder to its board worker, which made KiCad create and use an empty `…/kicad/10.0/10.0`.
   The worker now leaves the variable alone (verified: no nested folder, existing config files untouched).
-  `copper doctor` reports a leftover folder; `copper doctor --fix` removes it only when it holds no file.
+  `kichow doctor` reports a leftover folder; `kichow doctor --fix` removes it only when it holds no file.
 * **Path variables.** `${KICAD8…11_SYMBOL_DIR}` and friends all resolve for the active install, because a nightly's
   library tables may use either the current or the next major's names. `KICAD_STOCK_DATA_HOME` and
   `KICAD_DOCUMENTS_HOME` are honoured. Whether a nightly names its config folder `10.99` or `11.0` is
-  **unverified**; both are accepted for reading, and Copper should not write a nightly's library tables until that
+  **unverified**; both are accepted for reading, and KiChow should not write a nightly's library tables until that
   is checked on a real build.
 * **Unpacked symbol libraries.** A library that is a folder of one-symbol `.kicad_sym` files (the layout of
   KiCad's library git repositories) is indexed and read like a packed one, including symbols derived from a

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Copper for KiCad: quick start</title>
+<title>KiChow: quick start</title>
 <style>
   :root { --paper:#F7F5F0; --ink:#1D1B18; --text:#3A3631; --muted:#69645C; --line:#E2DDD3; --code:#EFEBE3; --link:#9A5424;
           --mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace; }
@@ -25,31 +25,31 @@
 </head>
 <body>
 <main>
-  <h1>Copper for KiCad: quick start</h1>
+  <h1>KiChow: quick start</h1>
   <p>Your AI app can now design boards in KiCad: schematics, real orderable parts (LCSC/JLCPCB by default), layout,
   routing and fabrication files. KiCad checks every change.</p>
 
   <h2>Restart your AI app</h2>
   <ul>
-    <li><b>Claude Desktop</b>: right-click the tray icon, choose <i>Quit</i>, then reopen it. Copper appears under the tools menu.</li>
+    <li><b>Claude Desktop</b>: right-click the tray icon, choose <i>Quit</i>, then reopen it. KiChow appears under the tools menu.</li>
     <li><b>Claude Code, Codex, Gemini CLI</b>: start a new session. <code>/mcp</code> lists <code>copper</code>.</li>
     <li><b>Cursor, VS Code, Windsurf, Zed</b>: open the MCP settings and check that <code>copper</code> is enabled.</li>
   </ul>
-  <p>Installed an AI app after Copper? Connect it with <code>copper install --client claude-desktop</code>
+  <p>Installed an AI app after KiChow? Connect it with <code>kichow install --client claude-desktop</code>
   (or <code>claude-code</code>, <code>codex</code>, <code>cursor</code>, <code>vscode</code>, <code>windsurf</code>,
   <code>zed</code>, <code>gemini</code>, <code>copilot-cli</code>).</p>
 
   <h2>Ask for a board</h2>
-  <pre>Use Copper to design a USB-C powered ESP32-C3 board with a status LED and a
+  <pre>Use KiChow to design a USB-C powered ESP32-C3 board with a status LED and a
 BOOT button. Use JLCPCB Basic parts, 2 layers, 30×40 mm. Show me the
 schematic, then lay out and route the PCB and give me the fab files.</pre>
   <p>Or start from an existing project:</p>
-  <pre>Open ~/Documents/KiCad/my-board with Copper, run a design review and
+  <pre>Open ~/Documents/KiCad/my-board with KiChow, run a design review and
 fix anything that would stop me ordering it.</pre>
   <p>Routing uses the Freerouting autorouter. If you unticked it in Setup, run
-  <code>copper freerouting --install</code> once (about 120 MB); <code>copper doctor</code> tells you whether it is there.</p>
+  <code>kichow freerouting --install</code> once (about 120 MB); <code>kichow doctor</code> tells you whether it is there.</p>
 
-  <h2>What Copper does, in order</h2>
+  <h2>What KiChow does, in order</h2>
   <table>
     <tr><td><code>parts_search</code></td><td>Finds in-stock parts from your parts providers (default: LCSC, Basic parts first, no JLC setup fee).</td></tr>
     <tr><td><code>sch_apply</code></td><td>Places parts and connects pins to nets by name, in big batches.</td></tr>
@@ -60,18 +60,18 @@ fix anything that would stop me ordering it.</pre>
   </table>
 
   <h2>Something not working?</h2>
-  <p>Open Start, then Copper for KiCad, then Copper setup (it re-checks everything and makes a test call), or run
-  <code>copper doctor</code> in a terminal. Every problem it lists comes with the command that fixes it.
-  <code>copper install --client all</code> re-registers Copper with every AI app it finds, and
-  <code>copper uninstall</code> removes it again. Each config file Copper touched has a <code>*.copper-backup</code> copy.</p>
+  <p>Open Start, then KiChow, then KiChow setup (it re-checks everything and makes a test call), or run
+  <code>kichow doctor</code> in a terminal. Every problem it lists comes with the command that fixes it.
+  <code>kichow install --client all</code> re-registers KiChow with every AI app it finds, and
+  <code>kichow uninstall</code> removes it again. Each config file KiChow touched has a <code>*.kichow-backup</code> copy.</p>
 
   <h2>Privacy</h2>
-  <p>Copper runs on your computer, and your designs stay there. It goes online only to search and download parts
-  (LCSC, JLCPCB, EasyEDA), to check for a newer KiCad during setup and <code>copper doctor</code>, to download
+  <p>KiChow runs on your computer, and your designs stay there. It goes online only to search and download parts
+  (LCSC, JLCPCB, EasyEDA), to check for a newer KiCad during setup and <code>kichow doctor</code>, to download
   Freerouting and a Java runtime when you ask for autorouting, and to sign in to GitHub if you link it.</p>
 
-  <footer>MIT License · <a href="https://coppereda.com">coppereda.com</a> · <a href="https://github.com/claynicholson/copper-kicad-mcp">github.com/claynicholson/copper-kicad-mcp</a><br>
-  KiCad is a trademark of the KiCad project; Copper is an independent project.</footer>
+  <footer>MIT License · <a href="https://github.com/Hydr0neFN/KiChow">coppereda.com</a> · <a href="https://github.com/Hydr0neFN/KiChow">github.com/Hydr0neFN/KiChow</a><br>
+  KiCad is a trademark of the KiCad project; KiChow is an independent project.</footer>
 </main>
 </body>
 </html>

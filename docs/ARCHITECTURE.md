@@ -1,6 +1,6 @@
-# Copper for KiCad — architecture & module contracts
+# KiChow — architecture & module contracts
 
-Copper is a stdlib-only (+ Pillow) Python MCP server. It runs on any Python
+KiChow is a stdlib-only (+ Pillow) Python MCP server. It runs on any Python
 ≥ 3.10, including KiCad's own bundled interpreter. The installer uses `uv` to
 put it in an isolated environment and registers it with every AI client it
 finds.
@@ -8,7 +8,7 @@ finds.
 ## Neutrality: no model, no client, no vendor is assumed
 
 * **Model / client.** The server never calls a language model. It speaks plain MCP over stdio, so any client and
-  any model can drive it; `copper config` prints a stdio config for clients the installer does not know. Tool
+  any model can drive it; `kichow config` prints a stdio config for clients the installer does not know. Tool
   descriptions, server instructions, prompts and the guide say "the agent" / "your AI client", never a product.
   Product names appear only where they are the subject: `install/clients.py` (registering with a specific app),
   the plugin folder, and the install sections of the README.
@@ -123,7 +123,7 @@ def erc_brief(pr: Project, limit=12) -> dict   # counts + top findings, cheap en
 ### `sch_apply` op schema
 
 Pin references are `REF.PIN`, where PIN is a pin number or a pin name
-(`U1.PA9`, `U1.12`, `J1.VBUS`, `R1.2`). Coordinates are in mm on a 1.27 mm (50 mil) grid. Copper snaps everything to that grid.
+(`U1.PA9`, `U1.12`, `J1.VBUS`, `R1.2`). Coordinates are in mm on a 1.27 mm (50 mil) grid. KiChow snaps everything to that grid.
 
 | op | fields |
 |---|---|
@@ -163,7 +163,7 @@ compact.prepare_args  ->  registry.call_tool  ->  compact.to_wire  ->  ledger.re
 | Module | Role |
 |---|---|
 | `mcp/compact.py` | `prepare_args`: image policy and digest defaults for arguments the call did not pass. `to_wire`: project-relative paths, derivable keys and empties dropped (zeros and booleans are KEPT), change digests, grouped findings, one text channel (`summary` + compact JSON; `structuredContent` only with `COPPER_STRUCTURED=1`), a size cap with spill to `<project>/.copper/results/`. |
-| `mcp/ledger.py` | Per-session credit meter: calls, errors, seconds, argument bytes, result bytes, image pixels per tool; estimated tokens (bytes / 4, pixels / 750). Counters only, flushed to `$COPPER_HOME/sessions/`. Rows are registered tool names only (a made-up name is counted under `(unknown tool)`). Shown by `copper_status` (`session`), `copper_status(detail='credits')`, the resource `copper://session/credits` and `copper credits [--last N]`. |
+| `mcp/ledger.py` | Per-session credit meter: calls, errors, seconds, argument bytes, result bytes, image pixels per tool; estimated tokens (bytes / 4, pixels / 750). Counters only, flushed to `$COPPER_HOME/sessions/`. Rows are registered tool names only (a made-up name is counted under `(unknown tool)`). Shown by `copper_status` (`session`), `copper_status(detail='credits')`, the resource `copper://session/credits` and `kichow credits [--last N]`. |
 | `mcp/catalogue.py` | What `tools/list` says: one short text for shared parameters, lean annotations, slim descriptions (`SLIM`). A slim text is tied to the tool's argument names; when the owner changes them the owner's full description is served again and `catalogue.stale()` lists the tool. The full text always stays on the help page. |
 | `tools/flow_tools.py` | `board_build`: sync, outline, placement, routing, pour and DRC in one call with one bounded report. NEW boards get the full flow, except that parts already placed inside the outline without overlaps stay where they are; on a board that has copper nothing existing is moved, ripped up or redrawn, and footprints are swapped to the schematic's only if board_build built the board (`built_here` in `.copper/build.json`), otherwise the differences are reported. Fix hints in the report are never cut inside a call. Time-boxed (`pending` + resume through `.copper/build.json`). |
 
@@ -213,7 +213,7 @@ Environment knobs: `COPPER_IMAGES` (never | final | auto), `COPPER_MAX_RESULT_BY
 | `route.py` | Also `verify_partition()`: the pure-Python union-find pre-gate that runs before any kicad-cli call. |
 | `text.py` | Candidate solver for Reference / Value texts on the finished drawing: re-seats only what touches something, greedy most-constrained first, one grow ring. |
 | `notes.py` | Deterministic design notes from the netlist (rails and sources, FB-divider Vout, LED current, RC corner, crystal load, I2C pull-ups, connector names, decap placement) and the title-block summary. Text items owned by the `copper:block:*` groups. |
-| `symfix.py` | Pin texts that overprint. Level 1: detect + hint. Level 2 (`symfix='auto'`): the sheet's embedded copy of the symbol is redrawn (stacked pins fanned, pin-name offset widened); same key, same pins - only for Copper-generated (`copper-lcsc`) symbols; a KiCad stock or user library symbol is never redrawn (owner rule "default symbols first"), it gets the hint. |
+| `symfix.py` | Pin texts that overprint. Level 1: detect + hint. Level 2 (`symfix='auto'`): the sheet's embedded copy of the symbol is redrawn (stacked pins fanned, pin-name offset widened); same key, same pins - only for KiChow-generated (`copper-lcsc`) symbols; a KiCad stock or user library symbol is never redrawn (owner rule "default symbols first"), it gets the hint. |
 
 The gate has exactly one relaxation, used only for the symfix candidate: `gate.check(symfix=True)` lets a changed
 embedded library symbol through G0 when `symfix.equivalent()` finds every pin and property equal, and then does

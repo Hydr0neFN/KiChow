@@ -10,7 +10,7 @@ it is the `schematic_style` pass of design_review, run only when asked for (chec
 need judgement stay in the guidance. Every finding is advice: the pass never reports an error, and a `fix` either
 leaves the netlist as it is or is a plain sentence.
 
-On a sheet whose drawing is still exactly what Copper's layout engine produced, the wiring rules (C1, C2, C6 and
+On a sheet whose drawing is still exactly what KiChow's layout engine produced, the wiring rules (C1, C2, C6 and
 sideways power symbols) are not checked: there the engine draws in-block nets as wires and puts a label only where a
 net leaves its block, by design.
 """
@@ -152,7 +152,7 @@ _Q_LIB = re.compile(r"transistor|mosfet|bjt|jfet|igbt|^Device:Q_|:Q_", re.I)
 _Q_NO_CIRCLE_OK = re.compile(r"^Triac_Thyristor:|:(?:DT[A-D]\d|Q_SCR|Q_Triac|Q_Thyristor)", re.I)
 _EARTH_LIB = re.compile(r"^power:(?:Earth|Earth_Protective|Earth_Clean|Chassis)", re.I)
 
-# a 'machine' sheet is Copper's own stub-and-label drawing (sch_apply layout='keep', or older Copper): its layout
+# a 'machine' sheet is KiChow's own stub-and-label drawing (sch_apply layout='keep', or older KiChow): its layout
 # engine applies the drawing rules when it redraws the sheet, so that is the fix offered there
 TIDY_FIX = ("sch_tidy() redraws this stub-and-label sheet: in-block nets as wires, power symbols upright, no "
             "four-way junctions")
@@ -205,8 +205,8 @@ def tidy_refuses(sch: Schematic) -> bool:
 
 
 def layout_state(sch: Schematic) -> str:
-    """'engine' when the sheet's drawing is still exactly what Copper's layout engine produced (text notes added
-    later do not count), else the engine's own reading: 'machine' (Copper's stub-and-label style, only when sch_tidy
+    """'engine' when the sheet's drawing is still exactly what KiChow's layout engine produced (text notes added
+    later do not count), else the engine's own reading: 'machine' (KiChow's stub-and-label style, only when sch_tidy
     can re-lay it), 'hand', 'empty'."""
     try:
         from ..sch.pro import emit as EM
@@ -502,7 +502,7 @@ def symbols_drawn(sch: Schematic, state: str = "hand") -> list[dict]:
             "info", "package_shaped_symbol",
             f"{', '.join(pkg[:8])} {'is' if len(pkg) == 1 else 'are'} drawn in package pin order: draw the symbol by "
             "function (supplies top, grounds bottom, inputs left, outputs right, related pins together)",
-            fix="no Copper op: re-draw the library symbol by function in KiCad's symbol editor (keep the pin numbers, "
+            fix="no KiChow op: re-draw the library symbol by function in KiCad's symbol editor (keep the pin numbers, "
                 "move the pins)", items=pkg[:20]), "Y1"))
     if nocirc:
         out.append(_rule(finding(
@@ -516,7 +516,7 @@ def symbols_drawn(sch: Schematic, state: str = "hand") -> list[dict]:
             "info", "symbol_body_unfilled",
             f"{', '.join(hollow[:8])} {'has' if len(hollow) == 1 else 'have'} a transparent body: fill symbol bodies "
             "with the background colour",
-            fix="no Copper op: in KiCad's symbol editor set the body rectangle's fill to the background colour",
+            fix="no KiChow op: in KiCad's symbol editor set the body rectangle's fill to the background colour",
             items=hollow[:20]), "Y4"))
     return out
 
@@ -578,7 +578,7 @@ def intersheet_refs(pr, sheets: list) -> list[dict]:
         "info", "intersheet_refs_off",
         "the design has global labels but inter-sheet references are off: a reader cannot see which sheet a label "
         "goes to",
-        fix="no Copper op: Schematic Setup > General > Formatting > 'Show inter-sheet references' in KiCad"), "C5")]
+        fix="no KiChow op: Schematic Setup > General > Formatting > 'Show inter-sheet references' in KiCad"), "C5")]
 
 
 def rail_names(pr, sheets: list) -> list[dict]:
@@ -655,7 +655,7 @@ def structure(pr, sheets: list) -> list[dict]:
                 "info", "sheet_crowded",
                 f"{n} parts on one sheet ({s.paper}): split it by function onto more sheets (11x17 in / A3 each), "
                 "with a block diagram on the root",
-                fix="no Copper op: move whole functional blocks to hierarchical sub-sheets in KiCad (Place > "
+                fix="no KiChow op: move whole functional blocks to hierarchical sub-sheets in KiCad (Place > "
                     "Hierarchical Sheet)", sheet=_sheet_name(pr, f) or None), "G3"))
     if len(sheets) > 1:
         root = next((s for f, s in sheets if f == pr.sch), None)
@@ -667,7 +667,7 @@ def structure(pr, sheets: list) -> list[dict]:
                     "info", "root_not_block_diagram",
                     f"the root sheet holds {len(parts)} parts beside its sheet symbols: keep the root a block "
                     "diagram (sheet symbols wired in signal-flow order) and move the circuitry into the sheets",
-                    fix="no Copper op: cut / paste those parts into their sub-sheet in KiCad with their labels, "
+                    fix="no KiChow op: cut / paste those parts into their sub-sheet in KiCad with their labels, "
                         "then verify", items=parts[:20]), "G4"))
     return out
 

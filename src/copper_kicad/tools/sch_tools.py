@@ -24,7 +24,7 @@ _ENV_TYPES = {"lib_symbol_issues", "footprint_link_issues", "lib_symbol_mismatch
 
 
 def _erc_baseline(pr):
-    """Record an ERC baseline BEFORE the first Copper edit of an existing design, so 'new' after the edit
+    """Record an ERC baseline BEFORE the first KiChow edit of an existing design, so 'new' after the edit
     means 'introduced by this edit' instead of 'every pre-existing warning'."""
     try:
         from ..review import verify as V
@@ -191,7 +191,7 @@ put a whole sub-circuit (or the whole design) in a single call. Creates the .kic
 
 Pins are 'REF.PIN' where PIN is a pin number OR name: 'U1.PA9', 'U1.12', 'J1.VBUS', 'R1.2', 'U3.~{RESET}'.
 A name matching several pins (e.g. 'U1.GND', 'J1.VBUS') connects all of them. NEVER compute coordinates for wiring:
-Copper anchors a short stub + label (or power symbol) on the exact pin tip, rotation/mirror aware.
+KiChow anchors a short stub + label (or power symbol) on the exact pin tip, rotation/mirror aware.
 Parts placed without 'at' are auto-laid-out (clusters around ICs, decaps beside their IC, R→LED chains wired,
 connectors at the edges, page grows A4→A3 as needed). Give temporary 'id's to new parts and use them in pins
 ('led.A'); the result's 'refs' maps id → final reference. ids are single words (no '.'), unique, and must not
@@ -206,7 +206,7 @@ ops (objects with "op"):
   parts default to all), fields {LCSC:...,MPN:...}, group (mcu|power|connector|passive), near (ref), dnp
 - connect: pin | pins [..], net — power nets (GND, +3V3, +5V, VBUS, VCC …, any power-library name) become power symbols,
   others local labels; kind:'global' for nets shared between sheets ('hierarchical' needs a matching sheet pin
-  on the parent sheet symbol, which Copper cannot add yet — you get a warning)
+  on the parent sheet symbol, which KiChow cannot add yet — you get a warning)
 - power: pin(s), net — force a power symbol (unknown names use a VCC/GND symbol with that value)
 - no_connect: pin | pins — X flag on unused pins (clears 'pin not connected' ERC)
 - wire: from, to (pin refs; orthogonal route around other nets, refused with NO_ROUTE when there is none) or
@@ -225,7 +225,7 @@ ops (objects with "op"):
 - pwr_flag: net — PWR_FLAG on a net driven only by passive/connector pins (fixes 'power pin not driven' on GND/VBUS);
   idempotent (a net that already has one is left alone)
 
-After writing, KiCad re-saves the file, Copper re-checks every requested connection in KiCad's netlist
+After writing, KiCad re-saves the file, KiChow re-checks every requested connection in KiCad's netlist
 (`connectivity` ok/checked + mismatches), runs ERC (`verify.erc`: one entry per issue type, each example with its
 `at` [x,y] mm and a ready `fix` routed to the right sheet; on big designs `new_issues` = what THIS call introduced),
 checks the parts it touched against datasheet rules (`electrical`) and returns a preview cropped to the change.
@@ -241,7 +241,7 @@ Example: ops=[{"op":"place","lib_id":"Regulator_Linear:AMS1117-3.3","id":"ldo"},
        "preview": {"type": "boolean", "description": "Attach a rendered PNG (cropped to the change when small). Default true."},
        "verify": {"type": "boolean", "description": "Run ERC + netlist connectivity check after writing. Default true."},
        "layout": {"type": "string", "enum": ["auto", "keep", "pro"],
-                  "description": "auto (default): a sheet only Copper arranged is re-drawn as functional blocks after a "
+                  "description": "auto (default): a sheet only KiChow arranged is re-drawn as functional blocks after a "
                                  "batch without at/rot (netlist proven identical); keep: never; pro: always try."}},
       ["ops"], title="Schematic: apply ops", destructive=True, core=True, group="schematic")
 def sch_apply(ops, project=None, dry_run=False, while_open="refuse", sheet=None, preview=True, verify=True, layout="auto",
@@ -547,7 +547,7 @@ Example: sch_tidy() · sch_tidy(sheet='power.kicad_sch', dry_run=true) · sch_ti
                                 "labels: every connection a pin label."},
        "symfix": {"type": "string", "enum": ["off", "hint", "auto"],
                   "description": "pro2: overprinting pin texts. hint (default) reports them; auto redraws the "
-                                 "sheet's copy of Copper-imported symbols only (never KiCad stock); off: silent."},
+                                 "sheet's copy of KiChow-imported symbols only (never KiCad stock); off: silent."},
        "route": {"type": "string", "enum": ["auto", "off"], "description": "off: no routed wires inside blocks."},
        "blocks": {"type": "array", "items": {"type": "object"},
                   "description": "Block hints: {id: anchor ref, title?, note?, members? [refs]}."},
@@ -584,7 +584,7 @@ sheet), `readability` before / after, `blocks`, `symfix` / `hint` (pin texts of 
 
 ## symfix
 hint (default) reports symbols whose pin texts overprint (stacked pins, numbers wider than the pin). auto redraws the
-sheet's embedded copy of a Copper-imported (copper-lcsc) symbol - same pins, names and types, only positions / name
+sheet's embedded copy of a KiChow-imported (copper-lcsc) symbol - same pins, names and types, only positions / name
 offset - when the gate and ERC accept it. KiCad stock and user library symbols are never redrawn; they get the hint.
 
 ## Examples

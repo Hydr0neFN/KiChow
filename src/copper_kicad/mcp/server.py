@@ -1,6 +1,6 @@
 """Dependency-free MCP server (stdio, newline-delimited JSON-RPC 2.0).
 
-Implements the parts of the Model Context Protocol Copper needs —
+Implements the parts of the Model Context Protocol KiChow needs —
 initialize / ping / tools / resources / prompts / logging / progress —
 across protocol revisions 2024-11-05 → 2025-11-25. Tool calls run on worker
 threads so long jobs (routing, exports) never block pings or cancellation.
@@ -19,7 +19,7 @@ from . import compact, ledger, registry
 
 SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
-INSTRUCTIONS = """Copper for KiCad: schematic, PCB, parts, checks and the fabrication pack, on KiCad's own files.
+INSTRUCTIONS = """KiChow: schematic, PCB, parts, checks and the fabrication pack, on KiCad's own files.
 
 New board, short path:
 1. project_create(name, template, board_size=[w,h])
@@ -131,7 +131,7 @@ class Server:
                         "logging": {},
                     },
                     "serverInfo": {"name": SERVER_NAME, "title": DISPLAY_NAME, "version": __version__,
-                                   "websiteUrl": "https://coppereda.com"},
+                                   "websiteUrl": "https://github.com/Hydr0neFN/KiChow"},
                     "instructions": text,
                 })
             if method == "ping":

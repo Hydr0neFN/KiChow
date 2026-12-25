@@ -1,13 +1,13 @@
-"""Register Copper with every AI client on this machine.
+"""Register KiChow with every AI client on this machine.
 
-Each client gets an entry that launches Copper by ABSOLUTE path (never relying
+Each client gets an entry that launches KiChow by ABSOLUTE path (never relying
 on PATH, which GUI apps such as Claude Desktop often don't inherit), merged
 into the client's own config file without touching anything else:
 
 * JSON / JSONC files are edited span-wise (see :mod:`jsonc`) — comments,
   ordering and other servers are preserved byte for byte;
 * Codex TOML is edited as text, replacing only ``[mcp_servers.copper*]`` tables;
-* the first time Copper touches a file it saves ``<file>.copper-backup``.
+* the first time KiChow touches a file it saves ``<file>.kichow-backup``.
 
 Testing / sandboxing: set ``COPPER_CONFIG_HOME_OVERRIDE=<dir>`` and every path
 below resolves inside that directory (``<dir>/AppData/Roaming`` for
@@ -31,7 +31,7 @@ from . import jsonc
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
-BACKUP_SUFFIX = ".copper-backup"
+BACKUP_SUFFIX = ".kichow-backup"
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
 
 
@@ -71,11 +71,11 @@ def mac_support() -> Path:
 
 
 def copper_home() -> Path:
-    """Copper's own data dir (state, installed-clients manifest, tools)."""
+    """KiChow's own data dir (state, installed-clients manifest, tools)."""
     o = override_home()
     if o:
-        return o / ".copper"
-    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".copper")
+        return o / ".kichow"
+    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".kichow")
 
 
 def _which(name: str) -> str | None:
@@ -118,7 +118,7 @@ def _installed_in_site_packages() -> bool:
 
 
 def server_spec(launcher: str | None = None) -> ServerSpec:
-    """How a client should start Copper, using absolute paths.
+    """How a client should start KiChow, using absolute paths.
 
     Order: explicit ``launcher`` / ``COPPER_LAUNCHER`` → the ``copper`` entry
     point next to the running interpreter (pip/uv-tool installs) → ``python -m
@@ -132,13 +132,13 @@ def server_spec(launcher: str | None = None) -> ServerSpec:
         return ServerSpec(str(lp.resolve()) if lp.exists() else launcher, ["serve"])
     exe = Path(sys.executable)
     if _ephemeral(str(_package_dir())):
-        # `uvx copper-kicad setup` runs from uv's cache; registering that path would
+        # `uvx kichow setup` runs from uv's cache; registering that path would
         # break on the next `uv cache clean`. Register uvx itself (absolute path).
         uvx = shutil.which("uvx") or shutil.which("uv")
         if uvx:
             if Path(uvx).stem.lower() == "uvx":
-                return ServerSpec(str(Path(uvx).resolve()), ["--from", "copper-kicad", "copper", "serve"])
-            return ServerSpec(str(Path(uvx).resolve()), ["tool", "run", "--from", "copper-kicad", "copper", "serve"])
+                return ServerSpec(str(Path(uvx).resolve()), ["--from", "kichow", "copper", "serve"])
+            return ServerSpec(str(Path(uvx).resolve()), ["tool", "run", "--from", "kichow", "copper", "serve"])
     if _installed_in_site_packages():
         for cand in (exe.parent / ("copper.exe" if IS_WIN else "copper"),
                      exe.parent / "Scripts" / "copper.exe"):
@@ -364,7 +364,7 @@ def detect() -> list[dict]:
 
 # ── file helpers ──────────────────────────────────────────────────────────
 class ConfigFileError(Exception):
-    """A client config Copper must not edit (wrong encoding, unwritable …)."""
+    """A client config KiChow must not edit (wrong encoding, unwritable …)."""
 
 
 def _read(p: Path) -> str:
@@ -380,7 +380,7 @@ def _read(p: Path) -> str:
             len(raw) >= 2 and (raw[0] == 0 or raw[1] == 0)):
         raise ConfigFileError(
             f"{p} is saved as UTF-16, which the app cannot read either — re-save it as UTF-8 "
-            "(VS Code: 'Save with Encoding' → UTF-8; PowerShell: Set-Content -Encoding utf8), then run `copper install` again")
+            "(VS Code: 'Save with Encoding' → UTF-8; PowerShell: Set-Content -Encoding utf8), then run `kichow install` again")
     if raw.startswith(b"\xef\xbb\xbf"):
         return "﻿" + raw[3:].decode("utf-8", "surrogateescape")
     return raw.decode("utf-8", "surrogateescape")
@@ -406,7 +406,7 @@ def _write(p: Path, text: str):
     if _read_only(p):
         # a POSIX rename ignores the target's own mode, so without this a chmod a-w config was replaced anyway
         raise ConfigFileError(
-            f"cannot write {p} — it is read-only; clear the read-only flag, then run `copper install` again")
+            f"cannot write {p} — it is read-only; clear the read-only flag, then run `kichow install` again")
     if p.exists() and not Path(str(p) + BACKUP_SUFFIX).exists():
         shutil.copy2(p, str(p) + BACKUP_SUFFIX)
     tmp = p.with_name(p.name + ".copper-tmp")
@@ -432,7 +432,7 @@ def _write(p: Path, text: str):
         except PermissionError as e:
             raise ConfigFileError(
                 f"cannot write {p} ({e.strerror or e}) — it is read-only or held open by another program; "
-                "clear the read-only flag / close the app, then run `copper install` again") from None
+                "clear the read-only flag / close the app, then run `kichow install` again") from None
     finally:
         try:
             tmp.unlink()
@@ -581,7 +581,7 @@ def _toml_value(raw: str):
 def toml_get(text: str, table: str) -> dict | None:
     """The ``[table]`` entry (``env`` from ``[table.env]``). ``_stray: True``
     flags a definition outside the table (inline or dotted) that
-    ``copper install`` will replace."""
+    ``kichow install`` will replace."""
     lines, own, stray, keys = _toml_scan(text, table)
     if not own and not stray:
         return None
@@ -618,7 +618,7 @@ class Change:
 def _norm_entry(e) -> dict | None:
     """Comparable form of a server entry: clients add defaults on their own
     (``claude mcp add-json`` stores ``"env": {}``), which must not make a
-    repeat ``copper install`` look like a change."""
+    repeat ``kichow install`` look like a change."""
     if not isinstance(e, dict):
         return e
     d = {k: v for k, v in e.items() if not (k == "env" and not v)}
@@ -711,13 +711,13 @@ def _toml_check(old: str, new: str, table: str, spec: ServerSpec):
     except Exception as e:  # noqa: BLE001
         if old_ok:
             raise ConfigFileError(f"refusing to write {table}: the merged config.toml would not parse ({e}); "
-                                  "add the block from `copper config --client codex` by hand") from None
-        raise ConfigFileError(f"config.toml is not valid TOML ({e}); fix it (or remove it), then run `copper install` again") from None
+                                  "add the block from `kichow config --client codex` by hand") from None
+        raise ConfigFileError(f"config.toml is not valid TOML ({e}); fix it (or remove it), then run `kichow install` again") from None
     got = d
     for k in table.split("."):
         got = got.get(k, {}) if isinstance(got, dict) else {}
     if got.get("command") != spec.command or list(got.get("args") or []) != list(spec.args):
-        raise ConfigFileError(f"merge check failed for [{table}] — add the block from `copper config --client codex` by hand")
+        raise ConfigFileError(f"merge check failed for [{table}] — add the block from `kichow config --client codex` by hand")
 
 
 def _claude_cli(args: list[str], timeout=60) -> subprocess.CompletedProcess | None:
@@ -738,7 +738,7 @@ def _err(e: Exception) -> str:
     if isinstance(e, ConfigFileError):
         return str(e)
     if isinstance(e, (jsonc.JsoncError, json.JSONDecodeError)):
-        return f"config is not valid JSON ({e}) — fix or delete it; Copper never overwrites a file it cannot parse"
+        return f"config is not valid JSON ({e}) — fix or delete it; KiChow never overwrites a file it cannot parse"
     return f"{type(e).__name__}: {e}"
 
 
@@ -776,7 +776,7 @@ def register(client: Client, spec: ServerSpec, dry_run=False) -> list[Change]:
 
 def _empty_config(text: str, fmt: str) -> bool:
     """True when nothing but empty tables/objects is left (e.g. ``{"mcpServers": {}}``),
-    with no comments: a file Copper created can then go."""
+    with no comments: a file KiChow created can then go."""
     body = text.lstrip("\ufeff")
     if fmt == "toml":
         return not re.sub(r"(?m)^\s*\[[^\]]*\]\s*$", "", body).strip()
@@ -793,21 +793,21 @@ def _empty_config(text: str, fmt: str) -> bool:
 
 
 def _drop_created(t: Target, created: str) -> str:
-    """Delete a config file (its backup, and its folder) that Copper created."""
+    """Delete a config file (its backup, and its folder) that KiChow created."""
     t.path.unlink()
     bak = Path(str(t.path) + BACKUP_SUFFIX)
     if bak.exists():
-        bak.unlink()                       # a backup of Copper's own earlier content
+        bak.unlink()                       # a backup of KiChow's own earlier content
     if created == "dir":
         try:
             t.path.parent.rmdir()          # only if empty
         except OSError:
             pass
-    return "deleted the file Copper had created"
+    return "deleted the file KiChow had created"
 
 
 def unregister(client: Client, dry_run=False, restore_backup=False, created: dict | None = None) -> list[Change]:
-    """``created`` maps config paths to "file"/"dir" for files Copper itself created
+    """``created`` maps config paths to "file"/"dir" for files KiChow itself created
     (from the manifest); those are deleted when nothing else is left in them."""
     out: list[Change] = []
     created = created or {}
@@ -830,7 +830,7 @@ def unregister(client: Client, dry_run=False, restore_backup=False, created: dic
             ch = Change(client.id, str(t.path), action, _diff(t.path, old, new) if new != old else "")
             made = created.get(str(t.path))
             if action == "removed" and made and _empty_config(new, t.fmt):
-                ch.detail = "Copper created this file; it is deleted"
+                ch.detail = "KiChow created this file; it is deleted"
                 if not dry_run:
                     _drop_created(t, made)
                 out.append(ch)
@@ -849,7 +849,7 @@ def unregister(client: Client, dry_run=False, restore_backup=False, created: dic
     return out
 
 
-# ── manifest of what we registered (for `copper uninstall` / doctor) ──────
+# ── manifest of what we registered (for `kichow uninstall` / doctor) ──────
 def _manifest_path() -> Path:
     return copper_home() / "clients.json"
 
@@ -868,7 +868,7 @@ def _save_manifest(d: dict):
 
 
 def install(names=None, dry_run=False, launcher: str | None = None) -> dict:
-    """Register Copper with ``names`` ('all' = every detected client)."""
+    """Register KiChow with ``names`` ('all' = every detected client)."""
     spec = server_spec(launcher)
     clients = resolve_names(names)
     changes: list[Change] = []
@@ -882,7 +882,7 @@ def install(names=None, dry_run=False, launcher: str | None = None) -> dict:
                 rec = {"version": __version__, "command": spec.command, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
                 made = ch.created or prev.get("created")
                 if made:
-                    rec["created"] = made     # Copper made this file: `copper uninstall` may delete it
+                    rec["created"] = made     # KiChow made this file: `kichow uninstall` may delete it
                 m.setdefault(ch.client, {})[ch.path] = rec
         _save_manifest(m)
     return {"server": spec.entry(), "clients": [c.id for c in clients], "dry_run": dry_run,
@@ -904,7 +904,7 @@ def uninstall(names=None, dry_run=False, restore_backups=False) -> dict:
         for c in clients:
             m.pop(c.id, None)
         _save_manifest(m)
-    # the *.copper-backup files are the user's originals: never deleted silently, always listed
+    # the *.kichow-backup files are the user's originals: never deleted silently, always listed
     backups = sorted({str(t.path) + BACKUP_SUFFIX for c in clients for t in c.targets()
                       if Path(str(t.path) + BACKUP_SUFFIX).exists()})
     return {"clients": [c.id for c in clients], "dry_run": dry_run,
@@ -928,13 +928,13 @@ def inspect_entry(entry: dict | None) -> tuple[str, str]:
         if not p.exists():
             return "fail", f"command does not exist: {cmd}"
     elif not shutil.which(cmd):
-        return "warn", f"'{cmd}' is not on PATH (GUI apps may not find it) — re-run `copper install`"
+        return "warn", f"'{cmd}' is not on PATH (GUI apps may not find it) — re-run `kichow install`"
     joined = " ".join(map(str, args))
     m = re.search(r"sys\.path\.insert\(0, (['\"])(.+?)\1\)", joined)
     if m and not Path(m.group(2).replace("\\\\", "\\")).is_dir():
-        return "fail", f"source checkout moved or deleted: {m.group(2)} — run `copper install` from the new location"
+        return "fail", f"source checkout moved or deleted: {m.group(2)} — run `kichow install` from the new location"
     if _ephemeral(str(cmd)):
-        return "warn", f"{cmd} lives in uv's cache and disappears on `uv cache clean` — run `copper install` again"
+        return "warn", f"{cmd} lives in uv's cache and disappears on `uv cache clean` — run `kichow install` again"
     if "serve" not in joined and "copper" not in Path(cmd).name.lower() and "copper" not in joined:
         return "warn", f"unexpected args {args}"
     return "ok", f"{cmd} {joined}".strip()
@@ -959,7 +959,7 @@ def entries() -> list[dict]:
                             "detail": f"config is {kind}: {ex}"})
                 continue
             if e and e.get("_stray"):
-                st, detail = "fail", "copper is defined inline/dotted, not as [mcp_servers.copper] — run `copper install --client codex`"
+                st, detail = "fail", "copper is defined inline/dotted, not as [mcp_servers.copper] — run `kichow install --client codex`"
             else:
                 st, detail = inspect_entry(e) if e else ("absent", "not registered")
             out.append({"client": c.id, "name": c.name, "detected": det, "path": str(t.path),
@@ -970,13 +970,13 @@ def entries() -> list[dict]:
 # ── one-click links ───────────────────────────────────────────────────────
 def cursor_deeplink(spec: ServerSpec | None = None) -> str:
     import base64
-    spec = spec or ServerSpec("npx", ["-y", "copper-kicad", "serve"])     # the npm launcher; no PyPI package
+    spec = spec or ServerSpec("npx", ["-y", "kichow", "serve"])     # the npm launcher; no PyPI package
     cfg = base64.b64encode(json.dumps(spec.entry(), separators=(",", ":")).encode()).decode()
     return f"cursor://anysphere.cursor-deeplink/mcp/install?name={SERVER_NAME}&config={cfg}"
 
 
 def vscode_link(spec: ServerSpec | None = None) -> str:
     from urllib.parse import quote
-    spec = spec or ServerSpec("npx", ["-y", "copper-kicad", "serve"])
+    spec = spec or ServerSpec("npx", ["-y", "kichow", "serve"])
     cfg = {"name": SERVER_NAME, **spec.entry()}
     return "vscode:mcp/install?" + quote(json.dumps(cfg, separators=(",", ":")))

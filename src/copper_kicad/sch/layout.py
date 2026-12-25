@@ -121,7 +121,7 @@ def _scratch_inst(item: Item, rot: int, mirror):
 
 def connection_reach(net: str | None, power_names: set[str], label_kind: str = "local",
                      horizontal: bool = True) -> tuple[float, float]:
-    """(length along the pin's outward direction, half-width across it) for what Copper attaches."""
+    """(length along the pin's outward direction, half-width across it) for what KiChow attaches."""
     if net is None:
         return 1.27, 1.0
     if net == "__NC__":

@@ -499,7 +499,7 @@ def _sourcing_context(pr) -> dict:
     except ToolError as e:   # broken config / unknown provider or profile: the caller must not pass the defaults off as real
         ctx.update(error=e.message, fix=e.fix)
     except Exception as e:  # noqa: BLE001
-        ctx.update(error=f"{type(e).__name__}: {e}", fix="copper_status shows the Copper config")
+        ctx.update(error=f"{type(e).__name__}: {e}", fix="copper_status shows the KiChow config")
     return ctx
 
 
@@ -508,7 +508,7 @@ def check_sourcing(m: _Model) -> tuple[list[dict], dict]:
     sc = _sourcing_context(m.pr)
     if sc.get("error"):
         # which field is "the part number" and whether one is required comes from the config: do not guess
-        return [finding("warning", "config_problem", f"sourcing not checked — the Copper config cannot be used: {sc['error']}",
+        return [finding("warning", "config_problem", f"sourcing not checked — the KiChow config cannot be used: {sc['error']}",
                         sc.get("fix"))], {"sourcing": "not checked (config problem)"}
     field = sc["field"]
     out = []

@@ -4,7 +4,7 @@ netlist parsing, rules, explicit routing, edits and the open-in-KiCad guard.
 
 Run:  python -m pytest tests/test_pcb.py      or      python tests/test_pcb.py
 Needs KiCad 9/10. Set COPPER_TEST_NO_ROUTE=1 to skip the Freerouting step (it
-downloads Java + Freerouting into ~/.copper/tools on first use).
+downloads Java + Freerouting into ~/.kichow/tools on first use).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-# Copper's state (active project, recent list) must never land in the real ~/.copper: project.STATE_DIR is
+# KiChow's state (active project, recent list) must never land in the real ~/.kichow: project.STATE_DIR is
 # fixed when copper_kicad is first imported, so this has to come before that import.
 __import__("os").environ.setdefault("COPPER_HOME", __import__("tempfile").mkdtemp(prefix="copper-test-home-"))
 from copper_kicad import project as projmod, sexpr  # noqa: E402
@@ -1178,7 +1178,7 @@ def test_drc_refills_zones_and_records_the_result():
 
 def test_freerouting_falls_back_to_the_shared_tools_folder():
     """With COPPER_HOME pointing somewhere else (tests, sandboxes, a second profile) the router installed in
-    ~/.copper/tools was ignored and ~100 MB downloaded again."""
+    ~/.kichow/tools was ignored and ~100 MB downloaded again."""
     from copper_kicad.pcb import freerouting as fr
     shared, home = _TMP / "shared tools", _TMP / "other home"
     java = shared / f"jre-{fr.JAVA_MAJOR}" / "bin" / ("java.exe" if sys.platform == "win32" else "java")
@@ -1209,7 +1209,7 @@ def test_freerouting_falls_back_to_the_shared_tools_folder():
             if v is not None:
                 os.environ[k] = v
     desc = registry.TOOLS["pcb_route"].description
-    assert "$COPPER_HOME/tools (default ~/.copper/tools" in desc and "into ~/.copper/tools" not in desc
+    assert "$COPPER_HOME/tools (default ~/.kichow/tools" in desc and "into ~/.kichow/tools" not in desc
 
 
 _TEARDROP = """	(zone

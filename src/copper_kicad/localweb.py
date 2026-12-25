@@ -1,6 +1,6 @@
-"""A tiny gated loopback web server for Copper's local pages (onboarding).
+"""A tiny gated loopback web server for KiChow's local pages (onboarding).
 
-Security model, the same one Copper Canvas uses (``focus/canvas.py``):
+Security model, the same one KiChow Canvas uses (``focus/canvas.py``):
 
 * binds 127.0.0.1 only, on a random free port;
 * a random 192-bit token is required on EVERY request (``?t=`` or ``X-Copper-Token``), compared in
@@ -50,7 +50,7 @@ def csp(nonce: str) -> str:
 
 class GatedHandler(BaseHTTPRequestHandler):
     timeout = 20
-    server_version = "Copper"
+    server_version = "KiChow"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -91,7 +91,7 @@ class GatedHandler(BaseHTTPRequestHandler):
         tok = self.headers.get("X-Copper-Token") or (q.get("t") or [""])[0]
         if not hmac.compare_digest(tok.encode("utf-8", "ignore"), srv.token.encode()):
             self.close_connection = True
-            self.send_body(403, b"missing or wrong token - open the URL that Copper printed", "text/plain")
+            self.send_body(403, b"missing or wrong token - open the URL that KiChow printed", "text/plain")
             return False
         origin = self.headers.get("Origin")
         if self.command == "POST" and origin and origin.lower() not in (

@@ -2,7 +2,7 @@
 
 * A fast regex scanner indexes every ``.kicad_sym`` in the active lib tables
   (project → global → KiCad template) without a full S-expression parse. The
-  index is cached in memory and on disk (``~/.copper/cache``) keyed by file
+  index is cached in memory and on disk (``~/.kichow/cache``) keyed by file
   mtime+size, so a warm search over KiCad's ~230 stock libraries takes a few ms.
 * :func:`read_symbol` parses one symbol (plus its ``extends`` chain), flattens
   derived symbols exactly like eeschema does when it embeds them into a
@@ -34,7 +34,7 @@ _LOCK = threading.RLock()
 
 
 def _cache_dir() -> Path:
-    base = Path(os.environ.get("COPPER_HOME", Path.home() / ".copper")) / "cache"
+    base = Path(os.environ.get("COPPER_HOME", Path.home() / ".kichow")) / "cache"
     try:
         base.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -848,7 +848,7 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
         libs = env._parse_table(g, "global", variables)
         missing = [l for l in libs if not l.exists]
         if libs and len(missing) > max(5, 0.5 * len(libs)) and tmpl and tmpl.exists():
-            bak = g.with_name(fname + ".copper-backup")
+            bak = g.with_name(fname + ".kichow-backup")
             report["actions"].append({"table": fname, "action": "replace-with-template",
                                       "reason": f"{len(missing)}/{len(libs)} libraries point at missing files",
                                       "backup": str(bak), "from": str(tmpl)})

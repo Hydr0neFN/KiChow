@@ -86,7 +86,7 @@ def is_unconnected(net: str) -> bool:
 
 
 def check_expectations(nl: dict, expect: list[dict]) -> dict:
-    """Verify Copper's intended connections against KiCad's netlist."""
+    """Verify KiChow's intended connections against KiCad's netlist."""
     pn = pin_nets(nl)
     bad = []
     ok = 0

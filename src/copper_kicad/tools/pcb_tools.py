@@ -102,7 +102,7 @@ _COPPER_ITEM = re.compile(r"^(Track|Via|Arc)\b")
 
 def _fix_for(t: str, v: dict | None = None) -> str:
     """Fix for one DRC violation. Copper-clash fixes name the exact track/via uuids of the violation
-    (never a whole-net rip-up, which would destroy hand routing on boards Copper did not route)."""
+    (never a whole-net rip-up, which would destroy hand routing on boards KiChow did not route)."""
     v = v or {}
     items, uuids = v.get("items") or [], v.get("uuids") or []
     tracks = [u for d, u in zip(items, uuids) if _COPPER_ITEM.match(d or "")]
@@ -826,7 +826,7 @@ def pcb_place(project=None, auto=False, moves=None, refs=None, keep=None, spacin
         return Result({"dry_run": True, "moves": items, "auto": auto_res and {k: v for k, v in auto_res.items() if k != "moves"},
                        "skipped": skipped, "score_before": before_score},
                       summary=f"dry run: {len(items)} moves, ratsnest {before_score} → {auto_res and auto_res['score_after']} mm")
-    # placed=auto in the board's COPPER_OUTLINE property marks a layout that is entirely Copper's own
+    # placed=auto in the board's COPPER_OUTLINE property marks a layout that is entirely KiChow's own
     all_auto = bool(auto_res) and not refs and not keep and not moves and not auto_res["unplaced"]
     if unlock:
         pre_ops.insert(0, {"op": "lock", "locked": False, "refs": unlock})
@@ -1020,12 +1020,12 @@ def _attach_sch_positions(pr, snap: dict):
       """Route the board.
 
 mode='auto' (default when no tracks given): autoroute every unrouted connection with Freerouting (pinned version,
-headless). Java + the router are downloaded on first use into $COPPER_HOME/tools (default ~/.copper/tools, ~120 MB,
+headless). Java + the router are downloaded on first use into $COPPER_HOME/tools (default ~/.kichow/tools, ~120 MB,
 one time; the result's `downloaded` says so). Existing tracks and vias are kept exactly as they are (exported as fixed),
 so on a hand-routed board only the missing connections are added. The DSN is made DRC-consistent: items of
 different net classes keep the largest class clearance (as KiCad DRC does), and power nets whose class width cannot
 leave a fine-pitch pad (0.4 mm QFN) are routed at the widest legal width (`necked_nets`). Connections Freerouting
-cannot finish are handed to Copper's guided router (`guided_finish`: how many it routed and why the rest failed;
+cannot finish are handed to KiChow's guided router (`guided_finish`: how many it routed and why the rest failed;
 finish=false skips this); its result is only kept when it routes more without adding DRC errors. If it still
 leaves connections open, it retries once with a targeted rip-up: the failed nets plus the nets whose copper crosses
 their pins' escape region are ripped up and re-routed (`finish_ripup`) — only nets that had no copper before this

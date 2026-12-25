@@ -1,7 +1,7 @@
 # Board outline from a CAD file, and the elegance score
 
 Two things live here: how `pcb_setup(outline_file=...)` turns a mechanical file into the board
-outline, and how Copper measures and improves the quality of a layout. Both are deterministic local
+outline, and how KiChow measures and improves the quality of a layout. Both are deterministic local
 code: no model is called, nothing is uploaded, and no fab or vendor is assumed.
 
 ## 1. Outline from a CAD file
@@ -66,7 +66,7 @@ their change; `pcb_read(what=['elegance'])` returns every measured number.
 
 | Sub-score (weight) | Measures |
 |---|---|
-| space (20) | utilisation (only when Copper chose the size), emptiest third of the board, largest bare area (an empty rectangle, counted up to 2:1), balance of the part area |
+| space (20) | utilisation (only when KiChow chose the size), emptiest third of the board, largest bare area (an empty rectangle, counted up to 2:1), balance of the part area |
 | connectors (12) | edge-marked and side-entry connectors flush with the edge, headers along an edge |
 | order (10) | rotations at 0/90, parts on a 0.25 mm grid, two-pad parts lined up with a neighbour; four or more identical large parts (pots, switches, sockets) at one rotation and in line with each other |
 | proximity (12) | decoupling cap to its supply pin (3 mm good, 8 mm bad), crystal and load caps |
@@ -79,7 +79,7 @@ their change; `pcb_read(what=['elegance'])` returns every measured number.
 Sub-scores that do not apply are left out (an unrouted board is scored on placement). **Gates**:
 any unrouted connection, DRC error or footprint outside the outline (mounting holes included) caps
 the score at 49, using the same numbers `verify` reports; `ungated` is always shown beside it. A
-courtyard overlap gates through DRC (`courtyards_overlap`); Copper's own bounding-box estimate is
+courtyard overlap gates through DRC (`courtyards_overlap`); KiChow's own bounding-box estimate is
 a gate only when no DRC result is at hand, because it also fires on rotated, L-shaped and
 two-sided parts that do not touch. Hints (`worst`)
 are calls that exist and are safe on the board as it is: nothing proposes re-placing a routed board
@@ -114,7 +114,7 @@ What the tools do with it:
   `pcb_route(mode='polish')` does the same on every unlocked track on request.
 * References that are unreadable by the definition above are re-seated next to their part (0 or 90
   degrees). Readable and locked references are not moved. Only on a layout that is entirely
-  Copper's own (`placed=auto`) may a reference that fits nowhere be hidden, at most 15 % of them.
+  KiChow's own (`placed=auto`) may a reference that fits nowhere be hidden, at most 15 % of them.
 * `pcb_pour` turns a thermal relief that cannot form two spokes (a pad squeezed by the board edge)
   into a solid connection instead of leaving a `starved_thermal` DRC error.
 

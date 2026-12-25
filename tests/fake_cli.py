@@ -295,7 +295,7 @@ def acp(argv: list) -> int:
                 return 0
             update({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "plan"}})
             update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Looking. "}})
-            # 1. a Copper tool: ask for permission, then really call it through MCP
+            # 1. a KiChow tool: ask for permission, then really call it through MCP
             update({"sessionUpdate": "tool_call", "toolCallId": "call_1", "title": "copper_help (copper MCP)", "kind": "other",
                     "status": "pending", "rawInput": {}})
             options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},

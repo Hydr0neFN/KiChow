@@ -1658,7 +1658,7 @@ def test_sch_tidy_tool_offers_pro2_and_symfix():
 
 
 def test_symfix_never_redraws_a_stock_symbol():
-    """Owner rule "default symbols first": Level 2 is confined to Copper-generated symbols (copper-lcsc). The same
+    """Owner rule "default symbols first": Level 2 is confined to KiChow-generated symbols (copper-lcsc). The same
     defective symbol under a stock library nickname is left as it is - by symfix.apply, by the engine (symfix='auto'
     lays the sheet out with the Level 1 hint) and by the gate clause (an equivalent redraw of it is refused)."""
     assert SYMFIX.may_redraw("copper-lcsc:TYPE-C-31-M-12_C165948")
@@ -1682,7 +1682,7 @@ def test_symfix_never_redraws_a_stock_symbol():
         tree, _info = SYMFIX.derive(forged.lib_symbol(stock))
         forged.embed_tree(stock, tree)
         ok, why = GATE.symfix_ok(b.libsyms, forged)
-        assert not ok and why and "not a Copper-generated symbol" in why[0], (ok, why)
+        assert not ok and why and "not a KiChow-generated symbol" in why[0], (ok, why)
     finally:
         b.close()
     r = engine.relayout(pr, force=True, style="pro2", symfix="auto")

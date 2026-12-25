@@ -1,4 +1,4 @@
-"""Focus tests: the pointing channels (Copper Canvas, KiCad selection, explicit mm arguments) and the
+"""Focus tests: the pointing channels (KiChow Canvas, KiCad selection, explicit mm arguments) and the
 one normalised focus object they end in.
 
 The coordinate proof: KiCad's own SVG export is read back and component pin / pad positions from the
@@ -460,7 +460,7 @@ def test_canvas_http_security_and_focus_roundtrip():
 
         code, html, hdr = _http(base + "/?t=" + tok)
         page = html.decode()
-        assert code == 200 and "Copper Canvas" in page and "copperCanvas" in page
+        assert code == 200 and "KiChow Canvas" in page and "copperCanvas" in page
         assert "default-src 'none'" in hdr["Content-Security-Policy"]
         assert not re.search(r"""(src|href)\s*=\s*["']https?://""", page)          # no CDN, no external request
         assert "//cdn" not in page and "googleapis" not in page
@@ -528,7 +528,7 @@ def test_tool_resolve_open_clear():
     from PIL import Image as PImage
     im = PImage.open(png).convert("RGB")
     assert im.width == 900 and im.height > 200
-    # the focus is outlined in Copper's accent (#C8783C) in the picture the model sees
+    # the focus is outlined in KiChow's accent (#C8783C) in the picture the model sees
     raw = im.tobytes()
     accent = sum(1 for i in range(0, len(raw), 3)
                  if abs(raw[i] - 200) < 12 and abs(raw[i + 1] - 120) < 12 and abs(raw[i + 2] - 60) < 12)

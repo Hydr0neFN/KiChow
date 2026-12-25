@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-# Copper's own state (active project, recent list) must never land in the real ~/.copper
+# KiChow's own state (active project, recent list) must never land in the real ~/.kichow
 os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-dist-home-"))
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -67,7 +67,7 @@ JSONC_CASES = [
 
 
 def test_jsonc_set_get_remove_roundtrip():
-    entry = {"command": "C:\\Program Files\\Copper\\copper.exe", "args": ["serve"], "env": {"K": "ü"}}
+    entry = {"command": "C:\\Program Files\\KiChow\\copper.exe", "args": ["serve"], "env": {"K": "ü"}}
     for case in JSONC_CASES:
         key = ["context_servers" if "context_servers" in case else "mcpServers", "copper"]
         t1 = jsonc.set_value(case, key, entry)
@@ -116,7 +116,7 @@ def test_jsonc_rejects_garbage():
 
 # ── TOML (Codex) ──────────────────────────────────────────────────────────
 def test_toml_block_and_remove():
-    spec = clients.ServerSpec("C:\\Copper\\copper.exe", ["serve"], {"PYTHONPATH": "C:\\src", "A B": "x\"y"})
+    spec = clients.ServerSpec("C:\\KiChow\\copper.exe", ["serve"], {"PYTHONPATH": "C:\\src", "A B": "x\"y"})
     block = clients.toml_block("mcp_servers.copper", spec, {"startup_timeout_sec": 60})
     text = 'model = "o3"\n\n[mcp_servers.other]\ncommand = "o"\n\n' + block + "\n[profiles.x]\nmodel = \"y\"\n"
     got = clients.toml_get(text, "mcp_servers.copper")
@@ -180,7 +180,7 @@ def test_install_dry_run_writes_nothing():
 def test_install_idempotent_backup_uninstall():
     with Sandbox() as sb:
         seeds = _seed_clients(sb)
-        exe = sb.dir / "Copper" / "copper.exe"
+        exe = sb.dir / "KiChow" / "copper.exe"
         exe.parent.mkdir()
         exe.write_bytes(b"MZ")
         res = clients.install("all", launcher=str(exe))
@@ -214,7 +214,7 @@ def test_install_idempotent_backup_uninstall():
         res3 = clients.install(["codex", "claude-desktop"], launcher=str(exe2))
         assert all(c["action"] == "updated" for c in res3["changes"]), res3["changes"]
         assert seeds["codex"][0].read_text().count("[mcp_servers.copper]") == 1
-        # backup is the pre-Copper original, not overwritten by later installs
+        # backup is the pre-KiChow original, not overwritten by later installs
         assert Path(str(claude) + clients.BACKUP_SUFFIX).read_text(encoding="utf-8") == orig
         # uninstall restores the user's content exactly (Claude Desktop + Codex)
         un = clients.uninstall("all")
@@ -316,7 +316,7 @@ def test_kicad_api_toggle_in_sandbox():
             assert r["enabled"] and r["changed"], r
             d = json.loads((cfg / "kicad_common.json").read_text())
             assert d["api"]["enable_server"] is True and d["keep"] == 1
-            assert (cfg / "kicad_common.json.copper-backup").exists()
+            assert (cfg / "kicad_common.json.kichow-backup").exists()
             assert kicad_setup.set_api(True, force=True)["changed"] is False
             # lib tables get created from KiCad's templates when KiCad is installed
             try:
@@ -383,7 +383,7 @@ def test_cli_version_config_install_json():
         r = _cli("uninstall", "--client", "cursor")
         assert r.returncode == 0
         cur = sb.home / ".cursor" / "mcp.json"
-        assert not cur.exists() or "copper" not in cur.read_text()   # Copper created it, so it may be deleted
+        assert not cur.exists() or "copper" not in cur.read_text()   # KiChow created it, so it may be deleted
         r = _cli("install", "--client", "bogus")
         assert r.returncode == 2 and "bogus" in r.stdout
 
@@ -436,7 +436,7 @@ def test_manifests():
     assert srv["name"] == "io.github.claynicholson/copper" and len(srv["description"]) <= 100
     assert {p["registryType"] for p in srv["packages"]} == {"npm", "mcpb"}
     npm = json.loads((ROOT / "npm" / "package.json").read_text(encoding="utf-8"))
-    assert npm["name"] == "copper-kicad" and npm["version"] == __version__ and npm["mcpName"] == srv["name"], npm
+    assert npm["name"] == "kichow" and npm["version"] == __version__ and npm["mcpName"] == srv["name"], npm
     pk = next(p for p in srv["packages"] if p["registryType"] == "npm")
     assert pk["identifier"] == npm["name"] and pk["version"] == __version__ == srv["version"], pk
     assert "copper-kicad-mcp" in srv["repository"]["url"]
@@ -448,7 +448,7 @@ def test_manifests():
     assert pj["name"] == "copper" and pj["version"] == __version__ and mk["plugins"][0]["version"] == __version__
     mcp = json.loads((ROOT / "plugin" / ".mcp.json").read_text(encoding="utf-8"))
     assert mcp["mcpServers"]["copper"]["args"][-1] == "serve"
-    assert mcp["mcpServers"]["copper"]["command"] == "npx" and f"copper-kicad@{__version__}" in mcp["mcpServers"]["copper"]["args"]
+    assert mcp["mcpServers"]["copper"]["command"] == "npx" and f"kichow@{__version__}" in mcp["mcpServers"]["copper"]["args"]
     cx = json.loads((ROOT / "plugin" / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert len(cx["interface"]["defaultPrompt"]) <= 3
 
@@ -471,7 +471,7 @@ def test_nsis_script_flow():
     nsi = (ROOT / "installer" / "windows" / "copper.nsi").read_text(encoding="utf-8")
     pages = re.findall(r"!insertmacro MUI_PAGE_(\w+)", nsi)
     assert pages == ["WELCOME", "LICENSE", "COMPONENTS", "DIRECTORY", "INSTFILES", "FINISH"], pages
-    assert "RequestExecutionLevel user" in nsi and '$LOCALAPPDATA\\Programs\\Copper' in nsi
+    assert "RequestExecutionLevel user" in nsi and '$LOCALAPPDATA\\Programs\\KiChow' in nsi
     for client in ("claude-desktop", "claude-code", "codex", "cursor", "vscode", "windsurf", "zed", "gemini",
                    "copilot-cli"):
         assert f'AddClient "{client}"' in nsi, client
@@ -493,7 +493,7 @@ def test_one_line_installers():
 
 
 # ── regressions found by the skeptical-tester pass ───────────────────────
-LAUNCHER = r"C:\Program Files\Copper\copper.exe"
+LAUNCHER = r"C:\Program Files\KiChow\copper.exe"
 
 
 def test_utf16_config_does_not_crash_doctor_or_status():
@@ -657,11 +657,11 @@ def test_claude_config_dir_is_honoured():
 
 
 def test_uvx_cache_launch_is_not_registered():
-    # `uvx copper-kicad setup` runs from uv's cache; that path vanishes on `uv cache clean`.
+    # `uvx kichow setup` runs from uv's cache; that path vanishes on `uv cache clean`.
     assert clients._ephemeral(r"C:\Users\a\AppData\Local\uv\cache\archive-v0\Xy12\Lib\site-packages\copper_kicad")
     assert clients._ephemeral("/home/a/.cache/uv/archive-v0/abc/lib/python3.12/site-packages/copper_kicad")
-    assert not clients._ephemeral(r"C:\Users\a\AppData\Roaming\uv\tools\copper-kicad\Lib\site-packages\copper_kicad")
-    assert not clients._ephemeral(r"C:\Users\a\AppData\Local\Programs\Copper\tools\copper-kicad\Lib\site-packages")
+    assert not clients._ephemeral(r"C:\Users\a\AppData\Roaming\uv\tools\kichow\Lib\site-packages\copper_kicad")
+    assert not clients._ephemeral(r"C:\Users\a\AppData\Local\Programs\KiChow\tools\kichow\Lib\site-packages")
     st, detail = clients.inspect_entry({"command": sys.executable, "args": ["-c", "import sys; sys.path.insert(0, "
                                         "'C:\\\\nowhere\\\\gone\\\\src'); from copper_kicad.cli import main"]})
     assert st == "fail" and "moved" in detail, (st, detail)
@@ -700,7 +700,7 @@ def test_setup_does_not_preempt_kicad_settings_import():
             assert r.get("refused") and "Import settings" in r["refused"]
             r = kicad_setup.ensure_lib_tables()
             assert r.get("error") and not r["created"]
-            assert not cfg.exists(), "Copper created the new config dir before KiCad's first start"
+            assert not cfg.exists(), "KiChow created the new config dir before KiCad's first start"
             cfg.mkdir()
             assert kicad_setup.pending_migration() is None
         finally:
@@ -709,7 +709,7 @@ def test_setup_does_not_preempt_kicad_settings_import():
 
 def test_installers_survive_running_server_and_stderr():
     nsi = (ROOT / "installer" / "windows" / "copper.nsi").read_text(encoding="utf-8")
-    core = nsi[nsi.index('Section "Copper core'):nsi.index("SectionEnd", nsi.index('Section "Copper core'))]
+    core = nsi[nsi.index('Section "KiChow core'):nsi.index("SectionEnd", nsi.index('Section "KiChow core'))]
     assert core.index("Call StopRunningCopper") < core.index("tool install"), "stop the running server before uv"
     assert '\\bin\\copper.exe" version' in core, "verify the environment runs, not just that copper.exe exists"
     un = nsi[nsi.index('Section "Uninstall"'):]
@@ -815,7 +815,7 @@ def test_doctor_says_autorouting_is_missing():
     buf = io.StringIO()
     cli._print_doctor(cli.UI(buf, color=False), [doctor.Check("python", "Python", "ok"), c])
     out = buf.getvalue()
-    assert "Copper is ready" in out and "copper freerouting --install" in out.split("Copper is ready")[1], out
+    assert "KiChow is ready" in out and "kichow freerouting --install" in out.split("KiChow is ready")[1], out
     assert "Optional" not in out, out
 
 
@@ -866,7 +866,7 @@ def test_bare_copper_explains_itself_and_detects_mintty():
     with Sandbox():
         msg = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n"
         r = _cli(input=msg, timeout=60)
-        assert "serving MCP on stdio" in r.stderr and "copper --help" in r.stderr, r.stderr
+        assert "serving MCP on stdio" in r.stderr and "kichow --help" in r.stderr, r.stderr
         assert all(json.loads(ln) for ln in r.stdout.splitlines() if ln.strip())   # stdout stays pure JSON-RPC
     assert _re.search(cli._PTY_PIPE, r"\msys-1888ae32e00d56aa-pty0-from-master")
     assert _re.search(cli._PTY_PIPE, r"\cygwin-e022582115c10879-pty3-to-master")
@@ -903,13 +903,13 @@ def test_config_claude_code_works_in_both_powershells():
     j7 = ps7[ps7.index("'") + 1:ps7.rindex("'")].replace("''", "'")
     assert json.loads(j7)["args"][-1] in ("serve",) or json.loads(j7)["command"], ps7    # verbatim, valid JSON
     assert '\\"' in ps5 and '\\"' not in ps7, (ps5, ps7)
-    assert "copper install --client claude-code" in r.stdout
+    assert "kichow install --client claude-code" in r.stdout
 
 
 def test_install_with_nothing_detected_prints_exact_commands():
     with Sandbox():
         r = _cli("install", "--client", "all")
-        assert r.returncode == 0 and "copper install --client claude-desktop" in r.stdout, r.stdout
+        assert r.returncode == 0 and "kichow install --client claude-desktop" in r.stdout, r.stdout
 
 
 def test_uninstall_removes_files_copper_created_and_lists_backups():
@@ -917,7 +917,7 @@ def test_uninstall_removes_files_copper_created_and_lists_backups():
         sb.write(".gemini/settings.json", '{"theme": "x"}\n')
         assert _cli("install", "--client", "cursor,gemini,codex").returncode == 0
         assert _cli("install", "--client", "cursor").returncode == 0           # repeat keeps "created"
-        man = json.loads((sb.home / ".copper" / "clients.json").read_text(encoding="utf-8"))
+        man = json.loads((sb.home / ".kichow" / "clients.json").read_text(encoding="utf-8"))
         assert man["cursor"][str(sb.home / ".cursor" / "mcp.json")]["created"] == "dir", man
         assert "created" not in man["gemini"][str(sb.home / ".gemini" / "settings.json")]
         r = _cli("uninstall", "--json")
@@ -946,9 +946,9 @@ def test_doctor_warns_about_plugin_plus_user_server():
     with Sandbox() as sb:
         clients.install(["claude-code"])
         assert not any(c.id == "client_claude-code_dup" for c in doctor.check_clients())
-        sb.write(".claude/plugins/installed_plugins.json", json.dumps({"version": 2, "plugins": {"copper@copper": [{}]}}))
+        sb.write(".claude/plugins/installed_plugins.json", json.dumps({"version": 2, "plugins": {"kichow@kichow": [{}]}}))
         dup = [c for c in doctor.check_clients() if c.id == "client_claude-code_dup"]
-        assert dup and dup[0].status == "warn" and "claude plugin uninstall copper@copper" in dup[0].fix, dup
+        assert dup and dup[0].status == "warn" and "claude plugin uninstall kichow@kichow" in dup[0].fix, dup
 
 
 def test_mcpb_entry_point_runs_as_plain_script():
@@ -996,7 +996,7 @@ def test_build_release_detects_stale_dist():
         assert br.check(dist) == [], br.check(dist)
         info["source_sha256"] = "0" * 64
         (dist / "BUILD-INFO.json").write_text(json.dumps(info), encoding="utf-8")
-        (dist / "Copper-for-KiCad-0.9-Setup.exe").write_bytes(b"old")
+        (dist / "KiChow-for-KiCad-0.9-Setup.exe").write_bytes(b"old")
         probs = " | ".join(br.check(dist))
         assert "src/ changed" in probs and "Setup.exe was not produced" in probs, probs
 
@@ -1012,7 +1012,7 @@ def test_installer_offers_every_client_and_autorouting():
     assert fr and not fr.group(1), "Freerouting must be ticked by default"
     init = nsi[nsi.index("Function .onInit"):]
     assert 'ReadEnvStr $R3 "COPPER_HOME"' in init and "UnselectSection ${SecFreerouting}" in init
-    assert "copper install --client" in nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
+    assert "kichow install --client" in nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
 
 
 def test_one_liners_ask_before_changing_things():
@@ -1035,8 +1035,8 @@ def test_readme_commands_match_cli():
     import shlex
     from copper_kicad import cli
     text = "\n".join((ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "docs/INSTALL.md"))
-    # `npx -y copper-kicad <args>` passes <args> to the same CLI
-    text += "\n".join("`copper " + a + "`" for a in re.findall(r"npx -y copper-kicad ([a-z][^`|\n]*)", text))
+    # `npx -y kichow <args>` passes <args> to the same CLI
+    text += "\n".join("`copper " + a + "`" for a in re.findall(r"npx -y kichow ([a-z][^`|\n]*)", text))
     cmds = set(re.findall(r"`(copper [^`<]+)`", text))
     cmds |= {ln.split("#")[0].strip() for ln in re.findall(r"(?m)^(copper .+)$", text)}
     assert len(cmds) >= 8, cmds
@@ -1057,7 +1057,7 @@ def test_readme_commands_match_cli():
 
 
 def test_config_prints_a_plain_stdio_entry_for_any_client_and_rejects_unknown_names_cleanly():
-    """`copper config --client generic` used to die with a ValueError traceback: a client Copper has no installer
+    """`kichow config --client generic` used to die with a ValueError traceback: a client KiChow has no installer
     for must still get the plain stdio JSON, and a typo must be one line on stderr with exit code 2."""
     plain = _cli("config")
     assert plain.returncode == 0 and "mcpServers" in json.loads(plain.stdout), plain.stderr
@@ -1069,16 +1069,16 @@ def test_config_prints_a_plain_stdio_entry_for_any_client_and_rejects_unknown_na
 
 
 def test_canvas_command_parses_as_documented_and_calls_serve():
-    """`copper canvas [project] [--port N] [--no-open]` (README / docs/FOCUS.md) → focus.canvas.serve(project, port, launch)."""
+    """`kichow canvas [project] [--port N] [--no-open]` (README / docs/FOCUS.md) → focus.canvas.serve(project, port, launch)."""
     import shlex
     import types
     from copper_kicad import cli
     p = cli.build_parser()
     docs = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("README.md", "docs/FOCUS.md") if (ROOT / f).exists())
-    shown = {c.strip() for c in re.findall(r"`(copper canvas[^`\[<]*)`", docs)}
-    assert "copper canvas" in shown, shown                       # the docs do tell people to run it
-    for c in sorted(shown | {"copper canvas", "copper canvas --no-open", "copper canvas C:/boards/amp --port 8765 --no-open",
-                             "copper canvas ./amp/amp.kicad_pro"}):
+    shown = {c.strip() for c in re.findall(r"`(kichow canvas[^`\[<]*)`", docs)}
+    assert "kichow canvas" in shown, shown                       # the docs do tell people to run it
+    for c in sorted(shown | {"kichow canvas", "kichow canvas --no-open", "kichow canvas C:/boards/amp --port 8765 --no-open",
+                             "kichow canvas ./amp/amp.kicad_pro"}):
         a = p.parse_args(shlex.split(c)[1:])
         assert a.fn is cli.cmd_canvas, c
     a = p.parse_args(["canvas"])
@@ -1092,7 +1092,7 @@ def test_canvas_command_parses_as_documented_and_calls_serve():
             raise AssertionError(f"accepted {bad}")
         except SystemExit as e:
             assert e.code == 2
-    assert "copper canvas [project] [--port N] [--no-open]" in cli.__doc__
+    assert "kichow canvas [project] [--port N] [--no-open]" in cli.__doc__
     assert "canvas" in _cli("--help").stdout
     # the command hands exactly (project, port, launch) to the canvas; the focus package is imported only then
     calls = []
@@ -1148,11 +1148,11 @@ def test_first_use_download_counts_as_autorouting_available():
         assert "downloads on first use" in freerouting.describe(f) and "Freerouting 2.2.3" in freerouting.describe(f)
         c = doctor.check_freerouting()
         assert c.status == "ok" and c.group == "pcb" and "downloads on first use" in c.detail, c
-        assert "copper freerouting --install" in c.detail, c.detail          # still says how to pre-download
+        assert "kichow freerouting --install" in c.detail, c.detail          # still says how to pre-download
         buf = io.StringIO()
         cli._print_doctor(cli.UI(buf, color=False), [doctor.Check("python", "Python", "ok"), c])
         out = buf.getvalue()
-        assert "Copper is ready" in out and "not installed yet" not in out and "downloads on first use" in out, out
+        assert "KiChow is ready" in out and "not installed yet" not in out and "downloads on first use" in out, out
         freerouting._backend = lambda: FakeFr({"java": "/j", "java_version": "25", "freerouting_jar": "/x/fr.jar",
                                                "freerouting_version": "2.2.3", "ready": True})
         f = freerouting.find()
@@ -1174,7 +1174,7 @@ def test_marketplaces_carry_codex_policy():
     from copper_kicad import __version__
     cl = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     ag = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
-    assert ag["interface"] == {"displayName": "Copper for KiCad"} and ag["name"] == cl["name"] == "copper"
+    assert ag["interface"] == {"displayName": "KiChow"} and ag["name"] == cl["name"] == "copper"
     for mk in (cl, ag):
         pl = mk["plugins"][0]
         assert pl["policy"] == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}, pl

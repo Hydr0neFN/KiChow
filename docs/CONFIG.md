@@ -1,7 +1,7 @@
-# Copper configuration
+# KiChow configuration
 
-Copper has one settings loader (`src/copper_kicad/config.py`). Everything that could be an assumption about a
-vendor is a key in it. With no config file at all Copper uses LCSC parts and the JLCPCB fab profile.
+KiChow has one settings loader (`src/copper_kicad/config.py`). Everything that could be an assumption about a
+vendor is a key in it. With no config file at all KiChow uses LCSC parts and the JLCPCB fab profile.
 
 ## Layers
 
@@ -10,12 +10,12 @@ Later layers win. Objects merge key by key; lists and plain values replace.
 | # | Layer | Where | Scope |
 |---|---|---|---|
 | 1 | built-in defaults | `config.DEFAULTS` | everyone |
-| 2 | user file | `$COPPER_HOME/config.json` (default `~/.copper/config.json`) | every project on this machine |
+| 2 | user file | `$COPPER_HOME/config.json` (default `~/.kichow/config.json`) | every project on this machine |
 | 3 | project file | `<project>/.copper/config.json` | one design; travels with the project folder |
 | 4 | call arguments | `provider=` on the `parts_*` tools, `profile=` on `fab_export`, `fab=` on `project_create` | one call |
 
 `copper_status` and `project_summary` show the result under `config`: the active parts providers, the fab profile
-and the files that set them. `copper doctor` has a *Copper config* line.
+and the files that set them. `kichow doctor` has a *KiChow config* line.
 
 ## Keys
 
@@ -78,7 +78,7 @@ A broken config never crashes a tool. It raises `BAD_CONFIG` with the file, the 
 error) and a fix, for example:
 
 ```
-bad Copper config C:\Users\me\.copper\config.json, line 3: 'parts.providers' must be a non-empty list of provider
+bad KiChow config C:\Users\me\.kichow\config.json, line 3: 'parts.providers' must be a non-empty list of provider
 names, e.g. ["local", "kicad"] (got "local")
 fix: set "providers" to a non-empty list of provider names, e.g. ["local", "kicad"]
 ```
@@ -88,8 +88,8 @@ keys.
 
 A file can also parse and still not work: a provider name nothing provides, a provider module that does not load, a
 fab profile that does not exist, a catalogue file that is missing or unreadable. Those are listed under
-`config.problems` in `copper_status` and `project_summary`, both tools put "fix the Copper config first: …" in `next`,
-`copper doctor` warns, and the tool that needs the missing thing fails with `UNKNOWN_PROVIDER`,
+`config.problems` in `copper_status` and `project_summary`, both tools put "fix the KiChow config first: …" in `next`,
+`kichow doctor` warns, and the tool that needs the missing thing fails with `UNKNOWN_PROVIDER`,
 `UNKNOWN_FAB_PROFILE`, `PROVIDER_LOAD_FAILED` or `BAD_CATALOGUE` and the names that do exist. Until it is fixed
 `project_summary` reports no sourcing percentage, because which field counts as the part number is not known.
 
@@ -104,6 +104,6 @@ JSON data and are safe to ship inside a project (`<project>/.copper/fabs/`).
 
 | Setting | Used by |
 |---|---|
-| `parts.providers` | `parts_search`, `parts_get`, `parts_import`, `parts_source_bom`, `parts_alternatives`, `sch_apply` place by `spec` / `part`, `design_review` sourcing, `copper doctor` network probes |
+| `parts.providers` | `parts_search`, `parts_get`, `parts_import`, `parts_source_bom`, `parts_alternatives`, `sch_apply` place by `spec` / `part`, `design_review` sourcing, `kichow doctor` network probes |
 | `parts.policy.part_field` | which field counts as the part number in `project_summary`, `design_review`, and in BOMs of profiles that do not fix one |
 | `fab.profile` | `fab_export`, `project_create` (rules of a new project), `pcb_setup(rules='fab')` and its first-time default, `verify` hint text, `export(kind='gerbers' / 'drill' / 'bom' / 'ipc2581')` |

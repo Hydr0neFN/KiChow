@@ -1,9 +1,9 @@
 ---
 name: design-review
-description: Expert engineering review of a KiCad schematic and PCB with Copper before ordering — power tree, decoupling, USB-C, ESD, crystals, resets/straps, pull-ups, thermal, DFM against the fab profile's rules (JLCPCB by default). Use when the user asks to "review", "check", "sanity check" or "is this ready to order" for a board, or after finishing a design and before fab output.
+description: Expert engineering review of a KiCad schematic and PCB with KiChow before ordering — power tree, decoupling, USB-C, ESD, crystals, resets/straps, pull-ups, thermal, DFM against the fab profile's rules (JLCPCB by default). Use when the user asks to "review", "check", "sanity check" or "is this ready to order" for a board, or after finishing a design and before fab output.
 ---
 
-# Design review with Copper
+# Design review with KiChow
 
 ERC and DRC show that the design is *self-consistent*. A review checks whether it will *work*. Run the
 automated passes first, then work through the checklist yourself, reading datasheets where needed.
@@ -58,7 +58,7 @@ automated passes first, then work through the checklist yourself, reading datash
   `VCC`/`VDD` rail names; rails without a min / typ / max note; sheets without a standard-parts note; passives with
   no package; discrete transistors without the envelope circle; package-shaped or unfilled IC symbols; test points
   without an expected reading; unexplained floating inputs; multi-sheet designs without inter-sheet references or
-  with circuitry on the root sheet; crammed sheets. The wiring checks skip a sheet still exactly as Copper's layout
+  with circuitry on the root sheet; crammed sheets. The wiring checks skip a sheet still exactly as KiChow's layout
   engine drew it.
 - By eye, on the render: can each block be recognised in a blink? Flow left to right? Groups separated by
   whitespace and titled? Direction arrows on bidirectional and RF paths? Circuit common, chassis and earth kept
@@ -83,4 +83,4 @@ automated passes first, then work through the checklist yourself, reading datash
 ## 4. Report format
 
 Group findings as **Blockers / Should fix / Nice to have**. Give each one a location (ref, net or x,y) and the
-exact Copper call or edit that fixes it. End with a verdict: *Ready to order* or *Not yet (N blockers)*.
+exact KiChow call or edit that fixes it. End with a verdict: *Ready to order* or *Not yet (N blockers)*.

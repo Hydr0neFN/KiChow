@@ -1,4 +1,4 @@
-"""Fab profiles: everything Copper knows about a PCB manufacturer, as data.
+"""Fab profiles: everything KiChow knows about a PCB manufacturer, as data.
 
 A profile is one JSON file. Lookup order for a name (first hit wins):
 

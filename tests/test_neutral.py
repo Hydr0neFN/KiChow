@@ -1,4 +1,4 @@
-"""Neutrality tests: Copper is not locked to a parts vendor, a PCB fab, an MCP client or a model.
+"""Neutrality tests: KiChow is not locked to a parts vendor, a PCB fab, an MCP client or a model.
 
     python tests/test_neutral.py            (KiCad's Python or any Python 3.10+ with KiCad installed)
 
@@ -475,12 +475,12 @@ def test_jlcpcb_profile_reproduces_the_previous_hard_coded_rules():
     assert rules.PRESETS["relaxed"]["min_track"] == 0.2 and "nope" not in rules.PRESETS and rules.PRESETS.get("nope") is None
     assert rules.default_preset() == "jlc" and {"fab", "jlc", "jlc_advanced", "relaxed", "pcbway", "oshpark", "generic"} <= set(rules.preset_names())
     dru = rules.dru_rules("jlc")
-    assert '(rule "Copper jlc: track width"' in dru and "(constraint track_width (min 0.127mm))" in dru and "annular_width (min 0.15mm)" in dru
+    assert '(rule "KiChow jlc: track width"' in dru and "(constraint track_width (min 0.127mm))" in dru and "annular_width (min 0.15mm)" in dru
     e = raises("BAD_ARGUMENT", rules.dru_rules, "nope")
     assert "fab" in e.fix and "pcbway" in e.fix
     new_home({"fab": {"profile": "pcbway"}})
     assert rules.default_preset() == "pcbway" and rules.preset_rules("fab")["min_track"] == 0.15
-    assert '(rule "Copper pcbway: track width"' in rules.dru_rules("pcbway")
+    assert '(rule "KiChow pcbway: track width"' in rules.dru_rules("pcbway")
     assert rules.preset_rules("pcbway_advanced")["min_track"] == 0.1
     new_home()
 
@@ -604,7 +604,7 @@ def test_project_create_and_design_rules_derive_from_the_fab_profile():
     assert (r["min_track_width"], r["min_clearance"], r["min_copper_edge_clearance"], r["min_via_annular_width"]) == (0.127, 0.127, 0.381, 0.1016), r
     assert json.loads(config.project_file(po).read_text(encoding="utf-8")) == {"fab": {"profile": "oshpark"}}
     dru = (po.dir / "osh4.kicad_dru").read_text(encoding="utf-8")
-    assert '(rule "Copper oshpark: track width"' in dru and "JLC" not in dru, dru[:300]
+    assert '(rule "KiChow oshpark: track width"' in dru and "JLC" not in dru, dru[:300]
     assert rules.default_preset(po) == "oshpark" and FP.active(po)["name"] == "oshpark" and FP.active(pa)["name"] == "jlcpcb"
     new_home({"fab": {"profile": "generic"}})                                           # the user's default fab reaches new projects
     g = project_info.create_project("gen2", str(_TMP / "proj"), None, [30, 20])
@@ -804,7 +804,7 @@ def test_config_that_parses_but_cannot_work_is_reported_not_papered_over():
     for cfg, word in (({"parts": {"providers": ["digikey", "kicad"]}}, "unknown parts provider 'digikey'"),
                       ({"parts": {"providers": ["kicad"]}, "fab": {"profile": "seeed"}}, "unknown fab profile 'seeed'"),
                       ({"parts": {"providers": ["local", "kicad"], "catalogue": "nope.csv"}}, "nope.csv"),
-                      ('{"parts": {"providers": ["kicad"],}}', "bad Copper config")):
+                      ('{"parts": {"providers": ["kicad"],}}', "bad KiChow config")):
         new_home(cfg)
         pr = _CLEAN[0]
         d = config.describe(pr)
@@ -812,11 +812,11 @@ def test_config_that_parses_but_cannot_work_is_reported_not_papered_over():
         assert word in msg, (cfg, d)
         st = registry.call_tool("copper_status", {})
         line, sc = st["content"][0]["text"].splitlines()[0], st["structuredContent"]
-        assert sc["next"].startswith("fix the Copper config first") and word in sc["next"], sc["next"]
+        assert sc["next"].startswith("fix the KiChow config first") and word in sc["next"], sc["next"]
         assert "CONFIG " in line and line.count(word) == 1, line          # said once, not twice
         sm = registry.call_tool("project_summary", {"project": str(pr.dir)})
         text = json.dumps(sm["structuredContent"], ensure_ascii=False) + sm["content"][0]["text"]
-        assert sm["structuredContent"]["next"][0].startswith("fix the Copper config first"), sm["structuredContent"]["next"]
+        assert sm["structuredContent"]["next"][0].startswith("fix the KiChow config first"), sm["structuredContent"]["next"]
         assert "sourced_pct" not in sm["structuredContent"] and "LCSC" not in text, text[:400]
         assert doctor.check_config().status in ("warn", "fail"), doctor.check_config()
         if word == "nope.csv":
@@ -845,7 +845,7 @@ def test_ignored_project_provider_code_is_the_first_problem_shown():
 
 def test_a_misbehaving_third_party_provider_is_named_never_an_internal_error():
     """Provider code is not ours: an exception or a malformed record must come back as PROVIDER_FAILED (or be
-    skipped with a note), never as INTERNAL 'this is a Copper bug'."""
+    skipped with a note), never as INTERNAL 'this is a KiChow bug'."""
     new_home({"parts": {"providers": ["weird", "boom", "kicad"], "provider_paths": ["prov/boom.py"]}},
              {"prov/boom.py": BOOM_PROVIDER})
     with no_network():
@@ -859,7 +859,7 @@ def test_a_misbehaving_third_party_provider_is_named_never_an_internal_error():
                            ("sch_apply", {"ops": [{"op": "place", "part": "X1", "provider": "weird"}], "dry_run": True})):
             e = call(tool, **args)
             assert e.get("error") in ("PROVIDER_FAILED", "PART_NOT_FOUND", "NO_SYMBOL"), (tool, args, e)
-            assert "Copper bug" not in json.dumps(e), e
+            assert "KiChow bug" not in json.dumps(e), e
         a = call("parts_alternatives", target="X1", provider="weird")
         assert a.get("alternatives") == [] and "error" not in a, a
         # a spec still gets placed by the next provider, with the failure in the warnings

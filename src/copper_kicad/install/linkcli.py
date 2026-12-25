@@ -1,4 +1,4 @@
-"""Terminal front ends for `copper link` and the KiCad-transition step of `copper setup`.
+"""Terminal front ends for `kichow link` and the KiCad-transition step of `kichow setup`.
 
 Kept out of ``cli.py`` so that file stays a thin argument parser. Every function takes the ``UI`` object
 from ``cli`` and returns a process exit code (or the data the wizard needs).
@@ -14,9 +14,9 @@ GITHUB = "github"
 STATE_MARK = {"connected": "ok", "broken": "fail", "found": "warn", "not-found": "skip"}
 
 
-# ── copper link ───────────────────────────────────────────────────────────
+# ── kichow link ───────────────────────────────────────────────────────────
 def _split_targets(names: list[str]) -> tuple[list[str], bool]:
-    """(client ids, github?) from the words after `copper link`. Raises ValueError for unknown words."""
+    """(client ids, github?) from the words after `kichow link`. Raises ValueError for unknown words."""
     from . import clients
     apps_, gh = [], False
     for raw in names:
@@ -55,11 +55,11 @@ def print_status(ui, st: dict):
     g = st["github"]
     ui.line("ok" if g["linked"] else "skip", "GitHub", g["detail"], width=20)
     if not g["linked"]:
-        ui.p(f"     {' ' * 20} {ui.dim('copper link github')}")
+        ui.p(f"     {' ' * 20} {ui.dim('kichow link github')}")
     s = st["store"]
     ui.p()
     ui.p("   " + ui.dim(f"Token store: {s['name']}" + ("" if s["available"] else " (GitHub can still be linked through the gh CLI)")))
-    ui.p("   " + ui.dim("Copper never sees a password and does not link AI-vendor accounts: each app keeps its own login."))
+    ui.p("   " + ui.dim("KiChow never sees a password and does not link AI-vendor accounts: each app keeps its own login."))
 
 
 def _print_connect(ui, res: dict) -> bool:
@@ -79,8 +79,8 @@ def _print_connect(ui, res: dict) -> bool:
             ui.line("info", name, f"would be {ch['action']} in {ch['path']}", width=20)
         elif vs and not vs[0]["ok"]:
             ok = False
-            ui.line("fail", name, f"registered, but Copper does not start ({vs[0]['stage']}): {vs[0]['detail']}",
-                    "copper doctor", width=20)
+            ui.line("fail", name, f"registered, but KiChow does not start ({vs[0]['stage']}): {vs[0]['detail']}",
+                    "kichow doctor", width=20)
         else:
             verb = {"added": "connected", "updated": "reconnected", "unchanged": "already connected"}.get(ch["action"], ch["action"])
             ui.line("ok", name, verb + (f" · {vs[0]['detail']}" if vs else "") + f" — {ch['path']}", width=20)
@@ -102,7 +102,7 @@ def link_github(ui, interactive: bool = True, allow_weak_store: bool = False) ->
         ui.p()
         ui.p(f"   Open {ui.accent(info['verification_uri'])} and enter this code:")
         ui.p(f"       {ui.bold(info['user_code'])}")
-        ui.p("   " + ui.dim("Waiting for you to finish on GitHub… (Ctrl+C cancels; Copper never sees your password)"))
+        ui.p("   " + ui.dim("Waiting for you to finish on GitHub… (Ctrl+C cancels; KiChow never sees your password)"))
 
     av = github.available()
     ui.p("   " + ui.dim(av["explain"]))
@@ -153,11 +153,11 @@ def cmd_link(args, ui, interactive: bool) -> int:
         return 1 if (args.verify and broken) else 0
 
     if args.all and not args.unlink:
-        # `copper link --all` means "connect everything found". It used to fall into the unlink branch
+        # `kichow link --all` means "connect everything found". It used to fall into the unlink branch
         # below and remove every connection (and the GitHub link) without being asked to.
         ids += [c.id for c in clients.resolve_names("all") if c.id not in ids]
         if not ids and not gh:
-            ui.p("   " + ui.dim("No AI client found on this computer. Name one to connect it anyway: copper link cursor"))
+            ui.p("   " + ui.dim("No AI client found on this computer. Name one to connect it anyway: kichow link cursor"))
             return 0
     if args.unlink:
         if args.all:
@@ -179,7 +179,7 @@ def cmd_link(args, ui, interactive: bool) -> int:
                     clients.BY_ID[ch["client"]].name, f"{ch['action']} — {ch['path']}"
                     + (f": {ch['detail']}" if ch["action"] == "error" and ch.get("detail") else ""), width=20)
         if ids and not (out.get("apps") or {}).get("changes"):
-            ui.p("   Copper was not connected to those clients.")
+            ui.p("   KiChow was not connected to those clients.")
         for b in (out.get("apps") or {}).get("backups", []):
             ui.p(f"   {ui.dim('backup kept:')} {b}")
         if "github" in out:
@@ -190,7 +190,7 @@ def cmd_link(args, ui, interactive: bool) -> int:
 
     # ── link ──
     if not ids and not gh:
-        # bare `copper link`: show everything, then connect every client found with one answer
+        # bare `kichow link`: show everything, then connect every client found with one answer
         st = link_status()
         found = [a for a in st["apps"] if a["state"] in ("found", "broken")]
         if args.json and not args.yes:
@@ -203,16 +203,16 @@ def cmd_link(args, ui, interactive: bool) -> int:
         if not found:
             if not args.json:
                 none_at_all = not any(a["state"] != "not-found" for a in st["apps"])
-                ui.p("   " + (ui.dim("No AI client found. Install one, or name it: copper link claude-desktop") if none_at_all
-                              else ui.dim("Every AI client found is connected. Check them with: copper link --verify")))
+                ui.p("   " + (ui.dim("No AI client found. Install one, or name it: kichow link claude-desktop") if none_at_all
+                              else ui.dim("Every AI client found is connected. Check them with: kichow link --verify")))
                 ui.p()
             return 0
         names = ", ".join(a["name"] for a in found)
         # At a terminal Enter means yes. With piped or closed input nothing is connected unless the answer
         # really is "y" (or --yes was given): a script must not change client configs by accident.
-        if not args.yes and not ui.ask(f"Connect Copper to {names}?", interactive):
+        if not args.yes and not ui.ask(f"Connect KiChow to {names}?", interactive):
             if not interactive:
-                ui.p("   " + ui.dim("Nothing changed. To connect without being asked: ") + ui.accent("copper link --yes"))
+                ui.p("   " + ui.dim("Nothing changed. To connect without being asked: ") + ui.accent("kichow link --yes"))
             return 0
         ids = [a["id"] for a in found]
     rc = 0
@@ -243,9 +243,9 @@ def cmd_link(args, ui, interactive: bool) -> int:
     return rc
 
 
-# ── copper setup: KiCad transition (terminal) ─────────────────────────────
+# ── kichow setup: KiCad transition (terminal) ─────────────────────────────
 def choose_kicad(ui, yes) -> None:
-    """Several KiCad versions installed: ask which one Copper should drive."""
+    """Several KiCad versions installed: ask which one KiChow should drive."""
     from ..kicad import env
     from . import kicad_import, prefs
     lst = [i for i in env.installs() if i.cli]
@@ -256,13 +256,13 @@ def choose_kicad(ui, yes) -> None:
     for n, i in enumerate(lst, 1):
         ui.p(f"     {n}. KiCad {i.full_version or i.version}  {ui.dim(str(i.root))}" + ("  ← default" if i.root == cur.root else ""))
     if yes is not None:
-        ui.line("info", "KiCad", f"using {cur.full_version or cur.version} (the default; change with `copper setup`)")
+        ui.line("info", "KiCad", f"using {cur.full_version or cur.version} (the default; change with `kichow setup`)")
         return
     d = next((n for n, i in enumerate(lst, 1) if i.root == cur.root), 1)
-    pick = lst[ui.choose(f"Which one should Copper use? [1-{len(lst)}, Enter = {d}]", len(lst), d) - 1]
+    pick = lst[ui.choose(f"Which one should KiChow use? [1-{len(lst)}, Enter = {d}]", len(lst), d) - 1]
     if pick.root != cur.root or prefs.get("kicad_version"):
         kicad_import.choose_install(pick.full_version or pick.version)
-    ui.line("ok", "KiCad", f"Copper will use {pick.full_version or pick.version}")
+    ui.line("ok", "KiCad", f"KiChow will use {pick.full_version or pick.version}")
 
 
 def import_step(ui, yes, only: str | None = None, source: str | None = None, no_libs: bool = False,
@@ -286,7 +286,7 @@ def import_step(ui, yes, only: str | None = None, source: str | None = None, no_
             ui.p(f"     {n}. KiCad {v}  {ui.dim(str(c['sym']['libs']) + ' symbol / ' + str(c['fp']['libs']) + ' footprint libraries')}"
                  + ("  ← current" if v == disc["target"] else ""))
         d = srcs.index(src) + 1 if src in srcs else 1
-        src = srcs[ui.choose(f"Which settings should Copper use? [1-{len(srcs)}, Enter = {d}]", len(srcs), d) - 1]
+        src = srcs[ui.choose(f"Which settings should KiChow use? [1-{len(srcs)}, Enter = {d}]", len(srcs), d) - 1]
     try:
         pl = K.plan(src)
     except ValueError as e:
@@ -337,13 +337,13 @@ def import_step(ui, yes, only: str | None = None, source: str | None = None, no_
                 held.append(iid)
         else:
             ui.p(f"   {ui.accent('•')} {ui.bold(label)}  {ui.dim(it['found'])}")
-            tag = "KiCad setting, backed up first" if it["modifies_kicad"] else "Copper only"
+            tag = "KiCad setting, backed up first" if it["modifies_kicad"] else "KiChow only"
             want = ui.ask(f"  {it['action'][0].upper() + it['action'][1:]}? {ui.dim('· ' + tag)}", it["default"])
         choices[iid] = want
     if held:
         frm = f" --from {pl['source']}" if pl["source"] and pl["source"] != pl["target"] else ""
-        ui.p("   " + ui.dim("To bring those along: ") + ui.accent("copper setup") + ui.dim(" (asks about each), or ")
-             + ui.accent(f"copper setup --yes{frm} --import " + ",".join(held)))
+        ui.p("   " + ui.dim("To bring those along: ") + ui.accent("kichow setup") + ui.dim(" (asks about each), or ")
+             + ui.accent(f"kichow setup --yes{frm} --import " + ",".join(held)))
     if not any(choices.values()):
         return {"results": {}, "changed": [], "run": None}
     res = K.apply(choices, source=pl["source"])
@@ -370,7 +370,7 @@ def import_step(ui, yes, only: str | None = None, source: str | None = None, no_
             ui.line("ok" if not r.get("unresolved") else "warn", label, "; ".join(bits) or "nothing needed changing")
     if res["changed"]:
         ui.p("   " + ui.dim(f"{len(res['changed'])} {'file' if len(res['changed']) == 1 else 'files'} changed; originals are saved. Put everything back with: ")
-             + ui.accent("copper setup --undo"))
+             + ui.accent("kichow setup --undo"))
     return res
 
 
@@ -396,20 +396,20 @@ def cmd_undo(ui, run_id: str | None = None, force: bool = False, dry_run: bool =
     for n in r.get("notes") or []:
         ui.line("info", "note", n, width=10)
     for k in r["kept"]:
-        ui.line("warn", "left alone", f"{k['path']} — {k['why']}", "copper setup --undo --force   (overwrites it)", width=10)
+        ui.line("warn", "left alone", f"{k['path']} — {k['why']}", "kichow setup --undo --force   (overwrites it)", width=10)
     ui.p()
     ui.p("   " + ui.dim(r["detail"]))
     ui.p()
     return 0 if not r["kept"] else 1
 
 
-# ── copper uninstall --accounts / --purge ─────────────────────────────────
+# ── kichow uninstall --accounts / --purge ─────────────────────────────────
 PURGE_NAMES = ("tools", "cache", "focus", "focus-cache", "logs", "kicad-import", "state.json", "clients.json",
                "links.json", "prefs.json", "update.json", "onboard.json", "credentials.bin", "credentials.key")
 
 
 def purge(dry_run: bool = False) -> dict:
-    """Delete only the names Copper creates inside its data folder; anything else stays and is listed."""
+    """Delete only the names KiChow creates inside its data folder; anything else stays and is listed."""
     import shutil
     from . import clients
     home = clients.copper_home()
@@ -419,8 +419,8 @@ def purge(dry_run: bool = False) -> dict:
             if p.name == "kicad-import" and _open_imports():
                 # the backups in there are the only copies of KiCad files an import replaced
                 left.append(str(p))
-                held.append(f"{p} holds the originals of KiCad settings that `copper setup` changed "
-                            f"({_open_imports()} import(s) not undone). Run `copper setup --undo` first, or delete "
+                held.append(f"{p} holds the originals of KiCad settings that `kichow setup` changed "
+                            f"({_open_imports()} import(s) not undone). Run `kichow setup --undo` first, or delete "
                             "the folder yourself if you want to keep the imported settings.")
                 continue
             if p.name in PURGE_NAMES:

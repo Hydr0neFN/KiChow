@@ -127,7 +127,7 @@ wheels = [
 ]
 
 [[package]]
-name = "copper-kicad"
+name = "kichow"
 version = "1.1.1"
 source = { editable = "." }
 dependencies = [

@@ -1,19 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.claynicholson/copper",
-  "title": "Copper for KiCad",
+  "title": "KiChow",
   "description": "Design orderable KiCad boards: schematic, parts sourcing, PCB, ERC/DRC, renders, fab files.",
   "version": "1.1.1",
-  "websiteUrl": "https://coppereda.com",
+  "websiteUrl": "https://github.com/Hydr0neFN/KiChow",
   "repository": {
-    "url": "https://github.com/claynicholson/copper-kicad-mcp",
+    "url": "https://github.com/Hydr0neFN/KiChow",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "copper-kicad",
+      "identifier": "kichow",
       "version": "1.1.1",
       "runtimeHint": "npx",
       "transport": {
@@ -33,14 +33,14 @@
         },
         {
           "name": "COPPER_PYTHON",
-          "description": "Python 3.10+ to run Copper on; leave unset to use KiCad's bundled Python.",
+          "description": "Python 3.10+ to run KiChow on; leave unset to use KiCad's bundled Python.",
           "isRequired": false
         }
       ]
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/claynicholson/copper-kicad-mcp/releases/download/v1.1.1/copper-1.1.1.mcpb",
+      "identifier": "https://github.com/Hydr0neFN/KiChow/releases/download/v1.1.1/copper-1.1.1.mcpb",
       "version": "1.1.1",
       "fileSha256": "6f6dd3225834e71cd3dbd78575fc4c00540871595f310638c3c321e126dec19c",
       "transport": {

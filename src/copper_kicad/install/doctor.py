@@ -1,6 +1,6 @@
-"""`copper doctor` — every check that decides whether Copper will work.
+"""`kichow doctor` — every check that decides whether KiChow will work.
 
-Used by the CLI (``copper doctor [--json]``), the installer's Finish page and
+Used by the CLI (``kichow doctor [--json]``), the installer's Finish page and
 the ``copper_status`` tool (``run(fast=True, network=False)`` is cheap enough
 to call on every status request).
 
@@ -73,7 +73,7 @@ def check_python() -> Check:
     ok = v >= (3, 10)
     return Check("python", "Python", "ok" if ok else "fail",
                  f"{platform.python_implementation()} {platform.python_version()} ({sys.executable})",
-                 None if ok else "Copper needs Python 3.10+; reinstall with `uv tool install --python 3.12 copper-kicad`")
+                 None if ok else "KiChow needs Python 3.10+; reinstall with `uv tool install --python 3.12 kichow`")
 
 
 def check_pillow() -> Check:
@@ -83,13 +83,13 @@ def check_pillow() -> Check:
         return Check("pillow", "Pillow (image rendering)", "ok", f"Pillow {PIL.__version__}")
     except Exception as e:  # noqa: BLE001
         return Check("pillow", "Pillow (image rendering)", "fail", f"{type(e).__name__}: {e}",
-                     "install Pillow into Copper's environment: `uv tool install --reinstall copper-kicad`")
+                     "install Pillow into KiChow's environment: `uv tool install --reinstall kichow`")
 
 
 def check_copper() -> Check:
     from .clients import _installed_in_site_packages, _package_dir
     where = _package_dir()
-    return Check("copper", "Copper", "ok", f"copper-kicad {__version__} — "
+    return Check("copper", "KiChow", "ok", f"kichow {__version__} — "
                  f"{'installed' if _installed_in_site_packages() else 'source checkout'} at {where}")
 
 
@@ -116,7 +116,7 @@ def check_kicad(fast: bool = False) -> list[Check]:
     # health check must not create (or re-save) the user's KiCad settings
     import shutil as _sh
     import tempfile
-    probe_cfg = tempfile.mkdtemp(prefix="copper-kicad-probe-")
+    probe_cfg = tempfile.mkdtemp(prefix="kichow-probe-")
     try:
         r = subprocess.run([str(inst.cli), "version"], capture_output=True, text=True, timeout=60,
                            creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=probe_cfg))
@@ -178,7 +178,7 @@ def check_lib_tables() -> Check:
             if libs and len(missing) > len(libs) // 2:
                 return Check("lib_tables", "Global library tables", "fail",
                              f"{len(missing)}/{len(libs)} symbol libraries point at missing files (e.g. {missing[0]})",
-                             "run `copper setup` (repairs the tables) or library(action='repair')")
+                             "run `kichow setup` (repairs the tables) or library(action='repair')")
         except Exception:  # noqa: BLE001
             pass
         return Check("lib_tables", "Global library tables", "ok", detail)
@@ -191,7 +191,7 @@ def check_lib_tables() -> Check:
     if prev is not None:
         return Check("lib_tables", "Global library tables", "warn",
                      f"KiCad has not been started since the upgrade; its KiCad {prev.name} settings are not imported yet",
-                     f"start KiCad once and accept 'Import settings from KiCad {prev.name}', then `copper setup`")
+                     f"start KiCad once and accept 'Import settings from KiCad {prev.name}', then `kichow setup`")
     try:
         from ..kicad import env
         share = env.kicad().share
@@ -200,11 +200,11 @@ def check_lib_tables() -> Check:
         has_template = False
     if has_template:
         return Check("lib_tables", "Global library tables", "warn",
-                     f"missing in {s['config_dir']} ({missing}) — KiCad's first-run setup never ran; Copper reads "
-                     "KiCad's default tables meanwhile, but the KiCad GUI will not see Copper-added libraries",
-                     "run `copper setup` (creates them from KiCad's defaults)")
+                     f"missing in {s['config_dir']} ({missing}) — KiCad's first-run setup never ran; KiChow reads "
+                     "KiCad's default tables meanwhile, but the KiCad GUI will not see KiChow-added libraries",
+                     "run `kichow setup` (creates them from KiCad's defaults)")
     return Check("lib_tables", "Global library tables", "fail", f"missing: {missing}",
-                 "run `copper setup` (creates them from KiCad's defaults)")
+                 "run `kichow setup` (creates them from KiCad's defaults)")
 
 
 def check_api() -> Check:
@@ -216,8 +216,8 @@ def check_api() -> Check:
     if s.get("enabled"):
         return Check("kicad_api", "KiCad IPC API", "ok", f"enabled in {s['path']} (live PCB edits while KiCad is open)",
                      group="optional")
-    return Check("kicad_api", "KiCad IPC API", "warn", "disabled — Copper edits closed files only",
-                 "close KiCad, then `copper kicad-api enable` (or Preferences → Plugins → Enable KiCad API)", "optional")
+    return Check("kicad_api", "KiCad IPC API", "warn", "disabled — KiChow edits closed files only",
+                 "close KiCad, then `kichow kicad-api enable` (or Preferences → Plugins → Enable KiCad API)", "optional")
 
 
 _BLOCKED = (401, 403, 407, 429)   # the host answered but refuses us: the feature will not work
@@ -225,7 +225,7 @@ _BLOCKED = (401, 403, 407, 429)   # the host answered but refuses us: the featur
 
 def _headers(name: str) -> dict:
     """The headers the real client sends, so a probe sees what an import would."""
-    h = {"User-Agent": f"copper-kicad/{__version__} doctor"}
+    h = {"User-Agent": f"kichow/{__version__} doctor"}
     if name.startswith("easyeda"):
         try:
             from ..parts import common as pc
@@ -289,7 +289,7 @@ def _probe_easyeda(timeout) -> Check:
 
 
 def _config_view() -> dict:
-    """Active parts providers + fab profile from the Copper config ($COPPER_HOME/config.json); never raises."""
+    """Active parts providers + fab profile from the KiChow config ($COPPER_HOME/config.json); never raises."""
     try:
         from .. import config
         return config.describe(None)
@@ -300,16 +300,16 @@ def _config_view() -> dict:
 def check_config() -> Check:
     c = _config_view()
     if c.get("error"):
-        return Check("config", "Copper config", "fail", str(c.get("message") or c["error"]), c.get("fix"), "core")
+        return Check("config", "KiChow config", "fail", str(c.get("message") or c["error"]), c.get("fix"), "core")
     if c.get("problems"):
         p = c["problems"][0]
-        return Check("config", "Copper config", "warn", str(p.get("message")), p.get("fix"), "core")
+        return Check("config", "KiChow config", "warn", str(p.get("message")), p.get("fix"), "core")
     files = c.get("config_files") or []
     detail = (f"parts providers: {', '.join(c.get('parts_providers') or [])}; fab profile: {c.get('fab_profile')}"
               + (f" (from {', '.join(files)})" if files else " (built-in defaults)"))
     if c.get("warnings"):
-        return Check("config", "Copper config", "warn", detail + " — " + "; ".join(c["warnings"]), None, "core")
-    return Check("config", "Copper config", "ok", detail, None, "core")
+        return Check("config", "KiChow config", "warn", detail + " — " + "; ".join(c["warnings"]), None, "core")
+    return Check("config", "KiChow config", "ok", detail, None, "core")
 
 
 def check_network(timeout=4.0) -> list[Check]:
@@ -335,8 +335,8 @@ def check_clients() -> list[Check]:
         detected = any(e["detected"] for e in es)
         if not reg:
             if detected:
-                out.append(Check(f"client_{cid}", c.name, "warn", "installed but Copper is not registered",
-                                 f"copper install --client {cid}", "clients"))
+                out.append(Check(f"client_{cid}", c.name, "warn", "installed but KiChow is not registered",
+                                 f"kichow install --client {cid}", "clients"))
             continue
         worst = "ok"
         for e in reg:
@@ -347,15 +347,15 @@ def check_clients() -> list[Check]:
         detail = "; ".join(f"{Path(e['path']).name}: {e['detail']}" for e in reg)
         broken = [e for e in reg if e["entry"] is None and e["status"] == "fail"]   # unreadable / invalid file
         fix = (None if worst == "ok" else
-               f"repair {broken[0]['path']} (see detail), then `copper install --client {cid}`" if broken else
-               f"copper install --client {cid}")
+               f"repair {broken[0]['path']} (see detail), then `kichow install --client {cid}`" if broken else
+               f"kichow install --client {cid}")
         out.append(Check(f"client_{cid}", c.name, worst, detail, fix, "clients"))
     dup = _claude_code_plugin_duplicate(by_client.get("claude-code", []))
     if dup:
         out.append(dup)
     if not out:
         out.append(Check("clients", "AI clients", "warn", "no supported AI client found or registered",
-                         "install your AI app, then `copper install --client <id>` (claude-desktop, claude-code, "
+                         "install your AI app, then `kichow install --client <id>` (claude-desktop, claude-code, "
                          "codex, cursor, vscode, windsurf, zed, gemini, copilot-cli)", "clients"))
     return out
 
@@ -378,7 +378,7 @@ def _claude_code_plugin_duplicate(entries: list[dict]) -> Check | None:
         return None
     return Check("client_claude-code_dup", "Claude Code (twice)", "warn",
                  f"the {names[0]} plugin and a user-scope 'copper' server are both registered — every tool is listed twice",
-                 f"keep one: `claude plugin uninstall {names[0]}` or `copper uninstall --client claude-code`", "clients")
+                 f"keep one: `claude plugin uninstall {names[0]}` or `kichow uninstall --client claude-code`", "clients")
 
 
 def check_tools() -> Check:
@@ -389,12 +389,12 @@ def check_tools() -> Check:
         errs = dict(getattr(tools, "LOAD_ERRORS", {}) or {})
     except Exception as e:  # noqa: BLE001
         return Check("tools", "MCP tool modules", "fail", f"{type(e).__name__}: {e}",
-                     "reinstall Copper: `uv tool install --reinstall copper-kicad`")
+                     "reinstall KiChow: `uv tool install --reinstall kichow`")
     if errs:
         first = next(iter(errs.items()))
         return Check("tools", "MCP tool modules", "fail" if n == 0 else "warn",
                      f"{n} tools loaded; failed modules: {', '.join(errs)} — {first[0]}: {first[1].splitlines()[0]}",
-                     "run `copper doctor --json` and report the error; reinstall with `uv tool install --reinstall copper-kicad`")
+                     "run `kichow doctor --json` and report the error; reinstall with `uv tool install --reinstall kichow`")
     return Check("tools", "MCP tool modules", "ok" if n else "fail", f"{n} tools loaded")
 
 
@@ -410,7 +410,7 @@ def check_freerouting() -> Check:
     if f.get("available"):
         # a fresh install: pcb_route downloads the router itself on its first run, so autorouting works
         return Check("freerouting", "Freerouting autorouter", "ok",
-                     freerouting.describe(f) + "; `copper freerouting --install` gets it now (for offline use)", group="pcb")
+                     freerouting.describe(f) + "; `kichow freerouting --install` gets it now (for offline use)", group="pcb")
     # group "pcb", not "optional": the advertised pcb_place → pcb_route → pcb_pour → fab_export loop needs it
     return Check("freerouting", "Freerouting autorouter", "warn",
                  f"{f.get('problem')}{where} — pcb_route cannot autoroute", f.get("fix"), "pcb")
@@ -421,12 +421,12 @@ def check_uv() -> Check:
     w = shutil.which("uv")
     if w:
         return Check("uv", "uv (updates)", "ok", w, group="optional")
-    return Check("uv", "uv (updates)", "skip", "not on PATH — only needed for `uv tool upgrade copper-kicad`",
+    return Check("uv", "uv (updates)", "skip", "not on PATH — only needed for `uv tool upgrade kichow`",
                  group="optional")
 
 
 def check_links(launch: bool = True) -> list[Check]:
-    """`copper link` state: do the registered clients really start Copper (``launch``), and the optional
+    """`kichow link` state: do the registered clients really start KiChow (``launch``), and the optional
     GitHub link. Never reads a token; without ``launch`` nothing is started and gh is not called."""
     out: list[Check] = []
     try:
@@ -438,16 +438,16 @@ def check_links(launch: bool = True) -> list[Check]:
             rs = apps.verify(None, timeout=20.0)
         except Exception as e:  # noqa: BLE001
             rs = []
-            out.append(Check("client_launch", "Clients start Copper", "skip", f"{type(e).__name__}: {e}", group="clients"))
+            out.append(Check("client_launch", "Clients start KiChow", "skip", f"{type(e).__name__}: {e}", group="clients"))
         bad = [r for r in rs if not r["ok"] and r["stage"] != "recognise"]
         for r in bad:
-            out.append(Check(f"launch_{r['client']}", f"{r['name']} starts Copper", "fail",
+            out.append(Check(f"launch_{r['client']}", f"{r['name']} starts KiChow", "fail",
                              f"registered in {Path(r['path']).name}, but the command does not answer ({r['stage']}): {r['detail']}",
-                             f"copper link {r['client']}", "clients"))
+                             f"kichow link {r['client']}", "clients"))
         good = [r for r in rs if r["ok"]]
         if good:
             slow = max(r["initialize_ms"] or 0 for r in good)
-            out.append(Check("client_launch", "Clients start Copper", "ok",
+            out.append(Check("client_launch", "Clients start KiChow", "ok",
                              f"{len({r['client'] for r in good})} client(s) launch it and get {good[0]['tools']} tools "
                              f"(slowest start {slow / 1000:.1f} s)", group="clients", ms=slow))
     try:
@@ -455,9 +455,9 @@ def check_links(launch: bool = True) -> list[Check]:
         if g["linked"]:
             out.append(Check("link_github", "GitHub", "ok", g["detail"], group="links"))
         elif g.get("via"):
-            out.append(Check("link_github", "GitHub", "warn", g["detail"], g.get("fix") or "copper link github", "links"))
+            out.append(Check("link_github", "GitHub", "warn", g["detail"], g.get("fix") or "kichow link github", "links"))
         else:
-            out.append(Check("link_github", "GitHub", "skip", "not linked (optional) — copper link github", group="links"))
+            out.append(Check("link_github", "GitHub", "skip", "not linked (optional) — kichow link github", group="links"))
     except Exception as e:  # noqa: BLE001
         out.append(Check("link_github", "GitHub", "skip", f"{type(e).__name__}: {e}", group="links"))
     return out

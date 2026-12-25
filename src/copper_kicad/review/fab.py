@@ -189,7 +189,7 @@ def _num(s) -> float | None:
 def native_orientation(fp: dict, fields: dict | None = None, profile=None) -> bool:
     """True when the footprint already uses the assembly service's own zero orientation, so the correction
     table (written for KiCad-stock footprints) must NOT be applied. A profile says which libraries / Source
-    fields those are; for JLCPCB that is every EasyEDA/JLCEDA-derived footprint (Copper's parts_import,
+    fields those are; for JLCPCB that is every EasyEDA/JLCEDA-derived footprint (KiChow's parts_import,
     easyeda2kicad, JLC's own plugin) — the table rotated such a TSSOP/SOIC/SOT-23 by 90-270°."""
     rot = (_profile(profile).get("placement") or {}).get("rotation") or {}
     lib_rx, src_rx = rot.get("native_libraries"), rot.get("native_source")
@@ -360,7 +360,7 @@ def write_bom(parts: list[dict], path: Path, profile=None, part_field: str | Non
 
 
 def write_placement(pr, parts: list[dict], path: Path, profile=None) -> list[dict]:
-    """The placement / centroid / CPL file. format 'columns': Copper computes every row (pad-centre or anchor
+    """The placement / centroid / CPL file. format 'columns': KiChow computes every row (pad-centre or anchor
     position, the profile's rotation corrections). format 'kicad': KiCad's own position file, untouched."""
     prof = _profile(profile, pr)
     pl = prof["placement"]
@@ -460,7 +460,7 @@ _FAB_EXT = re.compile(r"^\.(g[tb][losp]|gm\d+|g\d+|gko|gbr|gbrjob|drl)$", re.I)
 
 
 def _clean_outputs(d: Path, prefix: str):
-    """Remove only the files a previous Copper/KiCad plot of this board wrote
+    """Remove only the files a previous KiChow/KiCad plot of this board wrote
     (so a stale layer can never sneak into the zip) — never anything else."""
     if not d.is_dir():
         return

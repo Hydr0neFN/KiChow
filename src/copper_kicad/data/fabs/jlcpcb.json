@@ -3,7 +3,7 @@
   "label": "JLCPCB",
   "short": "JLC",
   "url": "https://jlcpcb.com/quote",
-  "notes": "Copper's default profile. Design rules: 'standard' sits slightly ABOVE JLCPCB's published minimums so boards stay in the no-surcharge tier; 'advanced' is close to the published limits. Checked against jlcpcb.com/capabilities/pcb-capabilities on 2026-11-09: published minimums are track/space 0.10 mm (1-2 layer) and 0.09 mm (multilayer), via hole 0.15 mm (0.2 mm preferred) with 0.25 mm via diameter, copper to routed edge 0.2 mm, silkscreen text 1.0 mm high / 0.15 mm line, max drill 6.3 mm, NPTH min 0.5 mm, pad-hole to pad-hole 0.45 mm. Every number here is at or above those except min_text_height. UNVERIFIED (carried over from Copper's earlier preset, not re-confirmed against a JLCPCB page): the 0.3 mm 'no surcharge' via-drill threshold, the 100x100 mm cheap price tier, the 10x10 mm minimum for assembly, the $3 Extended feeder-loading fee, min_text_height 0.8 mm (JLCPCB publishes 1.0 mm; raise it if small text matters) and the JLC04161H-7628 stackup name. BOM/CPL column names follow JLCPCB's assembly upload template; the rotation table is the community cpl_rotations_db.",
+  "notes": "KiChow's default profile. Design rules: 'standard' sits slightly ABOVE JLCPCB's published minimums so boards stay in the no-surcharge tier; 'advanced' is close to the published limits. Checked against jlcpcb.com/capabilities/pcb-capabilities on 2026-11-09: published minimums are track/space 0.10 mm (1-2 layer) and 0.09 mm (multilayer), via hole 0.15 mm (0.2 mm preferred) with 0.25 mm via diameter, copper to routed edge 0.2 mm, silkscreen text 1.0 mm high / 0.15 mm line, max drill 6.3 mm, NPTH min 0.5 mm, pad-hole to pad-hole 0.45 mm. Every number here is at or above those except min_text_height. UNVERIFIED (carried over from KiChow's earlier preset, not re-confirmed against a JLCPCB page): the 0.3 mm 'no surcharge' via-drill threshold, the 100x100 mm cheap price tier, the 10x10 mm minimum for assembly, the $3 Extended feeder-loading fee, min_text_height 0.8 mm (JLCPCB publishes 1.0 mm; raise it if small text matters) and the JLC04161H-7628 stackup name. BOM/CPL column names follow JLCPCB's assembly upload template; the rotation table is the community cpl_rotations_db.",
   "rules": {
     "standard": {
       "label": "JLCPCB standard (no surcharge)",
@@ -68,7 +68,7 @@
     "small_drill_surcharge_mm": 0.3,
     "through_vias_only": true,
     "tht_note": "JLC hand-solders THT at extra cost",
-    "stackup_notes": {"4": "JLC04161H-7628 matches Copper's jlc-4layer template"}
+    "stackup_notes": {"4": "JLC04161H-7628 matches KiChow's jlc-4layer template"}
   },
   "order_notes": [
     "Order: upload the zip at jlcpcb.com/quote → enable PCB Assembly → upload BOM + CPL → check every part's orientation in JLC's placement preview before paying"

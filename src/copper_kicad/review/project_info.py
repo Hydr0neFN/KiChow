@@ -24,7 +24,7 @@ from .common import cli, comp_kind, is_auto_net, is_ground_net, is_power_net, lc
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "data" / "templates"
 # 'jlc-*' are the default fab profile's own files; '2layer' / '4layer' are the same stackup skeletons with the
-# rules of whatever fab profile the project uses (project_create(fab=…) or fab.profile in the Copper config)
+# rules of whatever fab profile the project uses (project_create(fab=…) or fab.profile in the KiChow config)
 TEMPLATE_NAMES = ["blank", "jlc-2layer", "jlc-4layer", "2layer", "4layer"]
 _SKELETON = {2: "jlc-2layer", 4: "jlc-4layer"}
 
@@ -73,7 +73,7 @@ def tools_status() -> dict:
         out["autorouting"] = "downloads on first use"
         out["first_route_downloads"] = f.get("first_use_downloads")
         out["note"] = ("pcb_route() works: its first run downloads " + " + ".join(f.get("first_use_downloads") or ["the router"])
-                       + f" into {f.get('tools_dir')} (needs network once; `copper freerouting --install` does it ahead of time)")
+                       + f" into {f.get('tools_dir')} (needs network once; `kichow freerouting --install` does it ahead of time)")
     else:
         out["autorouting"] = "unavailable"
         out["problem"], out["fix"] = f.get("problem"), f.get("fix")
@@ -121,13 +121,13 @@ def status() -> dict:
 
 
 def _config_fix(c: dict) -> str | None:
-    """The next step when the Copper config is broken or names things that do not exist: nothing else is
+    """The next step when the KiChow config is broken or names things that do not exist: nothing else is
     trustworthy until it is fixed (which part number counts, which fab rules apply)."""
     if c.get("error"):
-        return f"fix the Copper config first: {c.get('message')} — {c.get('fix')}"
+        return f"fix the KiChow config first: {c.get('message')} — {c.get('fix')}"
     if c.get("problems"):
         p = c["problems"][0]
-        return f"fix the Copper config first: {p['message']}" + (f" — {p['fix']}" if p.get("fix") else "")
+        return f"fix the KiChow config first: {p['message']}" + (f" — {p['fix']}" if p.get("fix") else "")
     return None
 
 
@@ -203,7 +203,7 @@ def create_project(name: str, directory: str | None = None, template: str | None
     compat.require_authoring(env.kicad())       # new projects are KiCad 10 files: refuse before writing anything on KiCad 9
     raw = name.strip()
     name = _sanitize(name)
-    base = Path(os.path.expanduser(os.path.expandvars(directory))) if directory else env.documents_dir() / "Copper"
+    base = Path(os.path.expanduser(os.path.expandvars(directory))) if directory else env.documents_dir() / "KiChow"
     # `dir` is the project folder itself when it already ends in the name (as typed or as saved), else its parent
     d = base if base.name.lower() in (name.lower(), raw.lower()) else base / name
     d = d.resolve()

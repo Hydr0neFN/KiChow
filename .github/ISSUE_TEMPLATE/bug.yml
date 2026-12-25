@@ -1,17 +1,17 @@
 name: Bug report
-description: Copper did something wrong, crashed, or would not install.
+description: KiChow did something wrong, crashed, or would not install.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Please run `copper doctor` (or `npx -y copper-kicad doctor`) first: it often names the fix.
+        Thanks for reporting. Please run `kichow doctor` (or `npx -y kichow doctor`) first: it often names the fix.
         Do not paste API keys, tokens or private schematics.
   - type: textarea
     id: what
     attributes:
       label: What happened
-      description: What you asked for, what Copper did, and what you expected instead.
+      description: What you asked for, what KiChow did, and what you expected instead.
     validations:
       required: true
   - type: textarea
@@ -22,12 +22,12 @@ body:
   - type: dropdown
     id: install
     attributes:
-      label: How Copper is installed
+      label: How KiChow is installed
       options:
         - Windows installer (Setup.exe)
         - Claude Desktop extension (.mcpb)
         - Claude Code plugin
-        - npx copper-kicad
+        - npx kichow
         - One-line installer (install.ps1 / install.sh)
         - From source
     validations:
@@ -40,6 +40,6 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: copper doctor output
-      description: Output of `copper doctor` (versions of Copper, KiCad and the OS).
+      label: kichow doctor output
+      description: Output of `kichow doctor` (versions of KiChow, KiCad and the OS).
       render: text

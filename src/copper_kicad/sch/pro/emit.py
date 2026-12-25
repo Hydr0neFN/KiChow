@@ -222,7 +222,7 @@ def put_power(sch: Schematic, src, ref: str, value: str, q, orient: str):
 NOTE_SIZE = 1.27
 NOTES_ID = "~notes"                              # block id of the group that holds the sheet's design notes
 MACHINE_SLOT = 9
-MACHINE_LINE = "Layout: Copper sch_tidy - comments 1-2 and the frame notes are generated"
+MACHINE_LINE = "Layout: KiChow sch_tidy - comments 1-2 and the frame notes are generated"
 
 
 def add_note_lines(sch: Schematic, lines: list, at, pitch: float = 2.2) -> list:

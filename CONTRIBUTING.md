@@ -1,9 +1,9 @@
 # Contributing
 
-Thanks for helping. Copper is plain Python (3.10+, Pillow) driving KiCad 10; there is nothing to build.
+Thanks for helping. KiChow is plain Python (3.10+, Pillow) driving KiCad 10; there is nothing to build.
 
 ```bash
-git clone https://github.com/claynicholson/copper-kicad-mcp && cd copper-kicad-mcp
+git clone https://github.com/Hydr0neFN/KiChow && cd copper-kicad-mcp
 PYTHONPATH=src python -m copper_kicad doctor      # KiCad's own python works too
 python tests/test_protocol.py                     # drives the real MCP server over stdio
 ```

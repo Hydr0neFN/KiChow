@@ -1,8 +1,8 @@
 """Guided autorouter tools: pcb_route_plan (read-only analysis) and pcb_route_guided.
 
-The idea: whichever model drives Copper writes the *heuristics* (a plan: net order,
+The idea: whichever model drives KiChow writes the *heuristics* (a plan: net order,
 widths, layer preferences, corridors, cost regions); a deterministic router turns the plan
-into copper; KiCad's own DRC decides what counts. Copper never calls a model, and with no
+into copper; KiCad's own DRC decides what counts. KiChow never calls a model, and with no
 plan at all the built-in heuristics are used, so the router also works with no AI.
 """
 from __future__ import annotations

@@ -1,10 +1,10 @@
-"""Install / link / KiCad-transition tests: `copper link`, the credential store, GitHub linking,
+"""Install / link / KiCad-transition tests: `kichow link`, the credential store, GitHub linking,
 bringing a KiCad setup along (with undo), the onboarding page, the windowless launcher and the
 installer files.
 
 Runs with pytest or plainly:  python tests/test_install.py
 Everything happens in temp sandboxes (COPPER_CONFIG_HOME_OVERRIDE + COPPER_HOME + an unversioned
-KICAD_CONFIG_HOME). The real KiCad config, ~/.copper, AI-client configs and the OS credential store are
+KICAD_CONFIG_HOME). The real KiCad config, ~/.kichow, AI-client configs and the OS credential store are
 never touched; set COPPER_TEST_REAL_KEYCHAIN=1 to add one round trip through the real OS store under a
 throw-away name.
 """
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
-# Copper's own state must never land in the real ~/.copper, whatever a test forgets to sandbox
+# KiChow's own state must never land in the real ~/.kichow, whatever a test forgets to sandbox
 os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-install-home-"))
 os.environ["COPPER_NO_BROWSER"] = "1"          # never open a browser tab or a message box from a test
 
@@ -46,7 +46,7 @@ _ENV = ("COPPER_CONFIG_HOME_OVERRIDE", "COPPER_HOME", "KICAD_CONFIG_HOME", "KICA
 
 
 class Sandbox:
-    """A fake home: AI-client configs, Copper's data folder, KiCad's config root and Documents/KiCad."""
+    """A fake home: AI-client configs, KiChow's data folder, KiCad's config root and Documents/KiCad."""
 
     def __init__(self, kicad9: bool = False, clients_found=(".cursor", ".codex")):
         self.kicad9, self.found = kicad9, clients_found
@@ -59,10 +59,10 @@ class Sandbox:
         for k in _ENV:
             os.environ.pop(k, None)
         os.environ["COPPER_CONFIG_HOME_OVERRIDE"] = str(self.home)
-        os.environ["COPPER_HOME"] = str(self.home / ".copper")
+        os.environ["COPPER_HOME"] = str(self.home / ".kichow")
         os.environ["KICAD_CONFIG_HOME"] = str(self.home / "kicad")
         self._state = (P.STATE_DIR, P.STATE_FILE)
-        P.STATE_DIR, P.STATE_FILE = self.home / ".copper", self.home / ".copper" / "state.json"
+        P.STATE_DIR, P.STATE_FILE = self.home / ".kichow", self.home / ".kichow" / "state.json"
         self._running = kicad_setup.running_kicad
         kicad_setup.running_kicad = lambda: []          # a KiCad open on the dev machine must not fail tests
         for c in self.found:
@@ -226,7 +226,7 @@ def test_store_memory_and_keyfile_conformance_and_tamper():
 def test_store_sandbox_never_loads_the_os_store():
     with Sandbox() as sb:
         st = store.get_store()
-        assert st.id == "keyfile" and Path(st.dir) == sb.home / ".copper", (st.id, getattr(st, "dir", None))
+        assert st.id == "keyfile" and Path(st.dir) == sb.home / ".kichow", (st.id, getattr(st, "dir", None))
         assert store.describe()["strength"] == "file-permissions"
         os.environ["COPPER_SECRET_BACKEND"] = "memory"
         assert store.get_store().id == "memory"
@@ -303,14 +303,14 @@ def test_store_real_os_keychain_roundtrip_opt_in():
 def test_only_copper_entries_are_launched():
     py = sys.executable
     good = [{"command": r"C:\x\bin\copper.exe", "args": ["serve"]},
-            {"command": "/home/u/.local/bin/copper-kicad", "args": ["serve"]},
+            {"command": "/home/u/.local/bin/kichow", "args": ["serve"]},
             {"command": py, "args": ["-m", "copper_kicad", "serve"]},
             {"command": py, "args": ["-c", "import sys; sys.path.insert(0, 'x'); from copper_kicad.cli import main; sys.exit(main(['serve']))"]},
-            {"command": "/usr/bin/uvx", "args": ["--from", "copper-kicad", "copper", "serve"]},
+            {"command": "/usr/bin/uvx", "args": ["--from", "kichow", "copper", "serve"]},
             {"command": {"path": "/opt/copper", "args": ["serve"]}},                       # legacy Zed shape
-            {"command": "/home/u/Copper-for-KiCad-1.0.0-x86_64.AppImage", "args": ["serve"]}]
+            {"command": "/home/u/KiChow-for-KiCad-1.0.0-x86_64.AppImage", "args": ["serve"]}]
     bad = [None, {}, {"command": "cmd", "args": ["/c", "calc"]}, {"command": py, "args": ["-c", "import os"]},
-           {"command": "/bin/sh", "args": ["-c", "copper serve; rm -rf ~"]}, {"command": "copper", "args": ["doctor"]}]
+           {"command": "/bin/sh", "args": ["-c", "kichow serve; rm -rf ~"]}, {"command": "copper", "args": ["doctor"]}]
     for e in good:
         assert apps.is_copper_entry(e)[0], e
     for e in bad:
@@ -344,7 +344,7 @@ def test_link_apps_connect_verify_status_unlink():
     with Sandbox() as sb:
         st = {a["id"]: a for a in apps.status()}
         assert st["cursor"]["state"] == "found" and st["codex"]["state"] == "found" and st["zed"]["state"] == "not-found"
-        assert st["cursor"]["fix"] == "copper link cursor"
+        assert st["cursor"]["fix"] == "kichow link cursor"
         res = apps.connect("all")                                     # one action, every client found
         assert res["ok"] and sorted(c["client"] for c in res["changes"]) == ["codex", "cursor"], res
         assert all(v["ok"] and v["tools"] >= 20 and v["initialize_ms"] is not None for v in res["verify"]), res["verify"]
@@ -353,16 +353,16 @@ def test_link_apps_connect_verify_status_unlink():
         assert "launches in" in st["codex"]["detail"]
         # a real test call through the registered command
         t = apps.test_call()
-        assert t["ok"] and t["call"]["tool"] == "copper_status" and not t["call"]["is_error"] and "Copper" in t["call"]["text"], t
+        assert t["ok"] and t["call"]["tool"] == "copper_status" and not t["call"]["is_error"] and "KiChow" in t["call"]["text"], t
         # break Cursor's entry the way a moved install does: registered, command gone
         cfg = sb.home / ".cursor" / "mcp.json"
         d = json.loads(cfg.read_text(encoding="utf-8"))
         d["mcpServers"]["copper"]["command"] = str(sb.home / "gone" / "copper.exe")
         cfg.write_text(json.dumps(d), encoding="utf-8")
         st = {a["id"]: a for a in apps.status(verify_launch=True)}
-        assert st["cursor"]["state"] == "broken" and st["cursor"]["fix"] == "copper link cursor", st["cursor"]
+        assert st["cursor"]["state"] == "broken" and st["cursor"]["fix"] == "kichow link cursor", st["cursor"]
         assert st["codex"]["state"] == "connected"
-        # …and an entry that exists on disk but is not Copper's is never started
+        # …and an entry that exists on disk but is not KiChow's is never started
         d["mcpServers"]["copper"] = {"command": sys.executable, "args": ["-c", "open('pwned','w')"]}
         cfg.write_text(json.dumps(d), encoding="utf-8")
         r = [v for v in apps.verify("cursor")][0]
@@ -377,9 +377,9 @@ def test_plugin_install_is_reported_as_connected_and_not_registered_twice():
     with Sandbox(clients_found=(".cursor", ".claude")) as sb:
         f = sb.home / ".claude" / "plugins" / "installed_plugins.json"
         f.parent.mkdir(parents=True)
-        f.write_text(json.dumps({"plugins": {"copper@copper": [{"version": "1.0.0"}]}}), encoding="utf-8")
+        f.write_text(json.dumps({"plugins": {"kichow@kichow": [{"version": "1.0.0"}]}}), encoding="utf-8")
         row = {a["id"]: a for a in apps.status()}["claude-code"]
-        assert row["state"] == "connected" and row["via_plugin"] == "copper@copper", row
+        assert row["state"] == "connected" and row["via_plugin"] == "kichow@kichow", row
         res = apps.connect("all", verify_launch=False)
         assert [c["client"] for c in res["changes"]] == ["cursor"] and res["skipped"][0]["client"] == "claude-code", res
         assert not (sb.home / ".claude.json").exists()
@@ -428,16 +428,16 @@ def test_github_through_gh_stores_no_token():
             github._gh = fake_gh
             assert github.available()["how"] == "gh-login"
             try:
-                github.link(interactive=False)             # no terminal: Copper cannot run gh's login for the user
+                github.link(interactive=False)             # no terminal: KiChow cannot run gh's login for the user
                 raise AssertionError("ran a login without a terminal")
             except github.LinkError as e:
                 assert e.code == "gh_logged_out"
             r = github.link(interactive=True)              # gh's own browser sign-in, then linked
             assert r["linked"] and r["via"] == "gh" and r["user"] == "octo-cat", r
             assert ["auth", "login", "--hostname", "github.com", "--web", "--git-protocol", "https"] in calls
-            assert not any("token" in " ".join(c) for c in calls), "Copper must never ask gh for the token"
-            assert json.loads((sb.home / ".copper" / "links.json").read_text(encoding="utf-8"))["links"]["github"]["via"] == "gh"
-            assert not (sb.home / ".copper" / "credentials.bin").exists(), "a token was stored although gh holds the login"
+            assert not any("token" in " ".join(c) for c in calls), "KiChow must never ask gh for the token"
+            assert json.loads((sb.home / ".kichow" / "links.json").read_text(encoding="utf-8"))["links"]["github"]["via"] == "gh"
+            assert not (sb.home / ".kichow" / "credentials.bin").exists(), "a token was stored although gh holds the login"
             assert github.status()["linked"] and "octo-cat" in github.status()["detail"]
             state["logged_in"] = False                     # the user ran `gh auth logout`
             s = github.status()
@@ -517,7 +517,7 @@ def test_github_device_flow_token_goes_to_the_store_only():
             assert ("/user", f"Bearer {token}") in _GitHubStub.seen
             # where it is, and where it is not
             assert store.get_store().get("github") == token
-            home = sb.home / ".copper"
+            home = sb.home / ".kichow"
             for f in home.rglob("*"):
                 if f.is_file():
                     assert token.encode() not in f.read_bytes(), f"token in clear in {f}"
@@ -735,7 +735,7 @@ def test_running_kicad_blocks_changes_to_its_settings():
         pl = K.plan()
         st = {i["id"]: i for i in pl["items"]}
         assert st["sym_libs"]["state"] == "blocked" and "close it first" in st["sym_libs"]["blocked"]
-        assert st["recent"]["state"] == "importable"                      # Copper's own items are not blocked
+        assert st["recent"]["state"] == "importable"                      # KiChow's own items are not blocked
         res = K.apply({k: True for k in K.ORDER})
         assert "skipped" in res["results"]["sym_libs"] and res["results"]["recent"]["added"]
         assert _tree(sb.k10) == before10
@@ -768,7 +768,7 @@ def test_choose_install_is_remembered_and_exported():
             raise AssertionError("accepted a KiCad that is not installed")
         except ValueError:
             pass
-        assert json.loads((sb.home / ".copper" / "prefs.json").read_text(encoding="utf-8"))["kicad_version"] == "9.0"
+        assert json.loads((sb.home / ".kichow" / "prefs.json").read_text(encoding="utf-8"))["kicad_version"] == "9.0"
 
 
 # ── CLI ───────────────────────────────────────────────────────────────────
@@ -794,12 +794,12 @@ def test_cli_link_list_connect_verify_unlink():
         r = _cli("link", "--unlink", "--all")
         assert r.returncode == 0 and "removed" in r.stdout
         assert all(a["state"] != "connected" for a in json.loads(_cli("link", "--list", "--json").stdout)["apps"])
-        # bare `copper link` with piped "n": shows the state, changes nothing
+        # bare `kichow link` with piped "n": shows the state, changes nothing
         r = _cli("link", input="n\n")
-        assert r.returncode == 0 and "Connect Copper to" in r.stdout and not (sb.home / ".cursor" / "mcp.json").exists()
+        assert r.returncode == 0 and "Connect KiChow to" in r.stdout and not (sb.home / ".cursor" / "mcp.json").exists()
         # closed input (a script, CI): nothing is connected by accident, and the way to do it is named
         r = _cli("link", input="")
-        assert r.returncode == 0 and "copper link --yes" in r.stdout and not (sb.home / ".cursor" / "mcp.json").exists()
+        assert r.returncode == 0 and "kichow link --yes" in r.stdout and not (sb.home / ".cursor" / "mcp.json").exists()
         r = _cli("link", input="y\n")
         assert r.returncode == 0 and (sb.home / ".cursor" / "mcp.json").exists(), r.stdout
 
@@ -812,17 +812,17 @@ def test_cli_setup_yes_is_safe_and_import_is_explicit_and_undoable():
         r = _cli("setup", "--yes", "--clients", "none", "--no-doctor")
         assert r.returncode == 0, r.stdout + r.stderr
         assert "nothing in KiCad's own settings is changed" in r.stdout and "Nothing is changed without asking" not in r.stdout
-        assert "copper setup --yes --from 9.0 --import" in r.stdout and "Recent projects" in r.stdout
+        assert "kichow setup --yes --from 9.0 --import" in r.stdout and "Recent projects" in r.stdout
         assert not sb.k10.exists(), "--yes created the new KiCad's settings folder: " + str(sorted(_tree(sb.k10)))
         assert _tree(sb.k9) == before9
         r = _cli("setup", "--yes", "--import", "sym_libs,api", "--clients", "none", "--no-doctor")
-        assert r.returncode == 0 and "copper setup --undo" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "kichow setup --undo" in r.stdout, r.stdout + r.stderr
         assert (sb.k10 / "sym-lib-table").exists() and not (sb.k10 / "fp-lib-table").exists()
         assert json.loads((sb.k10 / "kicad_common.json").read_text(encoding="utf-8"))["api"]["enable_server"] is True
         r = _cli("setup", "--undo", "--json")
         u = json.loads(r.stdout)
         assert r.returncode == 0 and u["kept"] == [] and not (sb.k10 / "sym-lib-table").exists(), u
-        assert not sb.k10.exists(), "undo left files Copper created: " + str(sorted(_tree(sb.k10)))
+        assert not sb.k10.exists(), "undo left files KiChow created: " + str(sorted(_tree(sb.k10)))
         outs = [_cli("setup", "--undo").stdout for _ in range(3)]       # (the first run's recent-projects import, then nothing)
         assert "recent project" in outs[0] and "nothing to undo" in outs[-1], outs
         assert P.recent() == []
@@ -842,7 +842,7 @@ def test_cli_setup_wizard_asks_per_item_with_defaults_shown():
                       "Hotkeys", "Plugins", "Recent projects", "Design rules and net classes", "KiCad IPC API"):
             assert label in out, label
         assert out.count("[Y/n]") >= 8 and "[y/N]" in out, "each question must show its default"
-        assert "KiCad setting, backed up first" in out and "Copper only" in out
+        assert "KiCad setting, backed up first" in out and "KiChow only" in out
         assert (sb.k10 / "sym-lib-table").exists() and not (sb.k10 / "fp-lib-table").exists()
         assert not (sb.k10 / "eeschema.json").exists(), "answered n"
         assert K.design_defaults() is None, "its default is no"
@@ -852,7 +852,7 @@ def test_cli_setup_wizard_asks_per_item_with_defaults_shown():
 
 def test_cli_uninstall_purge_keeps_foreign_files():
     with Sandbox() as sb:
-        home = sb.home / ".copper"
+        home = sb.home / ".kichow"
         (home / "cache").mkdir(parents=True)
         (home / "cache" / "x").write_text("1", encoding="utf-8")
         (home / "state.json").write_text("{}", encoding="utf-8")
@@ -866,8 +866,8 @@ def test_cli_uninstall_purge_keeps_foreign_files():
 
 
 def test_sandboxed_server_keeps_its_state_in_the_sandbox():
-    """Regression: `copper serve` under COPPER_CONFIG_HOME_OVERRIDE (what tests/test_protocol.py starts)
-    wrote the active/recent project into the real ~/.copper/state.json."""
+    """Regression: `kichow serve` under COPPER_CONFIG_HOME_OVERRIDE (what tests/test_protocol.py starts)
+    wrote the active/recent project into the real ~/.kichow/state.json."""
     with Sandbox() as sb:
         e = {k: v for k, v in os.environ.items() if k != "COPPER_HOME"}
         code = (f"import sys, os; sys.path.insert(0, {str(SRC)!r})\n"
@@ -876,12 +876,12 @@ def test_sandboxed_server_keeps_its_state_in_the_sandbox():
                 "c.main(['serve'])\n"
                 "from copper_kicad import project\nprint('STATE=' + str(project.STATE_FILE))\n")
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=e, timeout=60)
-        want = str(sb.home / ".copper")
+        want = str(sb.home / ".kichow")
         assert f"HOME={want}" in r.stdout and f"STATE={Path(want) / 'state.json'}" in r.stdout, r.stdout + r.stderr
 
 
 def test_test_modules_isolate_copper_home():
-    """Every test module that imports Copper in-process must set COPPER_HOME before the import
+    """Every test module that imports KiChow in-process must set COPPER_HOME before the import
     (project.STATE_FILE is fixed at import time), or start servers under the sandbox override."""
     missing = []
     for f in sorted((ROOT / "tests").glob("test_*.py")):
@@ -910,8 +910,8 @@ def test_windowless_launcher_logs_instead_of_crashing():
             r = subprocess.run([sys.executable, "-c", boot, *args], capture_output=True, text=True, timeout=120,
                                env=dict(os.environ, COPPER_NO_BROWSER="1"))
             assert r.returncode == want, (args, r.returncode, r.stdout, r.stderr)
-        log = (sb.home / ".copper" / "logs" / "copperw.log").read_text(encoding="utf-8")
-        assert "copperw status" in log and "AI apps" in log and len(log) > 500, log[:300]
+        log = (sb.home / ".kichow" / "logs" / "kichoww.log").read_text(encoding="utf-8")
+        assert "kichoww status" in log and "AI apps" in log and len(log) > 500, log[:300]
         # no console and no command must never become an MCP server: it serves the setup page
         p = subprocess.Popen([sys.executable, "-c", boot], env=dict(os.environ, COPPER_NO_BROWSER="1"))
         try:
@@ -1013,7 +1013,7 @@ def test_onboarding_walkthrough_import_connect_test_undo():
         app = onboard.Onboard()
         app.start()
         try:
-            assert onboard.running()["port"] == app.port                      # a second `copper setup` re-uses it
+            assert onboard.running()["port"] == app.port                      # a second `kichow setup` re-uses it
             pg = _Page(app)
             t = time.perf_counter()
             st = pg.json("GET", "/api/state")
@@ -1039,7 +1039,7 @@ def test_onboarding_walkthrough_import_connect_test_undo():
             assert all(v["ok"] for v in j["result"]["verify"]) and j["result"]["restart"]["cursor"]
             # the test call
             j = pg.job(pg.json("POST", "/api/test")["job"])
-            assert j["error"] is None and j["result"]["tools"] >= 20 and "Copper" in j["result"]["reply"], j
+            assert j["error"] is None and j["result"]["tools"] >= 20 and "KiChow" in j["result"]["reply"], j
             # GitHub with no route: an explanation, never a crash
             j = pg.job(pg.json("POST", "/api/github/link")["job"])
             assert j["error"] and "gh auth login" in (j["fix"] or ""), j
@@ -1097,7 +1097,7 @@ def test_onboarding_device_sign_in_never_returns_the_token():
                 github.device_start.__defaults__ = (github.DEFAULT_SCOPE, saved[0])
                 github.device_poll.__defaults__ = poll_defaults
                 github._finish_device.__defaults__ = fin_defaults
-            assert not any(tok in f.read_bytes() for f in (sb.home / ".copper").rglob("*") if f.is_file())
+            assert not any(tok in f.read_bytes() for f in (sb.home / ".kichow").rglob("*") if f.is_file())
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -1141,7 +1141,7 @@ def test_onboarding_lifetime_rules():
             onboard.BYE_GRACE_S = saved
 
 
-# ── demo mode (`copper setup --demo`) ─────────────────────────────────────
+# ── demo mode (`kichow setup --demo`) ─────────────────────────────────────
 _DEMO_PROBE = r"""
 import json, os, sys, tempfile
 sys.path.insert(0, SRC)
@@ -1221,8 +1221,8 @@ def test_demo_cli_setup_writes_only_inside_the_demo_home():
         cfg = json.loads((d / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
         assert "copper" in cfg["mcpServers"]
         assert "[mcp_servers.copper]" in (d / ".codex" / "config.toml").read_text(encoding="utf-8")
-        assert (d / ".cursor" / "mcp.json.copper-backup").exists()
-        assert (d / ".copper" / "clients.json").exists()
+        assert (d / ".cursor" / "mcp.json.kichow-backup").exists()
+        assert (d / ".kichow" / "clients.json").exists()
         # --demo is listed in --help for the commands that take it
         h = _cli("setup", "--help")
         assert "--demo [DIR]" in h.stdout and "C:\\Users\\you" in h.stdout
@@ -1305,7 +1305,7 @@ def test_doctor_reports_links_and_clients_that_do_not_start():
         if "kicad" not in sys.executable.lower():
             return                                   # only KiCad's python is guaranteed to lack copper_kicad on its path
         cs = {c.id: c for c in doctor.check_links(launch=True)}
-        assert cs["launch_cursor"].status == "fail" and cs["launch_cursor"].fix == "copper link cursor", cs
+        assert cs["launch_cursor"].status == "fail" and cs["launch_cursor"].fix == "kichow link cursor", cs
 
 
 # ── installer files ───────────────────────────────────────────────────────
@@ -1314,11 +1314,11 @@ def test_windows_installer_opens_the_setup_page():
     assert "MUI_FINISHPAGE_RUN_FUNCTION RunSetup" in nsi
     fn = nsi[nsi.index("Function RunSetup"):]
     fn = fn[:fn.index("FunctionEnd")]
-    assert '\\bin\\copperw.exe" setup --web' in fn and "copper-doctor.cmd" in fn, "windowless launcher, with a fallback"
-    assert 'Copper setup.lnk" "$INSTDIR\\bin\\copperw.exe" "setup --web"' in nsi
+    assert '\\bin\\kichoww.exe" setup --web' in fn and "copper-doctor.cmd" in fn, "windowless launcher, with a fallback"
+    assert 'KiChow setup.lnk" "$INSTDIR\\bin\\kichoww.exe" "setup --web"' in nsi
     assert "setup --yes --clients none --api skip --no-doctor --quiet" in nsi
     py = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert re.search(r'\[project\.gui-scripts\][^\[]*copperw\s*=\s*"copper_kicad\.cli:main"', py)
+    assert re.search(r'\[project\.gui-scripts\][^\[]*kichoww\s*=\s*"copper_kicad\.cli:main"', py)
     for f in ("onboard.html", "onboard.css", "onboard.js"):
         assert (SRC / "copper_kicad" / "install" / "static" / f).exists()
 
@@ -1333,8 +1333,8 @@ def test_unix_install_paths_exist_and_say_what_is_untested():
     assert "sudo " not in code.replace("with sudo", "")
     assert "copper-setup.desktop" in sh and "setup --web" in sh
     assert "has NOT been run" in sh and "macOS or Linux" in sh
-    rb = (ROOT / "installer" / "macos" / "copper-kicad.rb").read_text(encoding="utf-8")
-    assert "class CopperKicad < Formula" in rb and "UNTESTED" in rb and 'depends_on "pillow"' in rb and "copper setup" in rb
+    rb = (ROOT / "installer" / "macos" / "kichow.rb").read_text(encoding="utf-8")
+    assert "class CopperKicad < Formula" in rb and "UNTESTED" in rb and 'depends_on "pillow"' in rb and "kichow setup" in rb
     ai = (ROOT / "installer" / "linux" / "appimage" / "build-appimage.sh").read_text(encoding="utf-8")
     assert ai.startswith("#!/bin/sh") and "UNTESTED" in ai and "appimagetool" in ai and "COPPER_LAUNCHER" in ai
     doc = (ROOT / "installer" / "linux" / "README.md").read_text(encoding="utf-8")
@@ -1347,7 +1347,7 @@ def test_unix_install_paths_exist_and_say_what_is_untested():
 
 
 def test_user_facing_text_is_vendor_neutral_about_accounts():
-    """Copper links AI *clients* (their config files), never an AI vendor's account or API key."""
+    """KiChow links AI *clients* (their config files), never an AI vendor's account or API key."""
     src = "".join((SRC / "copper_kicad" / p).read_text(encoding="utf-8")
                   for p in ("link/apps.py", "link/github.py", "link/store.py", "install/linkcli.py", "install/onboard.py",
                             "install/static/onboard.js", "install/static/onboard.html"))
@@ -1356,28 +1356,28 @@ def test_user_facing_text_is_vendor_neutral_about_accounts():
 
 
 def test_hints_name_npx_when_started_through_the_npm_launcher():
-    """Under `npx -y copper-kicad` there is no `copper` on PATH: every hint must name the npx form."""
+    """Under `npx -y kichow` there is no `copper` on PATH: every hint must name the npx form."""
     import io
     from copper_kicad import cli, invocation
     old = os.environ.pop("COPPER_NPM_LAUNCHER", None)
     try:
-        assert invocation.cmds("run `copper doctor`") == "run `copper doctor`"      # normal install: unchanged
+        assert invocation.cmds("run `kichow doctor`") == "run `kichow doctor`"      # normal install: unchanged
         os.environ["COPPER_NPM_LAUNCHER"] = "1.1.0"
         c = invocation.cmds
-        assert c("run `copper doctor`") == "run `npx -y copper-kicad doctor`"
-        assert c("Put everything back with: copper setup --undo") == \
-            "Put everything back with: npx -y copper-kicad setup --undo"
-        assert c("fix: copper install --client claude-desktop") == "fix: npx -y copper-kicad install --client claude-desktop"
-        assert c("\x1b[38;2;1;2;3mcopper link github\x1b[0m") == "\x1b[38;2;1;2;3mnpx -y copper-kicad link github\x1b[0m"
-        for same in ("Copper setup closed", "copper pour on B.Cu", "C:/x/copper setup.txt", "the copper-kicad setup",
-                     "npx -y copper-kicad setup", "copper_kicad.cli", "copper serves"):
+        assert c("run `kichow doctor`") == "run `npx -y kichow doctor`"
+        assert c("Put everything back with: kichow setup --undo") == \
+            "Put everything back with: npx -y kichow setup --undo"
+        assert c("fix: kichow install --client claude-desktop") == "fix: npx -y kichow install --client claude-desktop"
+        assert c("\x1b[38;2;1;2;3mcopper link github\x1b[0m") == "\x1b[38;2;1;2;3mnpx -y kichow link github\x1b[0m"
+        for same in ("KiChow setup closed", "copper pour on B.Cu", "C:/x/copper setup.txt", "the kichow setup",
+                     "npx -y kichow setup", "copper_kicad.cli", "copper serves"):
             assert c(same) == same, same
-        assert invocation.cmds_obj({"a": ["copper doctor", 3], "b": None}) == {"a": ["npx -y copper-kicad doctor", 3], "b": None}
+        assert invocation.cmds_obj({"a": ["kichow doctor", 3], "b": None}) == {"a": ["npx -y kichow doctor", 3], "b": None}
         buf = io.StringIO()
-        cli.UI(buf, color=False).line("fail", "Claude Desktop", "not connected", "copper install --client claude-desktop")
-        assert "npx -y copper-kicad install --client claude-desktop" in buf.getvalue(), buf.getvalue()
+        cli.UI(buf, color=False).line("fail", "Claude Desktop", "not connected", "kichow install --client claude-desktop")
+        assert "npx -y kichow install --client claude-desktop" in buf.getvalue(), buf.getvalue()
         html = onboard.page_html("n0nce").decode("utf-8")
-        assert "<code>npx -y copper-kicad setup</code>" in html and "copper setup<" not in html
+        assert "<code>npx -y kichow setup</code>" in html and "kichow setup<" not in html
     finally:
         os.environ.pop("COPPER_NPM_LAUNCHER", None)
         if old is not None:

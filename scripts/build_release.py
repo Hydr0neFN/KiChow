@@ -1,4 +1,4 @@
-"""Build every Copper release artifact from one source tree.
+"""Build every KiChow release artifact from one source tree.
 
     python scripts/build_release.py [--skip-installer] [--skip-mcpb] [--skip-npm] [--skip-video] [--validate-mcpb]
     python scripts/build_release.py --check      # exit 1 if dist/ is stale vs src/ (CI gate)
@@ -7,9 +7,9 @@
 Outputs (dist/):
   copper_kicad-<v>-py3-none-any.whl, copper_kicad-<v>.tar.gz   GitHub release (one-line installers, Homebrew, AppImage)
   copper-<v>.mcpb                                             Claude Desktop extension (manifest 0.4, server.type uv)
-  copper-kicad-<v>.tgz                                        npm launcher (`npm publish` this file; npx -y copper-kicad)
-  Copper-for-KiCad-<v>-Setup.exe                               Windows installer (NSIS, per-user)
-  Copper-for-KiCad-<v>-portable-win64.zip                      unzip + install.cmd (no installer)
+  kichow-<v>.tgz                                        npm launcher (`npm publish` this file; npx -y kichow)
+  KiChow-for-KiCad-<v>-Setup.exe                               Windows installer (NSIS, per-user)
+  KiChow-for-KiCad-<v>-portable-win64.zip                      unzip + install.cmd (no installer)
   copper-release.mp4                                          the release video the README links to (copied, not built;
                                                               --release-video PATH, default ../copper-media/release-video/readme/)
   SHA256SUMS.txt
@@ -53,8 +53,8 @@ TOOLS = BUILD / "tools"
 NSIS_VERSION = os.environ.get("COPPER_NSIS_VERSION", "3.11")
 UV_VERSION = os.environ.get("COPPER_UV_VERSION", "0.13.6")
 PILLOW_PYTHONS = ["cp311", "cp312"]       # 3.12 = bundled Python; 3.11 = KiCad's python (offline fallback)
-UA = "copper-kicad-build"
-REPO = "claynicholson/copper-kicad-mcp"
+UA = "kichow-build"
+REPO = "Hydr0neFN/KiChow"
 IS_WIN = sys.platform == "win32"
 
 
@@ -389,14 +389,14 @@ def python_dist(uv: Path) -> tuple[str, Path, str]:
 
 
 DOCTOR_CMD = """@echo off
-rem Copper doctor - checks KiCad, Copper and your AI apps.
-title Copper doctor
+rem KiChow doctor - checks KiCad, KiChow and your AI apps.
+title KiChow doctor
 "%~dp0bin\\copper.exe" doctor --pause
 """
 
 PORTABLE_INSTALL = r"""@echo off
-rem Copper for KiCad - portable install (no installer, no admin).
-rem Creates a private Python environment next to this file and registers Copper with your AI apps.
+rem KiChow - portable install (no installer, no admin).
+rem Creates a private Python environment next to this file and registers KiChow with your AI apps.
 setlocal
 set "HERE=%~dp0"
 if not exist "%HERE%uv.exe" (
@@ -405,9 +405,9 @@ if not exist "%HERE%uv.exe" (
   pause
   exit /b 1
 )
-rem A Copper server started by an AI app locks this folder; upgrading it then leaves a broken environment.
+rem A KiChow server started by an AI app locks this folder; upgrading it then leaves a broken environment.
 set "COPPER_DIR=%HERE%"
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d=(Get-Item -LiteralPath $env:COPPER_DIR).FullName.TrimEnd('\')+'\'; $p=@(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); if ($p.Count) { Write-Host ('Stopping ' + $p.Count + ' running Copper process(es) - restart your AI apps afterwards.'); $p | Stop-Process -Force; Start-Sleep 1 }"
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d=(Get-Item -LiteralPath $env:COPPER_DIR).FullName.TrimEnd('\')+'\'; $p=@(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); if ($p.Count) { Write-Host ('Stopping ' + $p.Count + ' running KiChow process(es) - restart your AI apps afterwards.'); $p | Stop-Process -Force; Start-Sleep 1 }"
 set "UV_TOOL_DIR=%HERE%tools"
 set "UV_TOOL_BIN_DIR=%HERE%bin"
 set "UV_PYTHON_INSTALL_DIR=%HERE%python"
@@ -419,7 +419,7 @@ if errorlevel 1 "%HERE%uv.exe" tool install --force --python 3.12 --find-links "
 "%HERE%bin\copper.exe" version >nul 2>&1
 if errorlevel 1 (
   echo.
-  echo Copper could not be installed. Quit your AI apps, check your internet connection and try again.
+  echo KiChow could not be installed. Quit your AI apps, check your internet connection and try again.
   pause
   exit /b 1
 )
@@ -428,7 +428,7 @@ pause
 """
 
 PORTABLE_UNINSTALL = r"""@echo off
-rem Removes Copper from your AI apps' configs. Delete this folder afterwards.
+rem Removes KiChow from your AI apps' configs. Delete this folder afterwards.
 "%~dp0bin\copper.exe" uninstall --client all
 pause
 """
@@ -454,7 +454,7 @@ def stage_installer(v: str, whl: Path, uv: Path, wheels: list[Path], pyarchive: 
 
 def build_installer(v: str, stage: Path, whl: Path, pyver: str) -> Path:
     mk = nsis()
-    out = DIST / f"Copper-for-KiCad-{v}-Setup.exe"
+    out = DIST / f"KiChow-for-KiCad-{v}-Setup.exe"
     out.unlink(missing_ok=True)
     run([mk, "/V3", "/INPUTCHARSET", "UTF8", f"/DVERSION={v}", f"/DSTAGE={stage}", f"/DWHEEL={whl.name}",
          f"/DPYVER={pyver}", f"/DOUTFILE={out}", ROOT / "installer" / "windows" / "copper.nsi"], cwd=ROOT / "installer" / "windows")
@@ -465,9 +465,9 @@ def build_installer(v: str, stage: Path, whl: Path, pyver: str) -> Path:
 
 
 def build_portable(v: str, stage: Path, whl: Path, pyver: str) -> Path:
-    out = DIST / f"Copper-for-KiCad-{v}-portable-win64.zip"
+    out = DIST / f"KiChow-for-KiCad-{v}-portable-win64.zip"
     out.unlink(missing_ok=True)
-    top = f"Copper-for-KiCad-{v}"
+    top = f"KiChow-for-KiCad-{v}"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
@@ -475,9 +475,9 @@ def build_portable(v: str, stage: Path, whl: Path, pyver: str) -> Path:
         z.writestr(f"{top}/install.cmd", PORTABLE_INSTALL.replace("{wheel}", whl.name).replace("{pyver}", pyver).replace("\n", "\r\n"))
         z.writestr(f"{top}/uninstall.cmd", PORTABLE_UNINSTALL.replace("\n", "\r\n"))
         z.writestr(f"{top}/README.txt", (
-            f"Copper for KiCad {v} - portable\r\n\r\n"
-            "1. Unzip this folder somewhere permanent (e.g. %LOCALAPPDATA%\\Programs\\Copper).\r\n"
-            "2. Double-click install.cmd. It creates a private Python environment and registers Copper with your AI apps.\r\n"
+            f"KiChow {v} - portable\r\n\r\n"
+            "1. Unzip this folder somewhere permanent (e.g. %LOCALAPPDATA%\\Programs\\KiChow).\r\n"
+            "2. Double-click install.cmd. It creates a private Python environment and registers KiChow with your AI apps.\r\n"
             "3. Restart your AI app. Run copper-doctor.cmd if anything looks wrong.\r\n"))
     log(f"portable: {out.name} ({out.stat().st_size / 1e6:.1f} MB)")
     return out
@@ -495,10 +495,10 @@ def stamp_versions(v: str):
     mj = ROOT / "plugin" / ".mcp.json"
     if mj.exists():
         t = mj.read_text(encoding="utf-8")
-        nt = re.sub(r'"copper-kicad@[^"]*"', f'"copper-kicad@{v}"', t)
+        nt = re.sub(r'"kichow@[^"]*"', f'"kichow@{v}"', t)
         if nt != t:
             mj.write_text(nt, encoding="utf-8")
-            log(f"plugin/.mcp.json -> copper-kicad@{v}")
+            log(f"plugin/.mcp.json -> kichow@{v}")
 
 
 def build_npm(v: str) -> Path | None:
@@ -507,7 +507,7 @@ def build_npm(v: str) -> Path | None:
     if not npm:
         log("npm not found; skipping the npm package")
         return None
-    out = DIST / f"copper-kicad-{v}.tgz"
+    out = DIST / f"kichow-{v}.tgz"
     out.unlink(missing_ok=True)
     run([npm, "pack", "--pack-destination", DIST], cwd=ROOT / "npm")
     if not out.exists():
@@ -515,7 +515,7 @@ def build_npm(v: str) -> Path | None:
     import tarfile
     with tarfile.open(out) as tf:
         names = set(tf.getnames())
-    for must in ("package/bin/copper-kicad.js", "package/py/copper_kicad/cli.py", "package/package.json"):
+    for must in ("package/bin/kichow.js", "package/py/copper_kicad/cli.py", "package/package.json"):
         if must not in names:
             raise SystemExit(f"{out.name} is missing {must}")
     pkg = ROOT / "src" / "copper_kicad"
@@ -562,7 +562,7 @@ def main(argv=None):
         log("dist/ is up to date" if not probs else f"{len(probs)} problem(s)")
         return 1 if probs else 0
     v = version()
-    log(f"Copper for KiCad {v}")
+    log(f"KiChow {v}")
     check_compiles()                   # before touching dist/
     video_src = None if a.skip_video else find_release_video(a.release_video)
     old = DIST / "BUILD-INFO.json"

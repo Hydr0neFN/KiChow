@@ -3,7 +3,7 @@ drives it with real newline-delimited JSON-RPC, exactly like Claude/Codex do.
 
     python tests/test_protocol.py            (or: python -m pytest tests/test_protocol.py)
 
-Set COPPER_TEST_LAUNCHER to an installed launcher (e.g. ...\\Copper\\bin\\copper.exe)
+Set COPPER_TEST_LAUNCHER to an installed launcher (e.g. ...\\KiChow\\bin\\copper.exe)
 to test an installed build instead of the source tree.
 
 Tool modules still being written by other areas are tolerated: their

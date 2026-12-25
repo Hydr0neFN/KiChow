@@ -402,7 +402,7 @@ def _spill(tool: str, payload: dict, project_dir, home=None) -> str | None:
             d = Path(project_dir) / ".copper" / "results"
             rel = True
         else:
-            d = Path(home or os.environ.get("COPPER_HOME") or (Path.home() / ".copper")) / "results"
+            d = Path(home or os.environ.get("COPPER_HOME") or (Path.home() / ".kichow")) / "results"
             rel = False
         d.mkdir(parents=True, exist_ok=True)
         old = sorted(d.glob("*.json"), key=lambda f: f.stat().st_mtime)

@@ -1,7 +1,7 @@
-"""Importing this package registers every Copper MCP tool.
+"""Importing this package registers every KiChow MCP tool.
 
 Each area lives in its own module. A module that fails to import (e.g. a
-missing optional dependency) is reported by `copper doctor` and through
+missing optional dependency) is reported by `kichow doctor` and through
 `copper_status`. It never takes the whole server down.
 
 Any `*_tools.py` module dropped into this package is picked up automatically;

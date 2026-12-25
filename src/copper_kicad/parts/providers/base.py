@@ -1,5 +1,5 @@
 """The parts-provider interface. A provider is where part data comes from: a distributor's
-catalogue, a company stockroom file, KiCad's own libraries. Copper's tools only ever talk to this
+catalogue, a company stockroom file, KiCad's own libraries. KiChow's tools only ever talk to this
 interface, so adding a vendor never touches the tools. docs/PROVIDERS.md has a complete example.
 
 A provider subclasses :class:`Provider` (or just looks like one) and implements ``search`` and ``get``.
@@ -15,7 +15,7 @@ The part record every method returns (a plain dict; extra keys are passed throug
     value         what goes in the schematic Value field ('10k', '100nF', 'AMS1117-3.3')
     package       package name ('0603', 'SOT-223')
     kind          resistor | capacitor | led | diode | ldo | header | ic | … (optional, helps matching)
-    lib_id        KiCad symbol 'Library:Name'      } when the provider knows them; otherwise Copper
+    lib_id        KiCad symbol 'Library:Name'      } when the provider knows them; otherwise KiChow
     footprint     KiCad footprint 'Library:Name'   } derives them (chip passives, MPN-named symbols)
     datasheet     URL
     stock         units in stock, or None when unknown
@@ -133,7 +133,7 @@ class Provider:
         return {"target": target, "alternatives": [r for r in res if not rec or r["id"] != rec["id"]][:limit]}
 
     def status(self) -> dict:
-        """Shown by copper_status / copper doctor."""
+        """Shown by copper_status / kichow doctor."""
         return {"name": self.name, "label": self.label or self.name, "part_field": self.part_field,
                 "needs_network": self.needs_network}
 

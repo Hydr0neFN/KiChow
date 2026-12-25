@@ -1,9 +1,9 @@
-"""A complete Copper parts provider in one file. Copy it, rename it, point it at your own data.
+"""A complete KiChow parts provider in one file. Copy it, rename it, point it at your own data.
 
-It models a small in-house stockroom: every part has a stock number ("SR-0001"), which Copper writes into
+It models a small in-house stockroom: every part has a stock number ("SR-0001"), which KiChow writes into
 the schematic field "Stock No" next to the vendor-neutral MPN and Manufacturer.
 
-Use it (no install needed) by naming this file in the Copper config, $COPPER_HOME/config.json:
+Use it (no install needed) by naming this file in the KiChow config, $COPPER_HOME/config.json:
 
     {"parts": {"providers": ["stockroom", "kicad"],
                "provider_paths": ["C:/path/to/example_provider.py"],
@@ -27,7 +27,7 @@ PARTS = [
      "kind": "capacitor", "stock": 900, "price": 0.006, "fields": {"Shelf": "A2"}},
     {"id": "SR-0003", "mpn": "AP2112K-3.3TRG1", "manufacturer": "Diodes Inc.", "value": "AP2112K-3.3",
      "package": "SOT-23-5", "kind": "ldo", "stock": 35, "price": 0.21,
-     # a part whose symbol/footprint Copper cannot guess: name them (any KiCad library the machine has)
+     # a part whose symbol/footprint KiChow cannot guess: name them (any KiCad library the machine has)
      "lib_id": "Regulator_Linear:AP2112K-3.3", "footprint": "Package_TO_SOT_SMD:SOT-23-5",
      "datasheet": "https://www.diodes.com/assets/Datasheets/AP2112.pdf", "fields": {"Shelf": "C4"}},
     {"id": "SR-0004", "mpn": "150060RS75000", "manufacturer": "Wurth", "value": "LED red", "package": "0603",
@@ -94,5 +94,5 @@ class StockroomProvider(Provider):
         return 0 if words and all(w in text for w in words) else None
 
 
-# Copper looks for PROVIDER (or PROVIDERS = [...]) first; without it, every provider class in the module is used.
+# KiChow looks for PROVIDER (or PROVIDERS = [...]) first; without it, every provider class in the module is used.
 PROVIDER = StockroomProvider

@@ -1,23 +1,23 @@
 #!/bin/sh
-# Copper for KiCad — one-line installer for macOS and Linux.
+# KiChow — one-line installer for macOS and Linux.
 #
-#   curl -LsSf https://raw.githubusercontent.com/claynicholson/copper-kicad-mcp/main/installer/install.sh | sh
+#   curl -LsSf https://raw.githubusercontent.com/Hydr0neFN/KiChow/main/installer/install.sh | sh
 #
-# Installs uv (if missing), then Copper into its own Python 3.12 environment
+# Installs uv (if missing), then KiChow into its own Python 3.12 environment
 # (`uv tool install`, no sudo) from the wheel attached to the GitHub release,
-# then runs `copper setup`. On a desktop that opens
+# then runs `kichow setup`. On a desktop that opens
 # the setup page in your browser (KiCad found, what to bring along from it, AI
 # apps, a test call); in a plain terminal it is the same thing as a wizard. It asks
 # before it changes anything. Without a terminal (CI, docker) it runs
-# `copper setup --yes`, which changes nothing in KiCad's own settings.
+# `kichow setup --yes`, which changes nothing in KiCad's own settings.
 #
 #   COPPER_VERSION=1.1.1     specific release (default: the latest GitHub release)
 #   COPPER_SOURCE=<spec>     a wheel path or URL for `uv tool install` (skips the download and checksum)
-#   COPPER_SETUP_ARGS="..."  arguments for `copper setup` (default: none = interactive; --yes without a terminal)
+#   COPPER_SETUP_ARGS="..."  arguments for `kichow setup` (default: none = interactive; --yes without a terminal)
 #   COPPER_NO_SETUP=1        install only
 #   COPPER_NO_MODIFY_PATH=1  do not let uv edit your shell profile to put its tool folder on PATH
-#   COPPER_NO_DESKTOP=1      Linux: do not add the "Copper setup" launcher to the applications menu
-#   COPPER_ALLOW_ROOT=1      allow running as root (not recommended: Copper is a per-user tool)
+#   COPPER_NO_DESKTOP=1      Linux: do not add the "KiChow setup" launcher to the applications menu
+#   COPPER_ALLOW_ROOT=1      allow running as root (not recommended: KiChow is a per-user tool)
 #
 # Hardening: https only (TLS 1.2+), nothing is written outside your home directory,
 # no sudo, downloads go to a private temp dir that is removed on exit, and a wheel
@@ -29,7 +29,7 @@
 set -eu
 umask 077
 
-REPO="claynicholson/copper-kicad-mcp"
+REPO="Hydr0neFN/KiChow"
 DEFAULT_VERSION="1.1.1"   # used when the GitHub API cannot be reached (rate limit, proxy)
 if [ -t 1 ]; then A="$(printf '\033[38;2;200;120;60m')"; R="$(printf '\033[0m')"; RED="$(printf '\033[31m')"; else A=""; R=""; RED=""; fi
 say() { printf '  %s━━●%s %s\n' "$A" "$R" "$1"; }
@@ -37,7 +37,7 @@ warn() { printf '  %s! %s%s\n' "$RED" "$1" "$R" >&2; }
 fail() { printf '  %sx %s%s\n' "$RED" "$1" "$R" >&2; exit 1; }
 
 echo
-say "Copper for KiCad — installer"
+say "KiChow — installer"
 echo
 
 need() { command -v "$1" >/dev/null 2>&1; }
@@ -45,7 +45,7 @@ need() { command -v "$1" >/dev/null 2>&1; }
 # 0. sanity
 [ -n "${HOME:-}" ] && [ -d "$HOME" ] || fail "HOME is not set to a directory"
 if [ "$(id -u)" = "0" ] && [ -z "${COPPER_ALLOW_ROOT:-}" ]; then
-  fail "do not run this installer as root or with sudo: Copper installs for one user. (COPPER_ALLOW_ROOT=1 overrides.)"
+  fail "do not run this installer as root or with sudo: KiChow installs for one user. (COPPER_ALLOW_ROOT=1 overrides.)"
 fi
 case "$(uname -s)" in
   Darwin) OS=macos ;;
@@ -120,7 +120,7 @@ if [ -z "$SPEC" ]; then
     fi
   fi
 fi
-say "Installing Copper from $SPEC"
+say "Installing KiChow from $SPEC"
 
 # 3. install
 uv tool install --force --python 3.12 "$SPEC" || fail "uv tool install failed"
@@ -136,15 +136,15 @@ if [ "$OS" = macos ]; then
   if [ -x "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli" ] || [ -x "/Applications/KiCad.app/Contents/MacOS/kicad-cli" ]; then
     say "KiCad found in /Applications"
   else
-    warn "KiCad was not found in /Applications. Install it from https://www.kicad.org/download/macos/ and run 'copper setup' again."
+    warn "KiCad was not found in /Applications. Install it from https://www.kicad.org/download/macos/ and run 'kichow setup' again."
   fi
 else
   if need kicad-cli; then
     say "KiCad found: $(command -v kicad-cli)"
   elif need flatpak && flatpak info org.kicad.KiCad >/dev/null 2>&1; then
-    warn "KiCad is installed as a Flatpak. Copper needs the kicad-cli program, which the Flatpak does not put on PATH; install KiCad from your distribution or the KiCad PPA as well."
+    warn "KiCad is installed as a Flatpak. KiChow needs the kicad-cli program, which the Flatpak does not put on PATH; install KiCad from your distribution or the KiCad PPA as well."
   else
-    warn "KiCad was not found. Install KiCad 10 (https://www.kicad.org/download/linux/) and run 'copper setup' again."
+    warn "KiCad was not found. Install KiCad 10 (https://www.kicad.org/download/linux/) and run 'kichow setup' again."
   fi
 fi
 
@@ -155,7 +155,7 @@ if [ "$OS" = linux ] && [ -z "${COPPER_NO_DESKTOP:-}" ]; then
     {
       echo "[Desktop Entry]"
       echo "Type=Application"
-      echo "Name=Copper setup"
+      echo "Name=KiChow setup"
       echo "Comment=Connect KiCad to your AI apps"
       echo "Exec=\"$COPPER\" setup --web"
       echo "Terminal=false"
@@ -170,7 +170,7 @@ fi
 # terminal there is nobody to ask, and --yes applies only the safe defaults.
 rc=0
 if [ -n "${COPPER_NO_SETUP:-}" ]; then
-  say "Installed. Run 'copper setup' when you are ready."
+  say "Installed. Run 'kichow setup' when you are ready."
   exit 0
 fi
 # shellcheck disable=SC2086
@@ -181,7 +181,7 @@ else
 fi
 echo
 if [ "$rc" -ne 0 ]; then
-  say "Installed, but setup reported problems — run 'copper doctor' for the fixes."
+  say "Installed, but setup reported problems — run 'kichow doctor' for the fixes."
 else
-  say "Done. Open a new terminal to use 'copper' (copper setup, copper link, copper doctor)."
+  say "Done. Open a new terminal to use 'copper' (kichow setup, kichow link, kichow doctor)."
 fi

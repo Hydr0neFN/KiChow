@@ -1,5 +1,5 @@
 (version 1)
-# JLCPCB standard-service capabilities, written by Copper for KiCad.
+# JLCPCB standard-service capabilities, written by KiChow.
 # Board-wide minimums (track, clearance, via, edge clearance) live in the
 # .kicad_pro design rules; this file adds the rules KiCad's minimums can't say.
 # Later rules take precedence over earlier ones.

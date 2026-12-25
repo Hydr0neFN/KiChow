@@ -66,12 +66,12 @@ changes the netlist: it is either a call that keeps every pin on its net or a pl
 
 ## What the pass does not do
 
-- On a sheet that is still exactly as Copper's layout engine drew it (text notes added later do not count), the
+- On a sheet that is still exactly as KiChow's layout engine drew it (text notes added later do not count), the
   wiring checks (C1, C2, C6 and sideways power symbols) are skipped. The engine draws the nets inside a block as
   wires and puts a label only where a net leaves its block, by design, and it may keep a power symbol sideways on a
   crowded rail as a last resort. The sheet counts as untouched even if a power symbol was turned by hand later, so
   a sideways one is then not reported either; an upside-down one is.
-- On a stub-and-label sheet Copper drew (`sch_apply` with `layout='keep'`, or an older Copper sheet), sideways or
+- On a stub-and-label sheet KiChow drew (`sch_apply` with `layout='keep'`, or an older KiChow sheet), sideways or
   upside-down power symbols, four-way junctions and label-only nets are notes whose fix is `sch_tidy()`: the layout
   engine applies these rules when it redraws the sheet. Sheets `sch_tidy` cannot re-lay (buses, sheet symbols,
   directive labels, rule areas, shared sheets) are treated as hand-drawn instead.
@@ -83,13 +83,13 @@ changes the netlist: it is either a call that keeps every pin on its net or a pl
 - D3 only asks for a package: a part with a footprint, or a package named in its value or a field, passes.
   Tolerance and rating are left to the standard-parts note (D4): which parts differ from the note cannot be read
   from the drawing.
-- Y1, Y4, G3, G4 and C5 have no Copper op to fix them; their `fix` says what to do in KiCad. Y1 and Y4 can fire on
-  symbols Copper imports from LCSC/EasyEDA, which are drawn the way the supplier drew them (4 of about 17,000 stock
+- Y1, Y4, G3, G4 and C5 have no KiChow op to fix them; their `fix` says what to do in KiCad. Y1 and Y4 can fire on
+  symbols KiChow imports from LCSC/EasyEDA, which are drawn the way the supplier drew them (4 of about 17,000 stock
   KiCad `U` symbols have an unfilled body; Y1 matches about 1.5% of them).
 - Y2 skips stock symbols drawn without a circle on purpose (pre-biased "digital" transistors, thyristors, triacs)
   and parts that do not have exactly three pins.
 - C3, C4, C7, F1, F3, G1, G2, P3, Y3, S0 and K1 are guidance only.
-- Copper's own engines draw grounds down and every other power symbol, negative rails included, the way the
+- KiChow's own engines draw grounds down and every other power symbol, negative rails included, the way the
   stock symbol is drawn (up).
 - New projects from `project_create` have inter-sheet references switched on; a project started some other way
   keeps KiCad's default.

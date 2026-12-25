@@ -1,5 +1,5 @@
 # Fast checks on every push and pull request. No KiCad is installed here, so this covers only the parts of
-# Copper that do not drive KiCad: the MCP protocol layer, the KiCad version/compatibility logic (against a fake
+# KiChow that do not drive KiCad: the MCP protocol layer, the KiCad version/compatibility logic (against a fake
 # kicad-cli), the token-budget unit tests, the npm launcher, the manifests and the installer scripts.
 # Everything that edits schematics or boards runs against real KiCad images in kicad-matrix.yml.
 #
@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pillow
-      - name: Isolated Copper and KiCad config folders
+      - name: Isolated KiChow and KiCad config folders
         run: |
           echo "COPPER_HOME=$RUNNER_TEMP/copper-home" >> "$GITHUB_ENV"
           echo "KICAD_CONFIG_HOME=$RUNNER_TEMP/kicad-config" >> "$GITHUB_ENV"
@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Isolated Copper and KiCad config folders
+      - name: Isolated KiChow and KiCad config folders
         run: |
           echo "COPPER_HOME=$RUNNER_TEMP/copper-home" >> "$GITHUB_ENV"
           echo "KICAD_CONFIG_HOME=$RUNNER_TEMP/kicad-config" >> "$GITHUB_ENV"
@@ -82,5 +82,5 @@ jobs:
         run: |
           node scripts/vendor.js
           npm pack --dry-run
-          node bin/copper-kicad.js --launcher-info
-          node bin/copper-kicad.js --version
+          node bin/kichow.js --launcher-info
+          node bin/kichow.js --version

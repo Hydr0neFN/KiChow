@@ -1,7 +1,7 @@
 """Format-preserving JSON / JSONC editing.
 
 Client config files are owned by the user (and often by a running app), so
-Copper never round-trips them through ``json.dumps``. It parses the text into
+KiChow never round-trips them through ``json.dumps``. It parses the text into
 spans and splices only the member it owns. Comments, ordering, indentation,
 line endings, BOM and other servers stay byte-identical.
 

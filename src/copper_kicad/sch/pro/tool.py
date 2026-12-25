@@ -160,12 +160,12 @@ def after_apply(pr, file: Path, ops, pre: str | None, mode: str, while_open: str
         return None
     if mode != "pro":
         if pre not in ("empty", "engine"):
-            return {"note": "kept (this sheet was not laid out by Copper's layout engine or was edited by hand since - "
+            return {"note": "kept (this sheet was not laid out by KiChow's layout engine or was edited by hand since - "
                             "run sch_tidy to re-lay it)", "relaid": False} if pre == "other" and wants_layout(ops) else None
         if not wants_layout(ops):
             return None
     try:
-        # `pre` engine / empty: everything on the sheet was drawn by Copper before this batch and the batch chose
+        # `pre` engine / empty: everything on the sheet was drawn by KiChow before this batch and the batch chose
         # no position, so there is no hand drawing to protect - the stubs sch_apply just added must not make the
         # sheet look "hand-wired" (that silently disabled the re-layout for every edit after the first)
         r = engine.relayout(pr, str(file), while_open=while_open, implicit=True,

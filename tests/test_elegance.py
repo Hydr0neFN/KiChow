@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# Copper's state (active project, recent list) must never land in the real ~/.copper: project.STATE_DIR is
+# KiChow's state (active project, recent list) must never land in the real ~/.kichow: project.STATE_DIR is
 # fixed when copper_kicad is first imported, so this has to come before that import.
 __import__("os").environ.setdefault("COPPER_HOME", __import__("tempfile").mkdtemp(prefix="copper-test-home-"))
 from copper_kicad import project as projmod  # noqa: E402
@@ -331,7 +331,7 @@ def test_auto_size_place_score_and_safety_through_the_tools():
     assert v["elegance"]["score"] <= 49.0 and v["elegance"]["ungated"] == e["ungated"] and len(json.dumps(v["elegance"])) <= 900, v["elegance"]
     r, _ = call("pcb_read", project=d, what=["elegance"])
     assert r["elegance"]["metrics"]["utilisation"] == M["utilisation"] and "footprints" not in r
-    # an explicit move makes the layout "not all Copper's own" again
+    # an explicit move makes the layout "not all KiChow's own" again
     fp = next(f for f in call("pcb_read", project=d, what=["footprints"], refs=["R1"])[0]["footprints"])
     call("pcb_place", project=d, moves=[{"ref": "R1", "x": fp["x"], "y": fp["y"], "rot": (fp["rot"] + 180) % 360}], render=False)
     assert "placed=auto" not in pr.pcb.read_text(encoding="utf-8")
