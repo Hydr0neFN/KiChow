@@ -900,6 +900,118 @@ def test_freerouting_reuses_shared_tools_dir():
         assert freerouting.reuse_shared(FakeFr(mine)) == {}            # nothing left to copy
         assert freerouting.reuse_shared(FakeFr(shared)) == {}          # same dir: no-op
         assert set(freerouting.reuse_shared(FakeFr(other, Path("/usr/bin/java")))) == {"freerouting-9.9.9.jar"}
+        # another process copies too and is first: its files stay, nothing fails, no half copy is left
+        race, copytree = sb.dir / "race", shutil.copytree
+        race.mkdir()
+
+        def second(src, dst):
+            shutil.copytree = copytree
+            copytree(src, dst)
+            copytree(src, race / "jre-99")
+            (race / "jre-99" / "first").write_text("")
+        try:
+            shutil.copytree = second
+            assert set(freerouting.reuse_shared(FakeFr(race, java))) == {"freerouting-9.9.9.jar"}
+        finally:
+            shutil.copytree = copytree
+        assert (race / "jre-99" / "first").exists() and sorted(os.listdir(race)) == ["freerouting-9.9.9.jar", "jre-99"]
+
+
+def test_two_processes_can_download_the_router_at_the_same_time():
+    """Both wrote to <file>.part: the first one moved it away and the second one ended in a crash report."""
+    import io
+    import threading
+    import time
+    import urllib.request
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import freerouting as fr
+
+    body, both, errors = b"jar" * 1000, threading.Barrier(2, timeout=20), []
+
+    class Answer(io.BytesIO):
+        def __init__(self, length=len(body), wait=None):
+            super().__init__(body)
+            self.headers, self.wait = {"Content-Length": str(length)}, wait
+
+        def read(self, n=-1):
+            chunk = super().read(n)
+            if not chunk and self.wait:
+                self.wait.wait()          # both files are complete before one of them is moved
+            return chunk
+
+    def load():
+        try:
+            fr._download("https://example.invalid/router.jar", dest)
+        except Exception as e:  # noqa: BLE001 — the test reports it
+            errors.append(e)
+
+    orig = urllib.request.urlopen
+    with Sandbox() as sb:
+        tools = sb.dir / "tools"
+        tools.mkdir()
+        dest = tools / "router.jar"
+        try:
+            urllib.request.urlopen = lambda req, timeout=None: Answer(wait=both)
+            threads = [threading.Thread(target=load) for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+            assert not errors and dest.read_bytes() == body, errors
+            assert os.listdir(tools) == ["router.jar"], os.listdir(tools)
+            # what a killed process left goes away; the file of a download that still runs stays
+            old, live = tools / "router.jar.part", tools / "router.jar.0123456789ab.part"
+            for p in (old, live):
+                p.write_bytes(b"x")
+            os.utime(old, (time.time() - 7200,) * 2)
+            urllib.request.urlopen = lambda req, timeout=None: Answer()
+            load()
+            assert not errors and not old.exists() and live.exists(), (errors, os.listdir(tools))
+            # half a file is not a router
+            dest.unlink()
+            urllib.request.urlopen = lambda req, timeout=None: Answer(length=len(body) + 1)
+            load()
+            assert [getattr(e, "code", e) for e in errors] == ["DOWNLOAD_FAILED"] and isinstance(errors[0], ToolError), errors
+            assert os.listdir(tools) == [live.name], os.listdir(tools)
+        finally:
+            urllib.request.urlopen = orig
+
+
+def test_the_java_runtime_of_another_process_stays():
+    """Two first routes at the same time: the slower one deleted the runtime the faster one already ran on."""
+    import io
+    import tarfile
+    from copper_kicad.pcb import freerouting as fr
+
+    exe = "java.exe" if sys.platform == "win32" else "java"
+
+    def fake_download(url, arc, *a):
+        with tarfile.open(arc, "w:gz") as t:
+            info = tarfile.TarInfo(f"jdk/bin/{exe}")
+            info.size, info.mode = 4, 0o755
+            t.addfile(info, io.BytesIO(b"mine"))
+        if first:                          # meanwhile the other process finished
+            first.parent.mkdir(parents=True)
+            first.write_bytes(b"first")
+
+    orig = fr.find_java, fr._get_json, fr._download, os.environ.get("COPPER_HOME")
+    with Sandbox() as sb:
+        jre = sb.dir / "kichow" / "tools" / f"jre-{fr.JAVA_MAJOR}"
+        try:
+            os.environ["COPPER_HOME"] = str(sb.dir / "kichow")
+            fr.find_java = lambda: None
+            fr._get_json = lambda url: [{"binary": {"package": {"link": "x", "checksum": None, "name": "jre.tar.gz"}}}]
+            fr._download = fake_download
+            first = jre / "jdk" / "bin" / exe
+            assert fr.ensure_java().read_bytes() == b"first"
+            shutil.rmtree(jre)
+            (jre / "half").mkdir(parents=True)     # a folder without a java is no runtime: replaced
+            first = None
+            assert fr.ensure_java().read_bytes() == b"mine" and not (jre / "half").exists()
+            assert os.listdir(jre.parent) == [jre.name], os.listdir(jre.parent)
+        finally:
+            fr.find_java, fr._get_json, fr._download = orig[:3]
+            os.environ.pop("COPPER_HOME") if orig[3] is None else os.environ.update(COPPER_HOME=orig[3])
 
 
 def test_help_hides_internal_winpath():

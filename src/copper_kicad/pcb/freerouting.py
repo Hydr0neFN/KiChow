@@ -30,6 +30,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -85,7 +86,15 @@ def _find_java_in(d: Path) -> Path | None:
 
 
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
-    tmp = dest.with_suffix(dest.suffix + ".part")
+    # a temporary file of its own: two processes (two AI apps, or one app and the shell) can download the same file
+    tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:12]}.part")
+    for old in dest.parent.glob(f"{dest.name}*.part"):
+        # left behind by a process that was killed: a running download writes at least once per timeout (60 s)
+        try:
+            if time.time() - old.stat().st_mtime > 300:
+                old.unlink()
+        except OSError:
+            pass
     req = urllib.request.Request(url, headers=UA)
     h = hashlib.sha256()
     try:
@@ -102,14 +111,21 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
                 if progress and total and time.time() - last > 1:
                     last = time.time()
                     progress(got / total, f"downloading {label} {got >> 20}/{total >> 20} MB")
+        if got < total:
+            raise OSError(f"the connection closed after {got} of {total} bytes")
+        if sha256 and h.hexdigest().lower() != sha256.lower():
+            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
+        try:
+            os.replace(tmp, dest)
+        except OSError:
+            # Windows: another process was first and its Java has the file open. It is the same file.
+            if not (dest.is_file() and dest.stat().st_size == got):
+                raise
     except OSError as e:
-        tmp.unlink(missing_ok=True)
         raise ToolError(f"download failed for {label or url}: {e}", code="DOWNLOAD_FAILED",
                         fix="check the network connection (or set COPPER_JAVA / COPPER_FREEROUTING_JAR to local files) and retry")
-    if sha256 and h.hexdigest().lower() != sha256.lower():
+    finally:
         tmp.unlink(missing_ok=True)
-        raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
-    os.replace(tmp, dest)
 
 
 def _get_json(url: str):
@@ -159,9 +175,14 @@ def ensure_java(progress=None) -> Path:
             with tarfile.open(arc) as t:
                 t.extractall(out)  # trusted source (Adoptium, sha256-checked)
         dest = tools_dir() / f"jre-{JAVA_MAJOR}"
-        if dest.exists():
+        # another process can have finished first: its runtime stays, a router may already run on it
+        if not (dest.is_dir() and _find_java_in(dest)):
             shutil.rmtree(dest, ignore_errors=True)
-        os.replace(out, dest)
+            try:
+                os.replace(out, dest)
+            except OSError:
+                if not (dest.is_dir() and _find_java_in(dest)):
+                    raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
     j = _find_java_in(dest)

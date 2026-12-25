@@ -15,7 +15,9 @@ working ("downloads on first use"), not as a missing feature.
 """
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 from pathlib import Path
 
 def _fix(tools_dir) -> str:
@@ -101,8 +103,23 @@ def install(progress=print) -> dict:
 
 def default_tools_dir() -> Path:
     """pcb.freerouting.tools_dir() without importing it ($COPPER_HOME/tools)."""
-    import os
     return Path(os.environ.get("COPPER_HOME") or Path.home() / ".kichow") / "tools"
+
+
+def _copy_in(copy, src: Path, dst: Path) -> bool:
+    """Copy under another name, then rename: a copy that stops early never looks like an install, and a second
+    process that copies at the same time does no harm. False when the other process was first."""
+    work = Path(tempfile.mkdtemp(prefix="copper-copy-", dir=str(dst.parent)))
+    try:
+        copy(src, work / dst.name)
+        os.replace(work / dst.name, dst)
+        return True
+    except OSError:
+        if not dst.exists():
+            raise
+        return False
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def reuse_shared(fr=None) -> dict[str, Path]:
@@ -117,11 +134,10 @@ def reuse_shared(fr=None) -> dict[str, Path]:
                 continue
         except OSError:
             continue
-        if (src / jar).is_file() and not (dst / jar).exists():
-            shutil.copy2(src / jar, dst / jar)
+        if (src / jar).is_file() and not (dst / jar).exists() and _copy_in(shutil.copy2, src / jar, dst / jar):
             out[jar] = src
         java = fr.find_java()                   # a Java of the system needs no copy
-        if (src / jre).is_dir() and not (dst / jre).exists() and (java is None or src in Path(java).parents):
-            shutil.copytree(src / jre, dst / jre)
+        if ((src / jre).is_dir() and not (dst / jre).exists() and (java is None or src in Path(java).parents)
+                and _copy_in(shutil.copytree, src / jre, dst / jre)):
             out[jre] = src
     return out
