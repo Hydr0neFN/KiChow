@@ -108,16 +108,15 @@ def default_tools_dir() -> Path:
 
 def _copy_in(copy, src: Path, dst: Path) -> bool:
     """Copy under another name, then rename: a copy that stops early never looks like an install, and a second
-    process that copies at the same time does no harm. False when the other process was first."""
+    process that copies at the same time does no harm. False when the other process was first or the copy failed."""
+    from ..pcb.freerouting import put_in_place
+
     work = Path(tempfile.mkdtemp(prefix="copper-copy-", dir=str(dst.parent)))
     try:
         copy(src, work / dst.name)
-        os.replace(work / dst.name, dst)
-        return True
+        return put_in_place(work / dst.name, dst)
     except OSError:
-        if not dst.exists():
-            raise
-        return False
+        return False        # no copy: the router also runs from the shared folder
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

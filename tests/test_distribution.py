@@ -915,6 +915,19 @@ def test_freerouting_reuses_shared_tools_dir():
         finally:
             shutil.copytree = copytree
         assert (race / "jre-99" / "first").exists() and sorted(os.listdir(race)) == ["freerouting-9.9.9.jar", "jre-99"]
+        # a copy that fails (disk full, a virus scanner) is no error: the router also runs from the shared folder
+        full = sb.dir / "full"
+        full.mkdir()
+
+        def no_space(src, dst):
+            Path(dst).mkdir()
+            raise OSError(28, "No space left on device")
+        try:
+            shutil.copytree = no_space
+            assert set(freerouting.reuse_shared(FakeFr(full, java))) == {"freerouting-9.9.9.jar"}
+        finally:
+            shutil.copytree = copytree
+        assert os.listdir(full) == ["freerouting-9.9.9.jar"], os.listdir(full)
 
 
 def test_two_processes_can_download_the_router_at_the_same_time():
@@ -1012,6 +1025,122 @@ def test_the_java_runtime_of_another_process_stays():
         finally:
             fr.find_java, fr._get_json, fr._download = orig[:3]
             os.environ.pop("COPPER_HOME") if orig[3] is None else os.environ.update(COPPER_HOME=orig[3])
+
+
+def test_an_install_goes_to_its_place_in_one_step():
+    """A look first and the rename later let a second process delete the runtime that the first one had just installed."""
+    import time
+    from copper_kicad.pcb import freerouting as fr
+
+    exe = "java.exe" if sys.platform == "win32" else "java"
+    real, naps, refuse = (os.replace, time.sleep, shutil.rmtree), [], 0
+
+    def replace(a, b):
+        nonlocal refuse
+        if refuse:
+            refuse -= 1
+            raise PermissionError(13, "a virus scanner reads the new files")
+        real[0](a, b)
+
+    def rmtree(path, *a, **kw):
+        assert not fr._find_java_in(Path(path)), f"deletes a runtime: {path}"
+        real[2](path, *a, **kw)
+
+    with Sandbox() as sb:
+        dest = sb.dir / "jre"
+
+        def new(text):
+            d = sb.dir / "new"
+            real[2](d, ignore_errors=True)
+            (d / "bin").mkdir(parents=True)
+            (d / "bin" / exe).write_text(text)
+            return d
+        try:
+            os.replace, time.sleep, shutil.rmtree = replace, naps.append, rmtree
+            assert fr.put_in_place(new("a"), dest, fr._find_java_in) and not naps
+            assert not fr.put_in_place(new("b"), dest, fr._find_java_in)              # the first one stays
+            assert (dest / "bin" / exe).read_text() == "a" and not naps
+            real[2](dest)
+            (dest / "half").mkdir(parents=True)                                       # no runtime: replaced
+            assert fr.put_in_place(new("c"), dest, fr._find_java_in) and os.listdir(dest) == ["bin"]
+            real[2](dest)
+            naps.clear()
+            refuse = 2
+            assert fr.put_in_place(new("d"), dest, fr._find_java_in) and len(naps) == 2, naps
+            real[2](dest)
+            refuse = 99
+            try:
+                fr.put_in_place(new("e"), dest, fr._find_java_in)
+                raise AssertionError("no error")
+            except PermissionError:
+                assert not dest.exists() and sum(naps) < 10, naps
+        finally:
+            os.replace, time.sleep, shutil.rmtree = real
+
+
+def test_leftovers_of_killed_downloads_go_away():
+    import time
+    from copper_kicad.pcb import freerouting as fr
+
+    orig = fr.find_java, os.environ.get("COPPER_HOME")
+    with Sandbox() as sb:
+        tools = sb.dir / "kichow" / "tools"
+        try:
+            os.environ["COPPER_HOME"] = str(sb.dir / "kichow")
+            fr.find_java = lambda: Path("java")
+            for n, age in (("copper-jre-old", 2), ("copper-copy-old", 2), ("copper-jre-live", 0), ("jre-25", 9)):
+                (tools / n / "x").mkdir(parents=True)
+                os.utime(tools / n, (time.time() - age * 86400,) * 2)
+            fr.ensure_java()
+            assert sorted(os.listdir(tools)) == ["copper-jre-live", "jre-25"], os.listdir(tools)
+        finally:
+            fr.find_java = orig[0]
+            os.environ.pop("COPPER_HOME") if orig[1] is None else os.environ.update(COPPER_HOME=orig[1])
+
+
+def test_java_comes_from_github_when_the_adoptium_api_is_down():
+    """December 2026: the Adoptium API answered 403 for days, and nobody without Java 25 could route."""
+    import io
+    import urllib.error
+    import urllib.request
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import freerouting as fr
+
+    repo, tag = "https://github.com/adoptium/temurin25-binaries/releases", "jdk-25.0.5.1+2"
+    # the names of that release on GitHub
+    files = {(osn, arch): f"OpenJDK25U-jre_{arch}_{osn}_hotspot_25.0.5.1_2.{ext}" for osn, arch, ext in (
+        ("windows", "x64", "zip"), ("mac", "aarch64", "tar.gz"), ("mac", "x64", "tar.gz"),
+        ("linux", "aarch64", "tar.gz"), ("linux", "x64", "tar.gz"))}
+
+    class Answer(io.BytesIO):
+        url = ""
+
+        def geturl(self):
+            return self.url
+
+    def urlopen(req, timeout=None):
+        url = req.full_url
+        if online and url == f"{repo}/latest":
+            a = Answer(b"<html>")
+            a.url = f"{repo}/tag/{tag}"
+            return a
+        for n in files.values():
+            if online and url == f"{repo}/download/{tag}/{n}.sha256.txt":
+                return Answer(f"{'ab' * 32}  {n}\n".encode())
+        raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)     # the Adoptium API, the API of GitHub
+
+    orig, urllib.request.urlopen, online = urllib.request.urlopen, urlopen, True
+    try:
+        for (osn, arch), n in files.items():
+            assert fr._temurin(osn, arch) == (f"{repo}/download/{tag}/{n}", "ab" * 32, n), (osn, arch)
+        for online, system in ((True, ("windows", "aarch64")), (False, ("linux", "x64"))):   # no such file; no network
+            try:
+                fr._temurin(*system)
+                raise AssertionError(f"no error for {system}")
+            except ToolError as e:
+                assert e.code == "DOWNLOAD_FAILED" and "COPPER_JAVA" in e.fix, e
+    finally:
+        urllib.request.urlopen = orig
 
 
 def test_help_hides_internal_winpath():

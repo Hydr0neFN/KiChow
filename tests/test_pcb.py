@@ -1062,6 +1062,31 @@ def test_placer_edge_fallback_mcu_fallback_and_roles():
     assert abs(m["x"] - 12) + abs(m["y"] - 9) < 5, m
 
 
+def test_export_for_the_router_keeps_tiny_tracks():
+    """Pieces shorter than 5 µm crash Freerouting, so they are off the board during the export. They come back the same."""
+    from copper_kicad.pcb import worker
+    d = _spaced("tiny tracks")
+    pcb = Path(d) / "my board.kicad_pcb"
+    call("pcb_sync", project=d, render=False)
+    call("pcb_setup", project=d, width=40, height=30, render=False)
+    ids = [_u() for _ in range(4)]
+    tree = sexpr.loads(pcb.read_text(encoding="utf-8"))
+    for i, (u, dx, net) in enumerate(zip(ids, (0.002, 0.004, 3, 3), ("+3V3", "+3V3", "+3V3", "GND"))):
+        tree.append(sexpr.loads(f'(segment (start 110 {110 + i}) (end {110 + dx} {110 + i}) (width 0.2) (layer "F.Cu") (net "{net}") (uuid "{u}"))'))
+    tree.append(sexpr.loads(f'(group "keep" (uuid "{_u()}") (members "{ids[0]}" "{ids[2]}"))'))
+    pcb.write_text(sexpr.dumps(tree) + "\n", encoding="utf-8")
+    before = _segments(pcb)
+    dsn = Path(d) / "out.dsn"
+    r = worker.run("board", {"pcb": str(pcb), "save": True, "ops": [
+        {"op": "export_dsn", "path": str(dsn)}, {"op": "delete", "nets": ["GND"]}]})       # a change, so that it saves
+    left = sorted(s for s in before if s[2] != "GND")
+    assert r["saved"] and sorted(_segments(pcb)) == left and len(left) == 3 and len(before) == 4, (before, _segments(pcb))
+    group = sexpr.find(sexpr.loads(pcb.read_text(encoding="utf-8")), "group")
+    assert set(sexpr.find(group, "members")[1:]) == {ids[0], ids[2]}, group
+    text = dsn.read_text(encoding="utf-8")
+    assert text.count("(wire ") == 2, text[text.find("(wiring"):][:600]
+
+
 def test_route_existing_board_adds_only_missing_wiring():
     """pcb_route on a routed board used to duplicate every existing segment (KiCad's SES import deletes and
     re-adds unlocked copper) and could re-size existing vias; clear_existing was ignored when nothing was

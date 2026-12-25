@@ -9,7 +9,8 @@ Freerouting 2.2.x needs Java 25+. We use, in order:
   2. a Temurin JRE previously downloaded into ``$COPPER_HOME/tools/jre-<major>``,
   3. the same in a shared folder,
   4. a ``java`` on PATH if new enough,
-  5. otherwise download Temurin JRE from the Adoptium API (sha256 verified).
+  5. otherwise download Temurin JRE (sha256 verified): the Adoptium API names the file. When it does not answer,
+     Adoptium's release on GitHub does.
 
 The Freerouting jar is pinned (``FREEROUTING_VERSION``, override with
 ``COPPER_FREEROUTING_VERSION`` or point ``COPPER_FREEROUTING_JAR`` at a jar)
@@ -32,7 +33,9 @@ import time
 import urllib.request
 import uuid
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
+from urllib.parse import unquote
 
 from ..mcp.registry import ToolError
 
@@ -85,6 +88,33 @@ def _find_java_in(d: Path) -> Path | None:
     return None
 
 
+def put_in_place(new: Path, dest: Path, ready=Path.exists) -> bool:
+    """Rename a finished file or folder to its place. False when another process was first: its install stays,
+    because a router can already run on it."""
+    for wait in (0.3, 0.6, 1.2, 2.4, None):
+        try:
+            os.replace(new, dest)
+            return True
+        except OSError:
+            if ready(dest):
+                return False
+            if wait is None:
+                raise
+        shutil.rmtree(dest, ignore_errors=True)     # a folder without a java is no install
+        time.sleep(wait)                            # Windows: a virus scanner can still read the new files
+
+
+def _clear_leftovers() -> None:
+    """A process that was killed leaves its working folder (up to 200 MB). After a day nobody uses it."""
+    tools = tools_dir()
+    for old in (*tools.glob("copper-jre-*"), *tools.glob("copper-copy-*")):
+        try:
+            if time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
     # a temporary file of its own: two processes (two AI apps, or one app and the shell) can download the same file
     tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:12]}.part")
@@ -115,12 +145,8 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
             raise OSError(f"the connection closed after {got} of {total} bytes")
         if sha256 and h.hexdigest().lower() != sha256.lower():
             raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
-        try:
-            os.replace(tmp, dest)
-        except OSError:
-            # Windows: another process was first and its Java has the file open. It is the same file.
-            if not (dest.is_file() and dest.stat().st_size == got):
-                raise
+        # Windows refuses it when another process was first and its Java has the file open. It is the same file.
+        put_in_place(tmp, dest, lambda d: d.is_file() and d.stat().st_size == got)
     except OSError as e:
         raise ToolError(f"download failed for {label or url}: {e}", code="DOWNLOAD_FAILED",
                         fix="check the network connection (or set COPPER_JAVA / COPPER_FREEROUTING_JAR to local files) and retry")
@@ -149,19 +175,43 @@ def find_java() -> Path | None:
     return None
 
 
+def _temurin(osn: str, arch: str) -> tuple[str, str | None, str]:
+    """(address, sha256, file name) of the newest Temurin runtime for this system."""
+    try:
+        pkg = _get_json(f"https://api.adoptium.net/v3/assets/latest/{JAVA_MAJOR}/hotspot?architecture={arch}"
+                        f"&image_type=jre&os={osn}&vendor=eclipse")[0]["binary"]["package"]
+        return pkg["link"], pkg.get("checksum"), pkg["name"]
+    except (OSError, HTTPException, ValueError, LookupError, TypeError):
+        return _temurin_on_github(osn, arch)
+
+
+def _temurin_on_github(osn: str, arch: str) -> tuple[str, str, str]:
+    """The same file without the Adoptium API, which was down for days in December 2026. The API of GitHub is no help:
+    it answers 60 requests per hour and address, and everybody in an office or behind a VPN has the same address."""
+    repo = f"https://github.com/adoptium/temurin{JAVA_MAJOR}-binaries/releases"
+
+    def get(url):
+        return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30)
+
+    try:
+        with get(f"{repo}/latest") as r:
+            tag = r.geturl().rsplit("/", 1)[1]          # GitHub sends us on to .../releases/tag/jdk-25.0.5.1+2
+        version = unquote(tag).removeprefix("jdk-").replace("+", "_")
+        name = f"OpenJDK{JAVA_MAJOR}U-jre_{arch}_{osn}_hotspot_{version}.{'zip' if osn == 'windows' else 'tar.gz'}"
+        link = f"{repo}/download/{tag}/{name}"
+        with get(f"{link}.sha256.txt") as r:
+            return link, r.read(500).split()[0].decode("ascii"), name
+    except (OSError, HTTPException, ValueError, LookupError) as e:
+        raise ToolError(f"found no Java {JAVA_MAJOR} runtime to download: {e}", code="DOWNLOAD_FAILED",
+                        fix=f"check the network connection and retry, or install Java {JAVA_MAJOR}+ and set COPPER_JAVA to its java executable")
+
+
 def ensure_java(progress=None) -> Path:
+    _clear_leftovers()
     j = find_java()
     if j:
         return j
-    osn, arch = _os_arch()
-    try:
-        assets = _get_json(f"https://api.adoptium.net/v3/assets/latest/{JAVA_MAJOR}/hotspot?architecture={arch}"
-                           f"&image_type=jre&os={osn}&vendor=eclipse")
-        pkg = assets[0]["binary"]["package"]
-        link, checksum, name = pkg["link"], pkg.get("checksum"), pkg["name"]
-    except (OSError, ValueError, KeyError, IndexError):
-        link = f"https://api.adoptium.net/v3/binary/latest/{JAVA_MAJOR}/ga/{osn}/{arch}/jre/hotspot/normal/eclipse"
-        checksum, name = None, f"jre-{JAVA_MAJOR}.{'zip' if osn == 'windows' else 'tar.gz'}"
+    link, checksum, name = _temurin(*_os_arch())
     work = Path(tempfile.mkdtemp(prefix="copper-jre-", dir=str(tools_dir())))
     try:
         arc = work / name
@@ -175,14 +225,7 @@ def ensure_java(progress=None) -> Path:
             with tarfile.open(arc) as t:
                 t.extractall(out)  # trusted source (Adoptium, sha256-checked)
         dest = tools_dir() / f"jre-{JAVA_MAJOR}"
-        # another process can have finished first: its runtime stays, a router may already run on it
-        if not (dest.is_dir() and _find_java_in(dest)):
-            shutil.rmtree(dest, ignore_errors=True)
-            try:
-                os.replace(out, dest)
-            except OSError:
-                if not (dest.is_dir() and _find_java_in(dest)):
-                    raise
+        put_in_place(out, dest, _find_java_in)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     j = _find_java_in(dest)

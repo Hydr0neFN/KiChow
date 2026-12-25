@@ -50,7 +50,9 @@ Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.
 
 - Two programs can download the router or its Java runtime at the same time (two AI apps, for example). Before, both wrote
   to one temporary file and the slower one failed, or it deleted the runtime that the faster one already used. A download
-  or a copy that stops early no longer leaves half a file that looks ready.
+  or a copy that stops early no longer leaves half a file that looks ready, and what a killed one left is deleted after a day.
+- The first autoroute without Java 25 works again. The Adoptium API that names the Java download answers 403 since
+  2026-12-24. KiChow then takes the same file from Adoptium's release on GitHub.
 - `pcb_route` on a routed board keeps track pieces shorter than 5 µm. Freerouting leaves such pieces now and then. They
   crash its next run, so they stay out of its input file, but they were deleted from the board too.
 - `kichow uninstall` keeps the comments next to its entry in the settings file of an AI app. A `config.toml` of Codex that
