@@ -10,7 +10,7 @@ $PY bench/route/prepare.py [--force] [--only NAME]         # (re)build corpus/ f
 $PY bench/route/run.py --router guided --list              # the corpus
 $PY bench/route/run.py --router guided                     # all boards, 2 runs each (determinism)
 $PY bench/route/run.py --router guided --board stickhub    # one board
-$PY bench/route/run.py --router freerouting --runs 1       # Freerouting (needs the Java + jar Copper downloaded)
+$PY bench/route/run.py --router freerouting --runs 1       # Freerouting (first: kichow freerouting --install)
 $PY bench/route/run.py --router v2 --name v2-try3 --opt plan='{"global":{"via_cost":8}}'
 $PY bench/route/run.py --router guided --summarize         # rebuild results/guided.md from results/guided/*.json
 $PY bench/route/run.py --router v2 --suite cons --name cons_A      # the constraint boards (length groups, pairs, keep-short)

@@ -87,7 +87,7 @@ On this board the gain is in the drawing and in the check, not in the copper: wi
 capacitor beside it, only with another number. With intent, the `intent` tool can measure each one. Here all six stand within
 2.5 mm of the pin they serve.
 
-| Without intent (what Copper draws) | With `Serves` fields |
+| Without `Serves` fields | With `Serves` fields |
 |---|---|
 | ![without](docs/media/intent-without.png) | ![with](docs/media/intent-with.png) |
 
@@ -138,11 +138,13 @@ The server has 33 tools and works with any MCP app and any model. The model is y
 
 ### What is tested where
 
-- **macOS, KiCad 10.0.8:** the full test suite, compared with the Copper version KiChow starts from. No test that
-  passes in Copper fails here. The same 132 of about 1,380 tests fail in both on the test machine, many of them because KiCad's demo
-  projects were not installed.
-- **Windows:** the CI job `intent` installs the package, starts the command and runs the intent, second-look and MCP protocol
-  tests. No KiCad is installed there, so drawing and routing on Windows are not tested yet. Reports are welcome.
+- **Linux, KiCad 10.0.9 and 10.0.6:** CI runs 11 of the 62 test files in the official KiCad images for every pull request and
+  every change of `main`: about 420 tests of drawing, placement, routing, ERC and DRC. All 62 files ran on 2026-12-25 with
+  KiCad 10.0.9: 57 passed. KiCad 9 can only view and check a project ([versions](docs/COMPATIBILITY.md)).
+- **macOS, KiCad 10.0.8:** the example board above was made there. The full suite is not part of CI on macOS. In the last full run
+  (2026-12-22), 132 of about 1,380 tests failed on the test machine, many of them because KiCad's demo projects were not installed.
+- **Windows:** no KiCad is installed in CI, so drawing and routing on Windows are not tested yet. CI installs the package, starts the
+  command and runs the intent, second-look and MCP protocol tests, on macOS too. Reports are welcome.
 - **Not tested:** a board made at a factory, and whether tracks are wide enough for their current. Check both yourself.
 
 ## Docs
@@ -164,7 +166,7 @@ Every project KiChow creates or edits gets one text variable in its `.kicad_pro`
 version, e.g. `1.2.0`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
 the sheet or board unless you put `${COPPER_MCP}` in a text item, and you can delete it in KiCad's
 Schematic Setup ▸ Text Variables (KiChow writes it again the next time it edits the project). While the project
-is open in KiCad or the Copper app it is left alone, because the editor's next save would overwrite it; the next
+is open in KiCad it is left alone, because the editor's next save would overwrite it; the next
 edit with the project closed adds it.
 
 Apart from the second look, the MCP server and CLI never call a model. The package also holds `copper_kicad.agent`, a chat sidecar for

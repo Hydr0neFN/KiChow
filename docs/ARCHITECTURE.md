@@ -64,7 +64,7 @@ review/            verify (ERC/DRC/parity), design review heuristics, fab_profil
 install/           client registration (Claude Desktop/Code, Codex, Cursor, VS Code, Windsurf, Zed, Gemini), doctor
 tools/             MCP tool definitions — one module per area, imported by tools/__init__.py
 skills/            SKILL.md files (plain markdown agent skills; shipped as a plugin to the clients that support them)
-host/              the live host (the Copper app that owns the open document): client, rendezvous, loopback relay,
+host/              the live host (the Copper app, a separate desktop program): client, rendezvous, loopback relay,
                    and live.py = shadow checkout -> engine -> uuid patch -> host.apply (HOST_PROTOCOL.md)
 sch/patch.py       uuid diff of a sheet before/after an edit, and its application to file text
                    (the reference applier); sch/model.live_mode = an edit for a live host: no kicad-cli re-save, no ERC.

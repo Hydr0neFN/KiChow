@@ -21,7 +21,7 @@ What is measured (the importer itself is called, nothing is re-implemented):
                family symbol the name lookup did not reach, or a generic Device:/Connector: symbol), and whether
                the stock footprint also fits or only the symbol does.
 
-Everything (Copper home, part cache, KiCad config, the scratch project) lives under bench/parts/; only C-numbers
+Everything (KiChow home, part cache, KiCad config, the scratch project) lives under bench/parts/; only C-numbers
 are sent anywhere, to the same JLC / EasyEDA endpoints the importer uses.
 """
 from __future__ import annotations

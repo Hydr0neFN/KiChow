@@ -1,7 +1,7 @@
 """Shared plumbing of the routing benchmark: sandboxed environment, the pcbnew subprocess, kicad-cli DRC.
 
 Everything the benchmark writes stays under bench/route/ (work dirs, a scratch KiCad config, a scratch
-COPPER_HOME, temp files) — the user's real KiCad config and ~/.copper are never written.
+COPPER_HOME, temp files) — the user's real KiCad config and ~/.kichow are never written.
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ def sandbox() -> dict:
     tmp = WORK / "tmp"
     for d in (cfg, home, tmp):
         d.mkdir(parents=True, exist_ok=True)
-    # Freerouting 2.2.3 cannot read a DSN whose path contains a space ("Couldn't read the input file"): Copper puts
-    # the DSN in the temp dir, so hand out the 8.3 short form of ours (the normal %TEMP% is already one)
+    # Freerouting 2.2.3 takes a path apart at a space, so KiChow starts it in the folder of the DSN (a temp dir) with plain
+    # names. Versions before 1.2.0 needed the 8.3 short form of our temp dir too; it does no harm.
     tmp = _short(tmp)
     os.environ["KICAD_CONFIG_HOME"] = str(cfg)
     os.environ["COPPER_HOME"] = str(home)

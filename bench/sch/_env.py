@@ -1,5 +1,5 @@
-"""Shared bootstrap for the schematic bench: everything (temp files, staged copies, Copper home, KiCad config)
-is redirected into bench/sch/.work so a run never touches the user's real KiCad / Copper configuration."""
+"""Shared bootstrap for the schematic bench: everything (temp files, staged copies, KiChow home, KiCad config)
+is redirected into bench/sch/.work so a run never touches the user's real KiCad / KiChow configuration."""
 from __future__ import annotations
 
 import os

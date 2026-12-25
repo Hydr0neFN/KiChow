@@ -235,7 +235,7 @@ If Level 2 turns out to raise an ERC warning in every realistic environment, it 
 - **Paper:** smallest of A4..A0 on which the layout fits with `sheet_fill >= 0.60` (content bounding boxes of frames / drawable area minus the title-block rectangle). If the next smaller paper fits at <= 0.85 fill it wins. Slack is distributed evenly into inter-rank channels first, then gutters; content is centred (`off_centre <= 0.05`).
 - **Reserved rectangles:** title block corner (bottom-right) and a notes frame (bottom-left, or right column above the title block when the bottom row is full).
 - **Frame titles:** `FUNCTION  detail` as today, with the friendly connector name there (e.g. "USB-C  POWER INPUT") because `Value` cannot change (G1).
-- **Title block:** title = project name; rev and date kept if present, otherwise date filled; comment 1 = one-line function summary derived from blocks ("USB-C powered ESP32-C3 board, 3V3 LDO, GPIO header"); comment 2 = rails; the machine "tidied by Copper" line moves to comment 4. Title-block text is not part of the netlist; G1 field comparison is unaffected.
+- **Title block:** title = project name; rev and date kept if present, otherwise date filled; comment 1 = one-line function summary derived from blocks ("USB-C powered ESP32-C3 board, 3V3 LDO, GPIO header"); comment 2 = rails; the machine "tidied by KiChow" line moves to comment 4. Title-block text is not part of the netlist; G1 field comparison is unaffected.
 - **Auto design notes** (`notes.py`, plain text items, deterministic, derived only from the netlist and idiom matches; a note whose inputs cannot be parsed is omitted, never guessed):
   - rails and their sources ("+3V3 from U2 (AMS1117-3.3), input VBUS");
   - regulator output from the FB divider, shown as the formula with part refs and the computed value only when the reference voltage is known from a table for that part family, otherwise formula only;
@@ -461,7 +461,7 @@ the acceptance numbers of section 12 that depend on placement (score v2 >= 90, `
 sideways supply symbols of stm32-sensor) did not move and are reported as missed.
 
 - **symfix Level 2 never touches a stock or user library symbol** (`symfix.may_redraw`, `GENERATED_LIBS`): it is
-  confined to the symbols Copper generated itself (library nickname `copper-lcsc`, the EasyEDA conversions). The
+  confined to the symbols KiChow generated itself (library nickname `copper-lcsc`, the EasyEDA conversions). The
   engine does not offer the `pro2+symfix` candidate for anything else, `symfix.apply` skips it, the hint says the
   symbol is left as its library draws it, and the G0 clause (`gate.symfix_ok`) refuses a changed embedded copy of a
   non-generated symbol even when it is pin-equivalent - the clause got narrower, not wider. Test:

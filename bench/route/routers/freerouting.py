@@ -1,37 +1,22 @@
-"""Freerouting (Java) through Copper's own pcb_route(mode='auto') pipeline, WITHOUT the guided finisher
-(finish=False), so the comparison is Freerouting alone. Needs a Java 25 runtime + the Freerouting jar that
-Copper already downloaded (read-only from ~/.copper/tools); the benchmark never downloads anything."""
+"""Freerouting (Java) through KiChow's own pcb_route(mode='auto') pipeline, WITHOUT the guided finisher
+(finish=False), so the comparison is Freerouting alone. Needs the Java 25 runtime + the Freerouting jar that
+`kichow freerouting --install` downloads (only read here); the benchmark never downloads anything."""
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path
 
 NAME = "Freerouting 2.2.3 via pcb_route(mode='auto'), no guided finish"
 
 
-def _tools():
-    shared = Path.home() / ".copper" / "tools"
-    java = next(iter(sorted(shared.glob("jre-*/**/bin/java.exe")) or sorted(shared.glob("jre-*/**/bin/java"))), None)
-    jar = next(iter(sorted(shared.glob("freerouting-*.jar"))), None)
-    return java, jar
-
-
 def available():
-    java, jar = _tools()
-    if os.environ.get("COPPER_JAVA") and os.environ.get("COPPER_FREEROUTING_JAR"):
-        return True, ""
-    if java is None or jar is None:
-        return False, "no Java runtime / Freerouting jar under ~/.copper/tools (the benchmark does not download)"
+    from copper_kicad.pcb import freerouting
+    if freerouting.find_java() is None or not freerouting.jar_path().exists():
+        return False, "no Java runtime / Freerouting jar: run `kichow freerouting --install` (the benchmark does not download)"
     return True, ""
 
 
 def route(project_dir: Path, pcb: Path, options: dict) -> dict:
-    java, jar = _tools()
-    if java is not None:
-        os.environ.setdefault("COPPER_JAVA", str(java))
-    if jar is not None:
-        os.environ.setdefault("COPPER_FREEROUTING_JAR", str(jar))
     from copper_kicad import project as projmod
     from copper_kicad.pcb import route as routemod
     pr = projmod.Project(Path(project_dir), Path(pcb).stem)

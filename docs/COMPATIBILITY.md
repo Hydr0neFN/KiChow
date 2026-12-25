@@ -4,13 +4,13 @@ Which KiCad versions KiChow works with, how it decides which installed KiCad to 
 KiCad update (or a second KiCad on the same machine) never damages a design. The code is in
 `src/copper_kicad/kicad/compat.py` (rules) and `src/copper_kicad/kicad/compat_report.py` (the `kichow doctor` table).
 
-Status of this page: written 2026-11-09 against **KiCad 10.0.6** on Windows; updated 2026-11-13 with what the CI
-matrix (`.github/workflows/kicad-matrix.yml`, the official Linux Docker images of KiCad 10.0.8, 10.0.6 and 9.0.9)
+Status of this page: written 2026-11-09 against **KiCad 10.0.6** on Windows; updated 2026-12-25 with what the CI
+matrix (`.github/workflows/kicad-matrix.yml`, the official Linux Docker images of KiCad 10.0.9, 10.0.8, 10.0.6 and 9.0.9)
 measured on real binaries. Every statement about another version carries one of these marks:
 
 | Mark | Meaning |
 |---|---|
-| **verified** | run against a real KiCad binary by `tests/test_compat.py` (10.0.6 on Windows and Linux; 10.0.8 and 9.0.9 on Linux in CI where the row says so) |
+| **verified** | run against a real KiCad binary by `tests/test_compat.py` (10.0.6 on Windows and Linux; 10.0.8, 10.0.9 and 9.0.9 on Linux in CI where the row says so) |
 | **modelled** | covered by a test that uses `tests/data/fake_kicad_cli.py`, a stand-in built from the real 10.0.6 command tree plus KiCad's release notes and CLI documentation. Proves KiChow's logic, not that KiCad version's behaviour |
 | **unverified** | read from release notes, documentation or source only; no test |
 
@@ -19,7 +19,7 @@ measured on real binaries. Every statement about another version carries one of 
 | KiCad | Status | What works | Evidence |
 |---|---|---|---|
 | 10.0.6 | supported | everything | verified |
-| 10.0.7, 10.0.8 (latest stable, 2026-10-30) | supported, recommended | everything; same file formats and the same kicad-cli command tree as 10.0.6 | 10.0.8: **verified** in CI (kicad/kicad:10.0 image): the same learned format stamps (sch 20260306, pcb 20260206, sym 20251024) and the same kicad-cli command tree as `tests/data/cli-10.0.json`. 10.0.7: modelled |
+| 10.0.7 to 10.0.9 (latest stable, 2026-12-12) | supported, recommended | everything; same file formats and the same kicad-cli command tree as 10.0.6 | 10.0.8 and 10.0.9: **verified** in CI (kicad/kicad:10.0 image): the same learned format stamps (sch 20260306, pcb 20260206, sym 20251024) and the same kicad-cli command tree as `tests/data/cli-10.0.json`. 10.0.7: modelled |
 | 10.0.x release candidates (`-rc1`) | treated as pre-releases: used only when pinned or when it is the only install; same file format as 10.0, so writes are allowed | selection modelled | unverified on a real binary |
 | 9.0.x | view and verify only | renders, ERC, DRC (without the zone refill), exports that exist in 9. Every edit answers `KICAD_TOO_OLD`. KiChow never writes KiCad 9 files | 9.0.9 in CI: `kichow doctor` reports it view/verify only; the missing flags below are checked against the real 9.0.9 command tree. The `KICAD_TOO_OLD` refusal of a tool call: **modelled** |
 | 10.99 nightlies (KiCad 11 development) | never chosen by default | used only when pinned or when the project is already in its format; reads work through kicad-cli, PCB edits answer `PCB_ENGINE_UNAVAILABLE` (KiCad 11 has no pcbnew Python module) | **modelled, unverified on a real binary** |
@@ -64,13 +64,13 @@ and `kichow doctor` is where that shows.
 
 | File | KiCad 9.0 | KiCad 10.0.x | Evidence |
 |---|---|---|---|
-| `.kicad_sch` | 20250114 | 20260306 | 10.0: verified on 10.0.6 and 10.0.8 (measured by running `sch upgrade`); 9.0: read from files KiCad 9.0 saved (`tests/data/demo-v9`); 9.0.9 has no `sch upgrade` to measure it with |
+| `.kicad_sch` | 20250114 | 20260306 | 10.0: verified on 10.0.6, 10.0.8 and 10.0.9 (measured by running `sch upgrade`); 9.0: read from files KiCad 9.0 saved (`tests/data/demo-v9`); 9.0.9 has no `sch upgrade` to measure it with |
 | `.kicad_pcb`, `.kicad_mod` | 20241229 | 20260206 | 10.0: verified; 9.0: verified for reading (KiCad's bundled demos are in this format) |
 | `.kicad_sym` | 20241209 | 20251024 | 10.0: verified; 9.0: verified (measured on 9.0.9 in CI) |
 
 For a series that is not in this table KiChow does not guess: it runs `sch upgrade`, `pcb upgrade` and
 `sym upgrade` once on three one-line files in a temporary folder and reads the stamps the binary wrote (cached
-with the capability probe). Verified on 10.0.6 (0.7 s once) and 10.0.8; for other versions modelled.
+with the capability probe). Verified on 10.0.6 (0.7 s once), 10.0.8 and 10.0.9; for other versions modelled.
 
 KiCad 10.0.8 re-saved its bundled `complex_hierarchy` demo in the 10.0 format, so the format-upgrade tests take
 their KiCad 9 design from `tests/data/demo-v9` (a frozen copy of that demo as KiCad 9.0 saved it) instead of the
