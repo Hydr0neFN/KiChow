@@ -44,7 +44,9 @@ FREEROUTING_VERSION = os.environ.get("COPPER_FREEROUTING_VERSION", "2.2.3")
 FREEROUTING_SHA256 = {"2.2.3": "9d3e7fc6263b273992e10803578304c6e4e0b4323bff487f68f60c4fd2ce2ddb"}
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
 JAVA_VERSION = "25.0.5.1+2"
-JAVA_SHA256 = {     # commits of November 2026 in nixpkgs, Scoop, adoptium/containers and joschi/java-metadata name the same
+# joschi/java-metadata names the same five (commit of 20 November 2026). nixpkgs, Scoop and adoptium/containers name the same
+# ones for the systems that they carry.
+JAVA_SHA256 = {
     ("windows", "x64"): "3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25",
     ("mac", "aarch64"): "70adbb3ce5cf924c8b60dd84272fdd5fba6d021014aa0c1f5cf66a198bd270c5",
     ("mac", "x64"): "fac7e81bba96b45cfc3381dbc8bbca6ffd129e3e30aed70493245b61dde7d639",
@@ -69,10 +71,10 @@ def shared_tools() -> list[Path]:
 
 
 def _os_arch() -> tuple[str, str]:
-    osn = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
+    """The names that Temurin uses. A system it does not know (armv7l, riscv64, freebsd15) keeps its own name: there is no file for it."""
     m = platform.machine().lower()
-    arch = "aarch64" if m in ("arm64", "aarch64") else "x64"
-    return osn, arch
+    return ({"win32": "windows", "darwin": "mac"}.get(sys.platform, sys.platform),
+            {"arm64": "aarch64", "amd64": "x64", "x86_64": "x64"}.get(m, m))
 
 
 def _java_version(java: str) -> int:
@@ -113,12 +115,12 @@ def put_in_place(new: Path, dest: Path, ready=Path.exists) -> bool:
 
 
 def _clear_leftovers() -> None:
-    """A process that was killed leaves its working folder (up to 200 MB). After a day nobody uses it."""
+    """A process that was killed leaves its working folder (up to 200 MB) or half a router. After a day nobody uses them."""
     tools = tools_dir()
-    for old in (*tools.glob("copper-jre-*"), *tools.glob("copper-copy-*")):
+    for old in (*tools.glob("copper-jre-*"), *tools.glob("copper-copy-*"), *tools.glob("*.part")):
         try:
             if time.time() - old.stat().st_mtime > 86400:
-                shutil.rmtree(old, ignore_errors=True)
+                old.unlink() if old.is_file() else shutil.rmtree(old, ignore_errors=True)
         except OSError:
             pass
 

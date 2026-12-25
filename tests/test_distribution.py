@@ -928,6 +928,17 @@ def test_freerouting_reuses_shared_tools_dir():
         finally:
             shutil.copytree = copytree
         assert os.listdir(full) == ["freerouting-9.9.9.jar"], os.listdir(full)
+        # the same when our own folder cannot be written at all
+        denied, mkdtemp = sb.dir / "denied", tempfile.mkdtemp
+        denied.mkdir()
+
+        def no_right(*a, **k):
+            raise PermissionError(13, "Permission denied")
+        try:
+            tempfile.mkdtemp = no_right
+            assert freerouting.reuse_shared(FakeFr(denied, java)) == {}
+        finally:
+            tempfile.mkdtemp = mkdtemp
 
 
 def test_two_processes_can_download_the_router_at_the_same_time():
@@ -1095,8 +1106,12 @@ def test_leftovers_of_killed_downloads_go_away():
             for n, age in (("copper-jre-old", 2), ("copper-copy-old", 2), ("copper-jre-live", 0), ("jre-25", 9)):
                 (tools / n / "x").mkdir(parents=True)
                 os.utime(tools / n, (time.time() - age * 86400,) * 2)
+            jar = "freerouting-2.2.3.jar"
+            for n, age in ((f"{jar}.0123456789ab.part", 2), (f"{jar}.ba9876543210.part", 0), (jar, 9)):
+                (tools / n).write_text("x")
+                os.utime(tools / n, (time.time() - age * 86400,) * 2)
             fr.ensure_java()
-            assert sorted(os.listdir(tools)) == ["copper-jre-live", "jre-25"], os.listdir(tools)
+            assert sorted(os.listdir(tools)) == ["copper-jre-live", jar, f"{jar}.ba9876543210.part", "jre-25"], os.listdir(tools)
         finally:
             fr.find_java = orig[0]
             os.environ.pop("COPPER_HOME") if orig[1] is None else os.environ.update(COPPER_HOME=orig[1])
@@ -1106,8 +1121,10 @@ def test_java_and_the_router_are_known_files():
     """December 2026: a break-in at Adoptium. Its API went offline, and nobody without Java 25 could route. The newest file
     with a checksum from the same site would be no better: both can be exchanged."""
     import io
+    import platform
     import re
     import urllib.request
+    from unittest import mock
     from copper_kicad.mcp.registry import ToolError
     from copper_kicad.pcb import freerouting as fr
 
@@ -1150,6 +1167,14 @@ def test_java_and_the_router_are_known_files():
             assert os.listdir(sb.dir / "kichow" / "tools") == [], "a file with a wrong checksum stays"
             fr._os_arch = lambda: ("windows", "aarch64")
             assert refused(fr.ensure_java, "JAVA_MISSING") and len(asked) == 1, asked
+            fr._os_arch = orig[1]
+            for osn, machine, known in (("win32", "AMD64", True), ("darwin", "arm64", True), ("darwin", "x86_64", True),
+                                        ("linux", "x86_64", True), ("linux", "aarch64", True), ("linux", "armv7l", False),
+                                        ("linux", "i686", False), ("linux", "riscv64", False), ("freebsd15", "amd64", False)):
+                with mock.patch.object(sys, "platform", osn), mock.patch.object(platform, "machine", lambda: machine):
+                    assert (fr._os_arch() in fr.JAVA_SHA256) is known, (osn, machine)
+                    assert known or refused(fr.ensure_java, "JAVA_MISSING"), (osn, machine)
+            assert len(asked) == 1, asked       # nobody gets the Java of another system
         finally:
             fr.find_java, fr._os_arch, urllib.request.urlopen, fr.FREEROUTING_VERSION, fr.shared_tools = orig
             os.environ.pop("COPPER_HOME") if home is None else os.environ.update(COPPER_HOME=home)
