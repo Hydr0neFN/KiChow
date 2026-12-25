@@ -561,6 +561,31 @@ def test_enclosure_through_the_tool_sets_holes_clearance_and_height_note():
     assert "OUTLINE_AMBIGUOUS" not in _codes(data) and data["outline_import"]["size"] == [74.0, 44.0] and len(_images(r)) == 1
 
 
+def test_the_outline_note_survives_every_save():
+    """Since KiCad 10.0.7 each save drops the board properties that are not text variables of the project. KiChow then took
+    its own outline for one the user drew, and the height limits of an enclosure were gone."""
+    from copper_kicad.pcb import worker
+    from copper_kicad.pcb.workers import _note
+    p = _project("note")
+    pr = projmod.resolve(p)
+    saved = lambda: _note.of_text(pr.pcb.read_bytes())                                                  # noqa: E731
+    call("pcb_setup", project=p, outline_file=str(_fancy()["step"]), render=False)
+    note = saved()
+    assert note.startswith("src=file;"), note
+    worker.run("board", {"pcb": str(pr.pcb), "ops": [{"op": "outline_prop", "set": {"top": "12.4"}}]})
+    note += ";top=12.4"
+    assert saved() == note, saved()
+    before = pr.pcb.read_bytes()
+    board.drc(pr, save_refill=True, record=False)                                                       # kicad-cli saves the board
+    assert saved() == note, saved()
+    net = call("pcb_read", project=p, what=["nets"])[0]["nets"][0]["name"]
+    worker.run("guided_board", {"pcb": str(pr.pcb), "ops": [{"op": "commit", "tracks": [[net, "F.Cu", 110, 110, 112, 110, 0.25]]}]})
+    assert saved() == note, saved()
+    text = pr.pcb.read_text(encoding="utf-8")
+    assert text.count('(property "COPPER_OUTLINE"') == 1 and "(segment" in text and before
+    assert board.read(pr, what=["summary"])["outline"]["src"] == "file"
+
+
 def test_outline_on_a_routed_board_keeps_copper_and_warns():
     import test_pcb as T
     d = _TMP / "routed"

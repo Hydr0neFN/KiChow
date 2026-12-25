@@ -225,13 +225,14 @@ class Turn:
             if error is not None:
                 status = "error"
                 self._emit("error", **error)
+            # on disk first: the app can start the next turn at "done", and that turn reads this answer
+            text = "".join(self._text)
+            if text:
+                self._record({"kind": "assistant", "text": text})
+            self._record({"kind": "done", "status": status, "usage": self._usage,
+                          "error": {k: error[k] for k in ("kind", "code", "message") if k in error} if error else None})
             self._emit("done", status=status, usage=self._usage)
             self.finished = True
             self.status = status
             self.cancelled.set()
-        text = "".join(self._text)
-        if text:
-            self._record({"kind": "assistant", "text": text})
-        self._record({"kind": "done", "status": status, "usage": self._usage,
-                      "error": {k: error[k] for k in ("kind", "code", "message") if k in error} if error else None})
         return True

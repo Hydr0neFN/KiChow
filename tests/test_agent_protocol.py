@@ -490,6 +490,24 @@ def test_shutdown_request_exits_cleanly():
 
 
 # ── sessions, accounts, prompt ────────────────────────────────────────────
+def test_the_answer_is_on_disk_when_the_app_hears_that_the_turn_is_done():
+    """The app may start the next turn at once, and that turn reads the history from the file."""
+    from types import SimpleNamespace
+    from copper_kicad.agent.drivers.base import TurnRequest
+    from copper_kicad.agent.turn import Turn
+    store, seen = sessions.Store(workdir("order")), []
+
+    def notify(_method, ev):
+        if ev["type"] == "done":
+            seen.extend(r["kind"] for r in store.load("talk"))
+    server = SimpleNamespace(project_dir=None, sessions=store, host=SimpleNamespace(for_turn=lambda tid: None),
+                             notify=notify, log=lambda *a: None)
+    turn = Turn(server, "t1", TurnRequest("talk", "hello"))
+    turn.text("answer")
+    assert turn.finish("ok") and not turn.finish("ok")
+    assert seen == ["meta", "assistant", "done"], seen
+
+
 def test_conversations_persist_resume_and_feed_history():
     h = shared()
     conv = "talk-1"
@@ -712,7 +730,7 @@ def test_new_packages_name_no_vendor_and_write_nothing_to_stdout():
     importers = [f.relative_to(pkg).as_posix() for f in pkg.rglob("*.py") if "agent" not in f.relative_to(pkg).parts
                  and re.search(r"^\s*(from|import)\s+(copper_kicad)?\.*agent\b", f.read_text(encoding="utf-8"), re.M)]
     assert not importers, importers
-    doc = (ROOT / "docs" / "HOST_PROTOCOL.md").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "internal" / "HOST_PROTOCOL.md").read_text(encoding="utf-8")
     assert not products.search(doc), sorted(set(products.findall(doc)))
     for m in list(hostclient.HOST_METHODS) + ["hello", "turn.start", "turn.cancel", "command.run", "proposal.resolved",
                                               "focus.changed", "doc.changed", "accounts.list", "host.cancelled"] + list(events.TYPES):

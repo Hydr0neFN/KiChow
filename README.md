@@ -138,9 +138,9 @@ The server has 33 tools and works with any MCP app and any model. The model is y
 
 ### What is tested where
 
-- **Linux, KiCad 10.0.9 and 10.0.6:** CI runs 11 of the 62 test files in the official KiCad images for every pull request and
-  every change of `main`: about 420 tests of drawing, placement, routing, ERC and DRC. All 62 files ran on 2026-12-25 with
-  KiCad 10.0.9: 57 passed. KiCad 9 can only view and check a project ([versions](docs/COMPATIBILITY.md)).
+- **Linux, KiCad 10.0.9 and 10.0.6:** CI runs all 62 test files in the official KiCad images for every pull request and every
+  change of `main`: drawing, placement, routing, ERC and DRC. Some tests need board files that are not in this repository, and
+  skip. KiCad 9 can only view and check a project ([versions](docs/COMPATIBILITY.md)).
 - **macOS, KiCad 10.0.8:** the example board above was made there. The full suite is not part of CI on macOS. In the last full run
   (2026-12-22), 132 of about 1,380 tests failed on the test machine, many of them because KiCad's demo projects were not installed.
 - **Windows:** no KiCad is installed in CI, so drawing and routing on Windows are not tested yet. CI installs the package, starts the

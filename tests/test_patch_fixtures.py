@@ -192,7 +192,8 @@ FIXTURES = [
                                                           {"op": "connect", "pin": "cn.2", "net": "GND"}]),
     ("hier_sub_set_value", "hier", "pic_sockets.kicad_sch", [{"op": "set_field", "ref": "C6", "field": "Value", "value": "220n"}]),
     ("hier_sub_delete", "hier", "pic_sockets.kicad_sch", [{"op": "delete", "ref": "C7"}]),
-    ("hier_sub_hier_label", "hier", "pic_sockets.kicad_sch", [{"op": "label", "net": "SPARE", "at": [25.4, 25.4], "kind": "hierarchical"}]),
+    ("hier_sub_hier_label", "hier", "pic_sockets.kicad_sch", [{"op": "label", "net": "SPARE", "at": [25.4, 25.4], "kind": "hierarchical",
+                                                                "shape": "input"}]),
     ("hier_root_move", "hier", None, [{"op": "move", "ref": "C4", "at": [224.79, 170.18]}]),
     ("hier_root_move_overlap", "hier", None, [{"op": "move", "ref": "C4", "at": [20.32, 20.32]}]),      # see REFUSED
     ("hier_root_place", "hier", None, [R_NEW, {"op": "connect", "pin": "rn.1", "net": "VCC"},

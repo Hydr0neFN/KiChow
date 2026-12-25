@@ -3,7 +3,7 @@
 # STATUS: runs on GitHub Actions since the repository went public. The first runs found Linux-only bugs (a
 # read-only file was replaced anyway, Claude Desktop seeded in the wrong place in demo mode) and that KiCad 10.0.8
 # re-saved the complex_hierarchy demo in the 10.0 format; the KiCad 9 design the format tests need now lives in
-# tests/data/demo-v9. KiCad 10.0.8 (the kicad/kicad:10.0 image) and 9.0.9 are checked on real binaries here.
+# tests/data/demo-v9. The newest 10.0.x (the kicad/kicad:10.0 image), 10.0.6 and 9.0.9 are checked on real binaries here.
 #
 # The tests run as the image's own user (kicad), not root: root can write read-only files and folders, which
 # would hide exactly the bugs the read-only tests are there to catch.
@@ -46,16 +46,18 @@ jobs:
 
   kicad:
     # The official KiCad images (Debian based; pcbnew is importable from the system python3).
-    # The full suites take about 25 minutes in one process, so four shards share them (tests/run_suites.py).
+    # All test files take more than an hour in one process, so eight shards share them (tests/run_suites.py).
     name: kicad ${{ matrix.tag }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         # 10.0: newest 10.0.x, the supported target
-        # 10.0.6: the release with the ERC x100 report bug and the old zone filler
+        # 10.0.6: the release with the ERC x100 report bug and the old zone filler, and the last one whose SaveBoard
+        #         keeps board properties (pcb/workers/_note.py)
         tag: ["10.0", "10.0.6"]
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
         include:
           - tag: "9.0"         # view/verify only: `kichow doctor` must say so and every edit must be refused
             shard: "compat"
@@ -67,6 +69,7 @@ jobs:
       KICAD_CONFIG_HOME: /tmp/kicad-config
       COPPER_HOME: /tmp/copper-home
       COPPER_NO_UPDATE_CHECK: "1"
+      COPPER_BENCH_KICAD_BIN: /usr/bin      # bench/route looks in the Windows folder without it, and its tests skip
     steps:
       # checkout runs as root: the mounted workspace belongs to the runner's uid, not to the image's user
       - uses: actions/checkout@v4
@@ -91,21 +94,28 @@ jobs:
           distribution: zulu
           java-version: "25"
           java-package: jre
+      - name: The router, once for all tests
+        # each test has its own COPPER_HOME, and finds this one in ~/.kichow/tools
+        if: ${{ matrix.tag != '9.0' }}
+        working-directory: /tmp/src
+        run: >-
+          runuser -u kicad -- env HOME=/tmp/home COPPER_HOME=/tmp/home/.kichow PYTHONPATH=src
+          python3 -c "from copper_kicad.pcb import freerouting; print(freerouting.ensure_jar())"
       - name: Compatibility suite
-        if: ${{ matrix.shard == '1/4' || matrix.shard == 'compat' }}
+        if: ${{ matrix.shard == '1/8' || matrix.shard == 'compat' }}
         working-directory: /tmp/src
         run: runuser -u kicad -- env HOME=/tmp/home python3 tests/test_compat.py
       - name: Compatibility table
-        if: ${{ !cancelled() && (matrix.shard == '1/4' || matrix.shard == 'compat') }}
+        if: ${{ !cancelled() && (matrix.shard == '1/8' || matrix.shard == 'compat') }}
         working-directory: /tmp/src
         run: runuser -u kicad -- env HOME=/tmp/home PYTHONPATH=src python3 -m copper_kicad doctor --json --fast --offline || true
       - name: Full suites (KiCad 10 only)
         # runs even when the compatibility suite failed, so one failure never hides the others
         if: ${{ !cancelled() && matrix.tag != '9.0' }}
         working-directory: /tmp/src
-        run: runuser -u kicad -- env HOME=/tmp/home COPPER_JAVA="$JAVA_HOME/bin/java" python3 tests/run_suites.py --shard ${{ matrix.shard }} --jobs 2
+        run: runuser -u kicad -- env HOME=/tmp/home COPPER_JAVA="$JAVA_HOME/bin/java" python3 tests/run_suites.py --shard ${{ matrix.shard }} --jobs 3
       - name: Record the kicad-cli command tree
-        if: ${{ always() && (matrix.shard == '1/4' || matrix.shard == 'compat') }}
+        if: ${{ always() && (matrix.shard == '1/8' || matrix.shard == 'compat') }}
         working-directory: /tmp/src
         run: |
           runuser -u kicad -- env HOME=/tmp/home PYTHONPATH=src python3 - <<'PY'

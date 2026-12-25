@@ -699,6 +699,49 @@ def test_both_workers_start_the_shared_guard_before_loading_a_board():
         sys.path.remove(str(wdir))
 
 
+def test_a_worker_finds_the_modules_beside_it():
+    import subprocess
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import worker
+    seen, run, python = {}, worker.subprocess.run, worker.python
+
+    def fake(args, **kw):
+        seen.update(kw["env"], started=args[-1])
+        raise subprocess.TimeoutExpired(args, 1)
+    worker.subprocess.run, worker.python = fake, lambda: sys.executable
+    os.environ["PYTHONSAFEPATH"] = "1"
+    try:
+        worker.run("board", {"ops": []})
+        raise AssertionError("the worker did not start")
+    except ToolError:
+        pass
+    finally:
+        worker.subprocess.run, worker.python = run, python
+        del os.environ["PYTHONSAFEPATH"]
+    assert seen["started"].endswith("board.py") and "PYTHONSAFEPATH" not in seen, seen.get("PYTHONSAFEPATH")
+
+
+def test_the_outline_note_is_put_back_into_a_saved_board():
+    """Since KiCad 10.0.7 each save replaces the properties of a board with the text variables of its project."""
+    from copper_kicad.pcb.workers import _note
+    head, rest = b'(kicad_pcb\n\t(version 20260206)\n\t(setup\n\t\t(stackup\n\t\t)\n\t)\n', b'\t(net 0 "")\n)\n'
+    note = 'src=file;file=a "b" \\ c é.step;top=12.4'
+    line = '\t(property "COPPER_OUTLINE" "src=file;file=a \\"b\\" \\\\ c é.step;top=12.4")\n'.encode("utf-8")
+    old = b'\t(property "COPPER_OUTLINE" "src=user")\n'
+    for eol in (b"\n", b"\r\n"):
+        bare, want, stale = (t.replace(b"\n", eol) for t in (head + rest, head + line + rest, head + old + rest))
+        assert _note.of_text(bare) == "" and _note.restore(bare, "") is bare
+        assert _note.restore(bare, note) == want, _note.restore(bare, note)
+        assert _note.of_text(want) == note and _note.restore(want, note) is want
+        assert _note.restore(stale, note) == want and _note.restore(stale, "") is stale
+    assert _note.restore(b'(kicad_pcb\n\t(version 20260206)\n)\n', "src=auto") == \
+        b'(kicad_pcb\n\t(version 20260206)\n\t(property "COPPER_OUTLINE" "src=auto")\n)\n'
+    assert _note.restore(b"", note) == b""
+    # a plain SaveBoard in a worker would lose the note again
+    for name in ("board.py", "guided_board.py", "copper_ext.py"):
+        assert "SaveBoard(" not in (ROOT / "src" / "copper_kicad" / "pcb" / "workers" / name).read_text(encoding="utf-8"), name
+
+
 # ── T6 ERC coordinate scale ───────────────────────────────────────────────
 def test_erc_scale_is_measured_first_and_versioned_second():
     from copper_kicad.review import verify
