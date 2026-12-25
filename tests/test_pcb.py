@@ -1065,7 +1065,8 @@ def test_placer_edge_fallback_mcu_fallback_and_roles():
 def test_route_existing_board_adds_only_missing_wiring():
     """pcb_route on a routed board used to duplicate every existing segment (KiCad's SES import deletes and
     re-adds unlocked copper) and could re-size existing vias; clear_existing was ignored when nothing was
-    unrouted. Existing copper is now exported as fixed and kept byte-for-byte."""
+    unrouted. Existing copper is now exported as fixed and kept byte-for-byte. That includes a stub shorter than
+    5 µm, as Freerouting leaves them now and then: it crashes the router, so only the DSN file goes without it."""
     if os.environ.get("COPPER_TEST_NO_ROUTE"):
         return
     d = _spaced("existing")
@@ -1079,7 +1080,15 @@ def test_route_existing_board_adds_only_missing_wiring():
     assert w and all(isinstance(v["widths"], dict) for v in w.values()) and "track_list" not in \
         call("pcb_read", project=d, what=["widths"])[0]
     call("pcb_edit", project=d, ops=[{"op": "delete", "nets": ["LED_A"]}])
+    tree = sexpr.loads(pcb.read_text(encoding="utf-8"))
+    stub = copy.deepcopy(next(iter(sexpr.find_all(tree, "segment"))))
+    x, y = (float(v) for v in sexpr.find(stub, "start")[1:3])
+    sexpr.find(stub, "end")[1:3] = [round(x + 0.002, 6), y]
+    sexpr.find(stub, "uuid")[1] = _u()
+    tree.append(stub)
+    pcb.write_text(sexpr.dumps(tree) + "\n", encoding="utf-8")
     before = _segments(pcb)
+    assert any(a != b and abs(a[0] - b[0]) + abs(a[1] - b[1]) < 0.005 for (a, b), *_ in before), "no stub on the board"
     s, _ = call("pcb_route", project=d, render=False)
     after = _segments(pcb)
     assert len(after) == len(set(after)), "duplicate segments"
