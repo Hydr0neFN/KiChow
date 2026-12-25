@@ -1170,10 +1170,15 @@ def test_java_and_the_router_are_known_files():
             fr._os_arch = orig[1]
             for osn, machine, known in (("win32", "AMD64", True), ("darwin", "arm64", True), ("darwin", "x86_64", True),
                                         ("linux", "x86_64", True), ("linux", "aarch64", True), ("linux", "armv7l", False),
-                                        ("linux", "i686", False), ("linux", "riscv64", False), ("freebsd15", "amd64", False)):
+                                        ("linux", "i686", False), ("linux", "riscv64", False), ("freebsd15", "amd64", False),
+                                        ("win32", "", True)):       # Python 3.11, started by Codex
                 with mock.patch.object(sys, "platform", osn), mock.patch.object(platform, "machine", lambda: machine):
                     assert (fr._os_arch() in fr.JAVA_SHA256) is known, (osn, machine)
                     assert known or refused(fr.ensure_java, "JAVA_MISSING"), (osn, machine)
+            with mock.patch.object(sys, "platform", "linux"), mock.patch.object(sys, "maxsize", 2**31 - 1):
+                for machine in ("aarch64", "x86_64"):       # a 32-bit system on a 64-bit kernel
+                    with mock.patch.object(platform, "machine", lambda: machine):
+                        assert refused(fr.ensure_java, "JAVA_MISSING"), machine
             assert len(asked) == 1, asked       # nobody gets the Java of another system
         finally:
             fr.find_java, fr._os_arch, urllib.request.urlopen, fr.FREEROUTING_VERSION, fr.shared_tools = orig

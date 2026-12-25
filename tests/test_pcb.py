@@ -861,6 +861,25 @@ def test_freerouting_watchdog_kills_a_crashed_router():
     assert sp  # noqa
 
 
+def test_the_router_finds_its_files_in_a_folder_with_a_space():
+    """Freerouting 2.2.3 takes the value of -de apart at a space: "/tmp/a home/b.dsn" is "home/b.dsn" for it."""
+    from copper_kicad.pcb import freerouting
+    real = (freerouting.ensure_java, freerouting.ensure_jar, freerouting.subprocess.Popen)
+    script = ("import sys; a = sys.argv; board, session = (a[a.index(x) + 1].split(' ')[-1] for x in ('-de', '-do'));"
+              "open(session, 'w').write(open(board).read())")
+    freerouting.ensure_java = lambda progress=None: Path(sys.executable)
+    freerouting.ensure_jar = lambda progress=None: Path("x.jar")
+    freerouting.subprocess.Popen = lambda cmd, **kw: real[2]([sys.executable, "-c", script, *cmd[4:]], **kw)
+    d = _TMP / "a home"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "b.dsn").write_text("a board", encoding="utf-8")
+    try:
+        r = freerouting.run(d / "b.dsn", d / "b.ses", timeout=30)
+    finally:
+        freerouting.ensure_java, freerouting.ensure_jar, freerouting.subprocess.Popen = real
+    assert r["ses_written"] and (d / "b.ses").read_text(encoding="utf-8") == "a board", r
+
+
 def test_fix_hints_name_uuids_never_whole_nets():
     from copper_kicad.tools import pcb_tools as pt
     v = {"items": ["Track [GND] on B.Cu, length 3 mm", "Pad 1 [+12V] of C1 on F.Cu"], "uuids": ["t-1", "p-1"]}

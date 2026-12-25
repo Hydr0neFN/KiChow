@@ -45,7 +45,7 @@ FREEROUTING_SHA256 = {"2.2.3": "9d3e7fc6263b273992e10803578304c6e4e0b4323bff487f
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
 JAVA_VERSION = "25.0.5.1+2"
 # joschi/java-metadata names the same five (commit of 20 November 2026). nixpkgs, Scoop and adoptium/containers name the same
-# ones for the systems that they carry.
+# ones where they carry this version.
 JAVA_SHA256 = {
     ("windows", "x64"): "3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25",
     ("mac", "aarch64"): "70adbb3ce5cf924c8b60dd84272fdd5fba6d021014aa0c1f5cf66a198bd270c5",
@@ -73,6 +73,10 @@ def shared_tools() -> list[Path]:
 def _os_arch() -> tuple[str, str]:
     """The names that Temurin uses. A system it does not know (armv7l, riscv64, freebsd15) keeps its own name: there is no file for it."""
     m = platform.machine().lower()
+    if sys.platform == "win32":
+        m = m or "amd64"        # Python before 3.12 reads a variable here, and an MCP client can leave that out
+    elif sys.maxsize < 2**32:   # a 32-bit system on a 64-bit kernel, such as Raspberry Pi OS: the kernel gives its own name
+        m = {"aarch64": "armv8l", "x86_64": "i686"}.get(m, m)
     return ({"win32": "windows", "darwin": "mac"}.get(sys.platform, sys.platform),
             {"arm64": "aarch64", "amd64": "x64", "x86_64": "x64"}.get(m, m))
 
@@ -284,13 +288,14 @@ _FATAL = re.compile(r"StackOverflowError|OutOfMemoryError|HeadlessException|Unca
 
 def run(dsn: Path, ses: Path, passes: int = 30, timeout: int = 600, threads: int | None = None,
         progress=None, log_file: Path | None = None, stall: float = 240.0) -> dict:
-    """Run Freerouting headless on ``dsn`` writing ``ses``. Returns run info."""
+    """Run Freerouting headless on ``dsn`` writing ``ses`` in the same folder. Returns run info."""
     java = ensure_java(progress)
     jar = ensure_jar(progress)
     # one thread keeps Freerouting deterministic run-to-run (multi-threaded optimisation is not)
     threads = threads or 1
+    # it starts in that folder and gets names, not paths: Freerouting takes a path apart at a space
     cmd = [str(java), "-Djava.awt.headless=true", "-jar", str(jar),
-           "-de", str(dsn), "-do", str(ses), "-mp", str(int(passes)), "-mt", str(threads),
+           "-de", Path(dsn).name, "-do", Path(ses).name, "-mp", str(int(passes)), "-mt", str(threads),
            "--gui.enabled=false"]
     # telemetry / update checks off where the version supports these settings
     cmd += ["--usage_and_diagnostic_data.disable_analytics=true", "--feature_flags.save_jobs=0"]

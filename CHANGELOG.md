@@ -55,6 +55,8 @@ Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.
   on 2026-12-24. KiChow now downloads one fixed Java (Temurin 25.0.5.1+2, from GitHub) and compares it with the checksum in its
   own source. The router is checked the same way. A system without such a Java (32-bit ARM, RISC-V, FreeBSD) gets a message that
   says what to do. Before, it got the Java for x64.
+- Autorouting works when the temporary folder has a space in its path. Freerouting takes a path apart at a space, so it
+  did not find the board.
 - `pcb_route` on a routed board keeps track pieces shorter than 5 µm. Freerouting leaves such pieces now and then. They
   crash its next run, so they stay out of its input file, but they were deleted from the board too.
 - `kichow uninstall` keeps the comments next to its entry in the settings file of an AI app. A `config.toml` of Codex that
