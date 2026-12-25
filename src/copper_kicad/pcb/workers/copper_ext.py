@@ -21,6 +21,8 @@ import os
 import sys
 import time
 
+import _note
+
 _main = sys.modules.get("__main__")
 if _main is not None and hasattr(_main, "OPS") and hasattr(_main, "edge_shapes"):
     B = _main
@@ -42,20 +44,13 @@ def _load(name, rel):
 ir = _load("copper_cad_ir", "cad/ir.py")
 silkcheck = _load("copper_silkcheck", "review/silkcheck.py")
 
-PROP = "COPPER_OUTLINE"
+PROP = _note.PROP
 
 
 # ── board property (provenance, height limits) ────────────────────────────
 def get_prop(b):
-    try:
-        raw = ""
-        for k, v in dict(b.GetProperties()).items():      # keys come back as wxString objects
-            if str(k) == PROP:
-                raw = str(v)
-    except Exception:  # noqa: BLE001
-        return {}
     out = {}
-    for part in str(raw).split(";"):
+    for part in _note.of_board(b).split(";"):
         if "=" in part:
             k, v = part.split("=", 1)
             out[k.strip()] = v.strip()

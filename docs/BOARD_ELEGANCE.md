@@ -54,10 +54,14 @@ real enclosures with draft angles, ledges and snap fits to need a look and often
 
 ### Provenance
 
-The board carries one property, `COPPER_OUTLINE` (visible in KiCad as a text variable):
+The board file carries one property, `COPPER_OUTLINE`:
 `src=file|auto|user`, for an enclosure also `mode`, `top` and `bottom` (height limits in mm), and
 `placed=auto` while every part sits where `pcb_place(auto=true)` put it. `pcb_read` shows it as
 `outline.src`. A board without it is treated as user-defined.
+
+Since KiCad 10.0.7 `pcbnew.SaveBoard` and `kicad-cli pcb drc --save-board` drop every board property that is not a text
+variable of the project, so KiChow puts the line back after each of its own saves (`pcb/workers/_note.py`). A save in the
+KiCad board editor still drops it: from then on the outline counts as user-defined.
 
 ## 2. Elegance
 

@@ -5,6 +5,19 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow unreleased]
+
+### Fixed
+
+- KiCad 10.0.7 and later: KiChow keeps its note in the board file (`COPPER_OUTLINE`: where the outline came from, the height
+  limits of an enclosure, and whether KiChow placed all parts). KiCad drops it at each save since 10.0.7. A board that KiChow
+  had sized was then scored like one the user drew, and after routing a reference without room on the silkscreen was never
+  hidden. KiChow now writes the note back after each of its saves.
+
+### Changed
+
+- CI runs every test file on KiCad 10.0.x. Before, it ran 11 of 62.
+
 ## [KiChow 1.2.0] - 2026-12-25
 
 Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.

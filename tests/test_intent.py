@@ -5,9 +5,8 @@ import os
 import re
 import sys
 import tempfile
+import unittest
 from pathlib import Path
-
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-test-home-"))
@@ -103,7 +102,7 @@ def test_load_connector_is_an_output_and_holes_stand_in_a_column():
     try:
         env.run(["version"])
     except Exception as e:                                                                              # noqa: BLE001
-        pytest.skip(f"needs KiCad: {e}")
+        raise unittest.SkipTest(f"needs KiCad: {e}")
     d = Path(tempfile.mkdtemp(prefix="copper-intent-")) / "load"
     d.mkdir()
     pr = Project(d, "load")
@@ -120,3 +119,20 @@ def test_load_connector_is_an_output_and_holes_stand_in_a_column():
     assert "OUTPUT  LAMP" in titles and "POWER INPUT  VIN" in titles and titles.count("MOUNTING HOLES") == 1, titles
     holes = re.findall(r'\(symbol\s+\(lib_id "[^"]*:MountingHole"\)\s+\(at ([\d.]+) ([\d.]+)', text)
     assert len(holes) == 3 and len({x for x, _ in holes}) == 1 and len({y for _, y in holes}) == 3, holes
+
+
+if __name__ == "__main__":
+    import traceback
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"PASS {name}")
+            except unittest.SkipTest as e:
+                print(f"SKIP {name}: {e}")
+            except Exception:                                                                           # noqa: BLE001
+                fails += 1
+                traceback.print_exc()
+                print(f"FAIL {name}")
+    sys.exit(1 if fails else 0)

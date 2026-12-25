@@ -45,6 +45,8 @@ except Exception:  # noqa: BLE001
     except Exception:  # noqa: BLE001
         pass
 
+import _note  # noqa: E402 — KiChow's note in the board file, kept through every save
+
 
 class WorkerError(Exception):
     def __init__(self, msg, code="WORKER_ERROR", fix=None):
@@ -2898,7 +2900,7 @@ def handle(req):
     saved = False
     if req.get("save", True) and ctx["modified"]:
         tmp = path + ".copper-tmp"
-        if not P.SaveBoard(tmp, b, True):
+        if not _note.save(P, b, tmp):
             raise WorkerError("pcbnew failed to save the board", "SAVE_FAILED")
         try:    # keep the board's own permissions; the rename would otherwise give it the temp file's
             import shutil

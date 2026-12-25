@@ -1,10 +1,11 @@
-"""Run one share of the KiCad test suites, several processes at a time. Used by kicad-matrix.yml.
+"""Run one share of the test files on a real KiCad, several processes at a time. Used by kicad-matrix.yml.
 
-    python tests/run_suites.py --shard 1/4 [--jobs 2] [--list]
+    python tests/run_suites.py --shard 1/8 [--jobs 2] [--list]
 
-The slow suites (SPLIT) are run one test per process, so their tests spread over the shards; the other suites stay
-whole. Every shard computes the same split, so no test is lost. SECONDS only balances the load: a test that is not
-listed there still runs.
+Every tests/test_*.py runs: a new file needs no entry here, only a ``__main__`` part that runs its tests. The slow tests
+of the files in SPLIT have a process of their own, so they spread over the shards; the other tests of such a file stay
+together. Every shard computes the same split, so no test is lost. SECONDS only balances the load: what is not listed
+there still runs.
 """
 from __future__ import annotations
 
@@ -19,11 +20,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SPLIT = ("pcb", "guided_route")
-WHOLE = {"protocol": 3, "schematic": 62, "verify": 107, "focus": 12, "parts": 30, "distribution": 5, "fab_check": 8, "emc_review": 5}
+ELSEWHERE = {"compat"}       # a step of its own in kicad-matrix.yml, because it runs on KiCad 9 too
+SPLIT = ("pcb", "guided_route", "tokens", "schematic_pro3")        # these take test names as arguments
 DEFAULT_SECONDS = 6
-# measured on a GitHub runner, KiCad 10.0
+# Measured with KiCad 10.0: a test of a file in SPLIT, or a file. The name of a file in SPLIT stands for its other tests.
 SECONDS = {
+    "schematic_pro": 175, "elegance": 150, "outline": 145, "schematic_pro2": 120, "agent_conversations": 115, "verify": 107,
+    "patch_fixtures": 95, "agent_commands": 90, "board_review": 75, "sch_style": 70, "neutral": 63, "schematic": 62,
+    "parts_speed": 54, "sch_wire_safety": 46, "stock_symbols": 40, "install": 33, "agent_drivers": 31, "parts": 30,
+    "v2_search": 28, "patch_live": 24, "agent_protocol": 21, "focus": 12, "v2_power": 12, "electrical_review": 12,
+    "install_hardening": 11, "schematic_pro3": 175, "pcb": 60,
     "test_e2e_safety_contracts_hold_under_both_engines": 162,
     "test_autoroute_hands_leftovers_to_the_guided_router": 109,
     "test_locked_parts_unlock_move_and_skips_are_reported": 72,
@@ -56,21 +62,45 @@ SECONDS = {
     "test_drc_refills_zones_and_records_the_result": 14,
     "test_usb_connector_mouth_on_edge": 14,
     "test_rf_modules_antenna_on_edge_with_keepouts": 13,
+    "test_pour_via_into_another_island_is_not_a_join": 25,
+    "test_replay_board_build_keeps_existing_work_and_resumes": 150,
+    "test_replay_short_path_budgets": 115,
+    "test_replay_long_flow_has_no_unrequested_images": 115,
+    "test_replay_foreign_board_keeps_its_footprints_and_hand_placement": 60,
+    "test_replay_hand_routed_demo_is_left_alone": 24,
+    "test_pro2_is_used_and_netlist_is_identical": 75,
+    "test_pass_through_tvs_is_bridged_by_a_bar": 37,
+    "test_no_wire_runs_through_a_global_name": 31,
+    "test_ship_sch_tidy_defaults_to_pro2_and_explains_a_fallback": 24,
+    "test_unseen_designs_are_laid_out_in_pro2": 23,
+    "test_class_d_rp2040_caps_hang_on_two_rail_bars": 22,
+    "test_class_i_feedback_pin_on_the_output_rail_is_wired_to_the_output_node": 15,
+    "test_duplicate_reference_on_another_sheet_does_not_block_the_layout": 14,
+    "test_pregate_runs_before_the_kicad_gate": 14,
+    "test_fix5_no_connect_leads_fields_together_rails_once": 12,
 }
 
 
-def units() -> list[tuple[float, str, str]]:
-    """(seconds, suite, test); test is "" for a whole suite."""
-    out = [(float(s), suite, "") for suite, s in WHOLE.items()]
-    for suite in SPLIT:
-        names = re.findall(r"^def (test_\w+)", (HERE / f"test_{suite}.py").read_text(encoding="utf-8"), re.M)
-        out += [(float(SECONDS.get(n, DEFAULT_SECONDS)), suite, n) for n in names]
+def units() -> list[tuple[float, str, tuple[str, ...]]]:
+    """(seconds, file, tests); no tests: the whole file."""
+    out: list[tuple[float, str, tuple[str, ...]]] = []
+    for path in sorted(HERE.glob("test_*.py")):
+        suite, rest = path.stem[len("test_"):], ()
+        if suite in ELSEWHERE:
+            continue
+        if suite in SPLIT:
+            names = re.findall(r"^def (test_\w+)", path.read_text(encoding="utf-8"), re.M)
+            out += [(float(SECONDS[n]), suite, (n,)) for n in names if n in SECONDS]
+            rest = tuple(n for n in names if n not in SECONDS)
+            if not rest:
+                continue
+        out.append((float(SECONDS.get(suite, DEFAULT_SECONDS)), suite, rest))
     return sorted(out, key=lambda u: (-u[0], u[1], u[2]))
 
 
-def shares(count: int) -> list[list[tuple[float, str, str]]]:
+def shares(count: int) -> list[list[tuple[float, str, tuple[str, ...]]]]:
     """Longest first, each to the share with the least work."""
-    out: list[list[tuple[float, str, str]]] = [[] for _ in range(count)]
+    out: list[list[tuple[float, str, tuple[str, ...]]]] = [[] for _ in range(count)]
     load = [0.0] * count
     for u in units():
         i = load.index(min(load))
@@ -79,19 +109,27 @@ def shares(count: int) -> list[list[tuple[float, str, str]]]:
     return out
 
 
-def run(suite: str, test: str, home: Path) -> tuple[bool, float, str]:
+def title(suite: str, tests: tuple[str, ...]) -> str:
+    return f"{suite} {tests[0]}" if len(tests) == 1 else f"{suite} ({len(tests)} tests)" if tests else suite
+
+
+def run(suite: str, tests: tuple[str, ...], home: Path) -> tuple[bool, float, str]:
     """One process with its own KiChow and KiCad settings folders."""
+    path = HERE / f"test_{suite}.py"
+    if "__main__" not in path.read_text(encoding="utf-8"):
+        return False, 0.0, f"{path.name} runs no test when it is started directly"
     env = dict(os.environ, KICAD_CONFIG_HOME=str(home / "kicad"), COPPER_HOME=str(home / "copper"),
                PYTHONUNBUFFERED="1")
     (home / "kicad").mkdir(parents=True)
     (home / "copper").mkdir()
     t = time.time()
-    p = subprocess.run([sys.executable, str(HERE / f"test_{suite}.py"), *([test] if test else [])], env=env,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    p = subprocess.run([sys.executable, str(path), *tests], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, encoding="utf-8", errors="replace")
     ok = p.returncode == 0
-    if ok and test and f"PASS {test}" not in p.stdout:
+    lost = [n for n in tests if not re.search(rf"^PASS {n}\b", p.stdout, re.M)]
+    if ok and lost:
         ok = False
-        p.stdout += f"\n{test} did not run"
+        p.stdout += "\ndid not run: " + ", ".join(lost)
     return ok, time.time() - t, p.stdout
 
 
@@ -106,14 +144,14 @@ def main() -> int:
         ap.error("--shard is I/N with 1 <= I <= N")
     todo = shares(n)[i - 1]
     if a.list:
-        for s, suite, test in todo:
-            print(f"{s:6.0f} {suite} {test}")
+        for s, suite, tests in todo:
+            print(f"{s:6.0f} {title(suite, tests)}")
         return 0
     failed = []
     with tempfile.TemporaryDirectory(prefix="copper-suites-", ignore_cleanup_errors=True) as tmp, \
             ThreadPoolExecutor(a.jobs) as pool:
-        jobs = {pool.submit(run, suite, test, Path(tmp) / str(k)): f"{suite} {test}".strip()
-                for k, (_, suite, test) in enumerate(todo)}
+        jobs = {pool.submit(run, suite, tests, Path(tmp) / str(k)): title(suite, tests)
+                for k, (_, suite, tests) in enumerate(todo)}
         for f in as_completed(jobs):
             ok, seconds, text = f.result()
             print(f"::group::{'PASS' if ok else 'FAIL'} {jobs[f]} ({seconds:.0f}s)\n{text}\n::endgroup::", flush=True)

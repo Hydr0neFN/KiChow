@@ -1009,7 +1009,6 @@ def test_replay_foreign_board_keeps_its_footprints_and_hand_placement():
         return
     import shutil
     from copper_kicad import project as P
-    from copper_kicad.kicad import env as kenv
     from copper_kicad.pcb import board
     sb = RP.sandbox()
     saved_env = {k: os.environ.get(k) for k in ("COPPER_HOME", "KICAD_CONFIG_HOME")}
@@ -1017,36 +1016,34 @@ def test_replay_foreign_board_keeps_its_footprints_and_hand_placement():
     c = None
     try:
         c = RP.Client(sb["env"], stderr_path=sb["base"] / "server.err")
-        demo = next((d for d in (Path(kenv.kicad().root) / "share" / "kicad" / "demos" / "complex_hierarchy",
-                                 Path("/usr/share/kicad/demos/complex_hierarchy")) if d.is_dir()), None)
-        if demo is None:
-            NOTES.append("foreign-board footprint test skipped (KiCad demos not installed)")
-        else:
-            dst = sb["proj"] / "hier dém"                           # a space and a non-ASCII letter on purpose
-            shutil.copytree(demo, dst)
-            for f in dst.rglob("*"):
-                if f.is_file():
-                    os.chmod(f, 0o666)
-            pr = P.Project(dst, "complex_hierarchy")
+        # the demo as KiCad 9.0 saved it: the one that KiCad 10.0.8 installs names the stock footprints, so nothing
+        # differs, and it has a DRC error of its own
+        demo = Path(__file__).resolve().parent / "data" / "demo-v9" / "complex_hierarchy"
+        dst = sb["proj"] / "hier dém"                           # a space and a non-ASCII letter on purpose
+        shutil.copytree(demo, dst)
+        for f in dst.rglob("*"):
+            if f.is_file():
+                os.chmod(f, 0o666)
+        pr = P.Project(dst, "complex_hierarchy")
 
-            def snap():
-                s = board.read(pr, what=["geom", "tracks"])
-                return ({f["ref"]: (f["x"], f["y"], f["rot"], f["side"], f.get("footprint")) for f in s["footprints"]},
-                        {t["uuid"]: json.dumps(t, sort_keys=True) for t in s.get("track_list", [])})
-            fps0, tracks0 = snap()
-            assert len(fps0) > 60 and len(tracks0) > 300, (len(fps0), len(tracks0))
-            assert not c.call("project_open", {"path": str(dst)})["isError"]
-            r, d = _build_done(c, {})
-            assert not r["isError"] and d["state"] == "existing" and not d.get("pending"), RP.text_of(r)[:600]
-            fps1, tracks1 = snap()
-            assert fps1 == fps0, f"{sum(1 for k in fps0 if fps1.get(k) != fps0[k])} footprints of a hand-made board were replaced or moved"
-            assert tracks1 == tracks0, "tracks of a hand-made board changed"
-            assert "kept as drawn" in d["stages"]["sync"] and "swapped" not in d["stages"]["sync"], d["stages"]
-            assert d["drc"]["errors"] == 0, d["drc"]
-            assert d.get("blockers") == ["parity"] and d["fab_ready"] is False and "verify(what=['drc'])" in d["next"], d
-            assert len(RP.text_of(r).encode()) <= 2_800, len(RP.text_of(r).encode())
-            NOTES.append(f"foreign board (complex_hierarchy): {len(fps0)} footprints and {len(tracks0)} tracks untouched, "
-                         f"{d['drc']['parity']} footprint differences reported, not swapped")
+        def snap():
+            s = board.read(pr, what=["geom", "tracks"])
+            return ({f["ref"]: (f["x"], f["y"], f["rot"], f["side"], f.get("footprint")) for f in s["footprints"]},
+                    {t["uuid"]: json.dumps(t, sort_keys=True) for t in s.get("track_list", [])})
+        fps0, tracks0 = snap()
+        assert len(fps0) > 60 and len(tracks0) > 300, (len(fps0), len(tracks0))
+        assert not c.call("project_open", {"path": str(dst)})["isError"]
+        r, d = _build_done(c, {})
+        assert not r["isError"] and d["state"] == "existing" and not d.get("pending"), RP.text_of(r)[:600]
+        fps1, tracks1 = snap()
+        assert fps1 == fps0, f"{sum(1 for k in fps0 if fps1.get(k) != fps0[k])} footprints of a hand-made board were replaced or moved"
+        assert tracks1 == tracks0, "tracks of a hand-made board changed"
+        assert "kept as drawn" in d["stages"]["sync"] and "swapped" not in d["stages"]["sync"], d["stages"]
+        assert d["drc"]["errors"] == 0, d["drc"]
+        assert d.get("blockers") == ["parity"] and d["fab_ready"] is False and "verify(what=['drc'])" in d["next"], d
+        assert len(RP.text_of(r).encode()) <= 2_800, len(RP.text_of(r).encode())
+        NOTES.append(f"foreign board (complex_hierarchy): {len(fps0)} footprints and {len(tracks0)} tracks untouched, "
+                     f"{d['drc']['parity']} footprint differences reported, not swapped")
 
         # 2. hand-placed parts on a board without copper
         ops = [{"op": "place", "lib_id": "MCU_Microchip_ATtiny:ATtiny85-20S", "id": "mcu"},
@@ -1306,7 +1303,8 @@ def test_constraint_help_is_in_copper_help_not_in_the_catalogue():
 
 
 def _main() -> int:
-    tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
+    only = sys.argv[1:]
+    tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f) and (not only or n in only)]
     failed = 0
     for n, f in tests:
         t0 = time.time()

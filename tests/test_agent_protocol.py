@@ -712,7 +712,7 @@ def test_new_packages_name_no_vendor_and_write_nothing_to_stdout():
     importers = [f.relative_to(pkg).as_posix() for f in pkg.rglob("*.py") if "agent" not in f.relative_to(pkg).parts
                  and re.search(r"^\s*(from|import)\s+(copper_kicad)?\.*agent\b", f.read_text(encoding="utf-8"), re.M)]
     assert not importers, importers
-    doc = (ROOT / "docs" / "HOST_PROTOCOL.md").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "internal" / "HOST_PROTOCOL.md").read_text(encoding="utf-8")
     assert not products.search(doc), sorted(set(products.findall(doc)))
     for m in list(hostclient.HOST_METHODS) + ["hello", "turn.start", "turn.cancel", "command.run", "proposal.resolved",
                                               "focus.changed", "doc.changed", "accounts.list", "host.cancelled"] + list(events.TYPES):
