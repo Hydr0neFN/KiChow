@@ -1,10 +1,13 @@
 # Changelog
 
-All notable changes to Copper for KiCad are documented here. The format follows
+All notable changes to KiChow are documented here. The entries from "Unreleased" down are those of Copper for KiCad 1.1.1, the
+version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [kicad-intent-mcp] - fork of Copper 1.1.1 (0c1b033)
+## [KiChow 1.2.0] - 2026-12-25
+
+Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.
 
 ### Added
 
@@ -34,6 +37,11 @@ All notable changes to Copper for KiCad are documented here. The format follows
   column, and one global name drawn with two arrow shapes is printed once.
 - Tool catalogue: the short texts of `sch_tidy` and `fab_export` match their arguments again.
 - License: Apache-2.0 for the additions; Copper's code stays under MIT.
+- Name: the project, the Python distribution, the command and the MCP server are called KiChow (`kichow`). The command still
+  answers to `copper`. The Python package `copper_kicad`, the `copper_` tools, `~/.copper`, `.copper/` and the `COPPER_`
+  variables keep their names. Projects, design rules and app entries that Copper wrote are still recognised.
+- New projects go to `Documents/KiChow` when no folder is given (before: `Documents/Copper`).
+- Every install file installs KiChow. Nothing of KiChow is on npm.
 
 ### Fixed
 
