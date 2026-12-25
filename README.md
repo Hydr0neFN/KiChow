@@ -24,6 +24,9 @@ KiChow builds on [copper-kicad-mcp](https://github.com/claynicholson/copper-kica
 edits, LCSC parts, placement, routing, ERC, DRC, renders and fab files come from there. [What KiChow adds](#what-kichow-adds) is
 what the drawings and boards lacked.
 
+Does the circuit work? [KiSpice](https://github.com/Hydr0neFN/KiSpice), the sister project, gives power to the same KiCad project,
+simulates it and helps to debug the real board.
+
 ## Install
 
 You need [KiCad 10](https://www.kicad.org/download/), [uv](https://docs.astral.sh/uv/) and Git. The same two commands work on
@@ -154,7 +157,7 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 - send pictures of a schematic to Google (`gemini-decision-2`) or to a server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
 - check for a newer KiCad (gitlab.com) during `setup` and `doctor`; `COPPER_NO_UPDATE_CHECK=1` turns that off
-- download Freerouting (GitHub) and a Java runtime (Adoptium), about 120 MB once, when you ask for autorouting
+- download Freerouting and a Java runtime (Eclipse Temurin) from GitHub, about 120 MB once, when you ask for autorouting
 - sign in to GitHub, if you link it without the GitHub CLI
 
 Every project KiChow creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the KiChow

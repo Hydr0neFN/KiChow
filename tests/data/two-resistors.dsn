@@ -1,0 +1,34 @@
+(pcb two-resistors
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.8")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer B.Cu (type signal) (property (index 1)))
+    (boundary (path pcb 0  0 0  20000 0  20000 -20000  0 -20000  0 0))
+    (via "Via[0-1]_600:300_um")
+    (rule (width 200) (clearance 200))
+  )
+  (placement
+    (component "R_0603" (place R1 5000 -5000 front 0 (PN 1k)) (place R2 15000 -15000 front 180 (PN 1k)))
+  )
+  (library
+    (image "R_0603"
+      (pin Rect[T]Pad_800x900_um 1 -800 0)
+      (pin Rect[T]Pad_800x900_um 2 800 0)
+    )
+    (padstack Rect[T]Pad_800x900_um (shape (rect F.Cu -400 -450 400 450)) (attach off))
+    (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off))
+  )
+  (network
+    (net A (pins R1-1 R2-1))
+    (net B (pins R1-2 R2-2))
+    (class default A B (circuit (use_via "Via[0-1]_600:300_um")) (rule (width 200) (clearance 200)))
+  )
+  (wiring)
+)

@@ -2679,9 +2679,9 @@ def op_export_dsn(b, a, ctx):
     # (near) zero-length segments (healing stubs, SES artefacts) become repeated path points in the DSN,
     # which crash Freerouting 2.2 (NullPointerException in the autorouter) and stop it after pass 1. They are off
     # the board for the export only: what was there before this call stays
-    tiny = [t for t in b.GetTracks()
+    tiny = [(t, t.GetParentGroup()) for t in b.GetTracks()
             if t.GetClass() == "PCB_TRACK" and (t.GetEnd() - t.GetStart()).EuclideanNorm() < 5000]   # < 5 µm
-    for t in tiny:
+    for t, _ in tiny:
         b.Remove(t)
         t.thisown = False     # Python must never delete a removed item (see copper_ext._take_off)
     # existing tracks/vias go out as (type fix): Freerouting routes around them and its session holds
@@ -2697,8 +2697,10 @@ def op_export_dsn(b, a, ctx):
     finally:
         for t in relock:
             t.SetLocked(False)
-        for t in tiny:
+        for t, group in tiny:
             b.Add(t)
+            if group:
+                group.AddItem(t)        # Remove took it out of its group too
     if not ok or not os.path.exists(path):
         raise WorkerError("Specctra DSN export failed (does the board have a closed Edge.Cuts outline?)",
                           "DSN_EXPORT_FAILED", "pcb_setup(width=..., height=...) to draw a closed outline, then retry")

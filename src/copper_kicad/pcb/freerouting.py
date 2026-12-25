@@ -9,7 +9,7 @@ Freerouting 2.2.x needs Java 25+. We use, in order:
   2. a Temurin JRE previously downloaded into ``$COPPER_HOME/tools/jre-<major>``,
   3. the same in a shared folder,
   4. a ``java`` on PATH if new enough,
-  5. otherwise download Temurin JRE from the Adoptium API (sha256 verified).
+  5. otherwise download Temurin JRE ``JAVA_VERSION`` from GitHub.
 
 The Freerouting jar is pinned (``FREEROUTING_VERSION``, override with
 ``COPPER_FREEROUTING_VERSION`` or point ``COPPER_FREEROUTING_JAR`` at a jar)
@@ -39,7 +39,20 @@ from ..mcp.registry import ToolError
 # 2.2.3 is the release other projects report as deterministic/stable for CLI use
 # (2.1.0 had CLI bugs, 2.4.x is much slower).
 FREEROUTING_VERSION = os.environ.get("COPPER_FREEROUTING_VERSION", "2.2.3")
+# Both downloads are fixed files and their checksums stand here. "The newest one" with a checksum from the same site is no
+# protection: on 24 December 2026 Adoptium had a break-in, and the account that uploads its releases was one of the targets.
+FREEROUTING_SHA256 = {"2.2.3": "9d3e7fc6263b273992e10803578304c6e4e0b4323bff487f68f60c4fd2ce2ddb"}
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
+JAVA_VERSION = "25.0.5.1+2"
+# joschi/java-metadata names the same five (commit of 20 November 2026). nixpkgs, Scoop and adoptium/containers name the same
+# ones where they carry this version.
+JAVA_SHA256 = {
+    ("windows", "x64"): "3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25",
+    ("mac", "aarch64"): "70adbb3ce5cf924c8b60dd84272fdd5fba6d021014aa0c1f5cf66a198bd270c5",
+    ("mac", "x64"): "fac7e81bba96b45cfc3381dbc8bbca6ffd129e3e30aed70493245b61dde7d639",
+    ("linux", "x64"): "2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf",
+    ("linux", "aarch64"): "c6161dcfb365024fbfbcda265343d562d6f821c78dd8e7aeaeaf294893f6ff8b",
+}
 UA = {"User-Agent": "kichow (+https://github.com/Hydr0neFN/KiChow)"}
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -58,10 +71,14 @@ def shared_tools() -> list[Path]:
 
 
 def _os_arch() -> tuple[str, str]:
-    osn = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
+    """The names that Temurin uses. A system it does not know (armv7l, riscv64, freebsd15) keeps its own name: there is no file for it."""
     m = platform.machine().lower()
-    arch = "aarch64" if m in ("arm64", "aarch64") else "x64"
-    return osn, arch
+    if sys.platform == "win32":
+        m = m or "amd64"        # Python before 3.12 reads a variable here, and an MCP client can leave that out
+    elif sys.maxsize < 2**32:   # a 32-bit system on a 64-bit kernel, such as Raspberry Pi OS: the kernel gives its own name
+        m = {"aarch64": "armv8l", "x86_64": "i686"}.get(m, m)
+    return ({"win32": "windows", "darwin": "mac"}.get(sys.platform, sys.platform),
+            {"arm64": "aarch64", "amd64": "x64", "x86_64": "x64"}.get(m, m))
 
 
 def _java_version(java: str) -> int:
@@ -83,6 +100,33 @@ def _find_java_in(d: Path) -> Path | None:
         if p.parent.name == "bin":
             return p
     return None
+
+
+def put_in_place(new: Path, dest: Path, ready=Path.exists) -> bool:
+    """Rename a finished file or folder to its place. False when another process was first: its install stays,
+    because a router can already run on it."""
+    for wait in (0.3, 0.6, 1.2, 2.4, None):
+        try:
+            os.replace(new, dest)
+            return True
+        except OSError:
+            if ready(dest):
+                return False
+            if wait is None:
+                raise
+        shutil.rmtree(dest, ignore_errors=True)     # a folder without a java is no install
+        time.sleep(wait)                            # Windows: a virus scanner can still read the new files
+
+
+def _clear_leftovers() -> None:
+    """A process that was killed leaves its working folder (up to 200 MB) or half a router. After a day nobody uses them."""
+    tools = tools_dir()
+    for old in (*tools.glob("copper-jre-*"), *tools.glob("copper-copy-*"), *tools.glob("*.part")):
+        try:
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink() if old.is_file() else shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
@@ -114,13 +158,11 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
         if got < total:
             raise OSError(f"the connection closed after {got} of {total} bytes")
         if sha256 and h.hexdigest().lower() != sha256.lower():
-            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
-        try:
-            os.replace(tmp, dest)
-        except OSError:
-            # Windows: another process was first and its Java has the file open. It is the same file.
-            if not (dest.is_file() and dest.stat().st_size == got):
-                raise
+            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT",
+                            fix="retry once. When it fails again, the file on the server is not the known one: do not use it, "
+                                "set COPPER_JAVA / COPPER_FREEROUTING_JAR to files that you trust")
+        # Windows refuses it when another process was first and its Java has the file open. It is the same file.
+        put_in_place(tmp, dest, lambda d: d.is_file() and d.stat().st_size == got)
     except OSError as e:
         raise ToolError(f"download failed for {label or url}: {e}", code="DOWNLOAD_FAILED",
                         fix="check the network connection (or set COPPER_JAVA / COPPER_FREEROUTING_JAR to local files) and retry")
@@ -150,18 +192,17 @@ def find_java() -> Path | None:
 
 
 def ensure_java(progress=None) -> Path:
+    _clear_leftovers()
     j = find_java()
     if j:
         return j
     osn, arch = _os_arch()
-    try:
-        assets = _get_json(f"https://api.adoptium.net/v3/assets/latest/{JAVA_MAJOR}/hotspot?architecture={arch}"
-                           f"&image_type=jre&os={osn}&vendor=eclipse")
-        pkg = assets[0]["binary"]["package"]
-        link, checksum, name = pkg["link"], pkg.get("checksum"), pkg["name"]
-    except (OSError, ValueError, KeyError, IndexError):
-        link = f"https://api.adoptium.net/v3/binary/latest/{JAVA_MAJOR}/ga/{osn}/{arch}/jre/hotspot/normal/eclipse"
-        checksum, name = None, f"jre-{JAVA_MAJOR}.{'zip' if osn == 'windows' else 'tar.gz'}"
+    checksum = JAVA_SHA256.get((osn, arch))
+    if not checksum:
+        raise ToolError(f"there is no Java {JAVA_MAJOR} runtime to download for {osn} on {arch}", code="JAVA_MISSING",
+                        fix=f"install Java {JAVA_MAJOR}+ and set COPPER_JAVA to its java executable")
+    name = f"OpenJDK{JAVA_MAJOR}U-jre_{arch}_{osn}_hotspot_{JAVA_VERSION.replace('+', '_')}.{'zip' if osn == 'windows' else 'tar.gz'}"
+    link = f"https://github.com/adoptium/temurin{JAVA_MAJOR}-binaries/releases/download/jdk-{JAVA_VERSION}/{name}"
     work = Path(tempfile.mkdtemp(prefix="copper-jre-", dir=str(tools_dir())))
     try:
         arc = work / name
@@ -173,16 +214,9 @@ def ensure_java(progress=None) -> Path:
                 z.extractall(out)
         else:
             with tarfile.open(arc) as t:
-                t.extractall(out)  # trusted source (Adoptium, sha256-checked)
+                t.extractall(out)  # a known file: its checksum is in JAVA_SHA256
         dest = tools_dir() / f"jre-{JAVA_MAJOR}"
-        # another process can have finished first: its runtime stays, a router may already run on it
-        if not (dest.is_dir() and _find_java_in(dest)):
-            shutil.rmtree(dest, ignore_errors=True)
-            try:
-                os.replace(out, dest)
-            except OSError:
-                if not (dest.is_dir() and _find_java_in(dest)):
-                    raise
+        put_in_place(out, dest, _find_java_in)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     j = _find_java_in(dest)
@@ -217,17 +251,18 @@ def ensure_jar(progress=None) -> Path:
         raise ToolError(f"COPPER_FREEROUTING_JAR points to a missing file: {jp}", code="FREEROUTING_MISSING")
     v = FREEROUTING_VERSION
     url = f"https://github.com/freerouting/freerouting/releases/download/v{v}/freerouting-{v}.jar"
-    sha = None
-    try:
-        rel = _get_json(f"https://api.github.com/repos/freerouting/freerouting/releases/tags/v{v}")
-        for a in rel.get("assets", []):
-            if a.get("name") == f"freerouting-{v}.jar":
-                url = a.get("browser_download_url", url)
-                dg = a.get("digest") or ""
-                if dg.startswith("sha256:"):
-                    sha = dg.split(":", 1)[1]
-    except (OSError, ValueError):
-        pass  # rate-limited API — fall back to the direct URL
+    sha = FREEROUTING_SHA256.get(v)
+    if not sha:     # COPPER_FREEROUTING_VERSION names another one: ask GitHub for its checksum
+        try:
+            rel = _get_json(f"https://api.github.com/repos/freerouting/freerouting/releases/tags/v{v}")
+            for a in rel.get("assets", []):
+                if a.get("name") == f"freerouting-{v}.jar":
+                    url = a.get("browser_download_url", url)
+                    dg = a.get("digest") or ""
+                    if dg.startswith("sha256:"):
+                        sha = dg.split(":", 1)[1]
+        except (OSError, ValueError):
+            pass  # rate-limited API — fall back to the direct URL
     _download(url, jp, sha, progress, f"Freerouting {v}")
     return jp
 
@@ -253,13 +288,14 @@ _FATAL = re.compile(r"StackOverflowError|OutOfMemoryError|HeadlessException|Unca
 
 def run(dsn: Path, ses: Path, passes: int = 30, timeout: int = 600, threads: int | None = None,
         progress=None, log_file: Path | None = None, stall: float = 240.0) -> dict:
-    """Run Freerouting headless on ``dsn`` writing ``ses``. Returns run info."""
+    """Run Freerouting headless on ``dsn`` writing ``ses`` in the same folder. Returns run info."""
     java = ensure_java(progress)
     jar = ensure_jar(progress)
     # one thread keeps Freerouting deterministic run-to-run (multi-threaded optimisation is not)
     threads = threads or 1
+    # it starts in that folder and gets names, not paths: Freerouting takes a path apart at a space
     cmd = [str(java), "-Djava.awt.headless=true", "-jar", str(jar),
-           "-de", str(dsn), "-do", str(ses), "-mp", str(int(passes)), "-mt", str(threads),
+           "-de", Path(dsn).name, "-do", Path(ses).name, "-mp", str(int(passes)), "-mt", str(threads),
            "--gui.enabled=false"]
     # telemetry / update checks off where the version supports these settings
     cmd += ["--usage_and_diagnostic_data.disable_analytics=true", "--feature_flags.save_jobs=0"]

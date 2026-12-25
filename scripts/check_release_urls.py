@@ -21,7 +21,7 @@ SOURCES = ["README.md", "docs/INSTALL.md", "server.json", ".claude-plugin/market
            "plugin/.claude-plugin/plugin.json", "plugin/.codex-plugin/plugin.json", "plugin/.mcp.json",
            "plugin/README.md"]
 # placeholders, examples and endpoints that legitimately answer 4xx to a bare GET
-SKIP = re.compile(r"[{}$<>]|example\.com|localhost|api\.adoptium\.net|astral\.sh/uv/install")
+SKIP = re.compile(r"[{}$<>]|example\.com|localhost|astral\.sh/uv/install")
 REPO = "Hydr0neFN/KiChow"
 VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "src/copper_kicad/__init__.py").read_text(encoding="utf-8")).group(1)
 EXTRA = {f"https://github.com/{REPO}/releases/download/v{VERSION}/kichow-{VERSION}-py3-none-any.whl": ["the release"]}

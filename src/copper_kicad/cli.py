@@ -548,7 +548,7 @@ def cmd_freerouting(args) -> int:
         try:
             r = freerouting.install(progress=lambda m: ui.p("   " + ui.dim(m)))
         except Exception as e:  # noqa: BLE001
-            ui.line("fail", "Freerouting", f"{type(e).__name__}: {e}")
+            ui.line("fail", "Freerouting", getattr(e, "message", None) or f"{type(e).__name__}: {e}", getattr(e, "fix", None))
             return 1
     else:
         r = freerouting.find()
