@@ -15,7 +15,7 @@
       "name": "kichow",
       "source": "./plugin",
       "description": "KiCad schematic + PCB design with real parts (LCSC/JLCPCB by default, any vendor by config), KiCad-verified edits, renders and fab output for any PCB fab. Includes the KiChow MCP server and design skills.",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "category": "Development",
       "tags": [
         "kicad",

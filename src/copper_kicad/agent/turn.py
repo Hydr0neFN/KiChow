@@ -226,7 +226,7 @@ class Turn:
                 status = "error"
                 self._emit("error", **error)
             # on disk first: the app can start the next turn at "done", and that turn reads this answer
-            text = "".join(self._text)
+            text = "".join(map(str, self._text))
             if text:
                 self._record({"kind": "assistant", "text": text})
             self._record({"kind": "done", "status": status, "usage": self._usage,

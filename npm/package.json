@@ -1,6 +1,6 @@
 {
   "name": "kichow",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "KiChow: draw readable KiCad schematics and lay out PCBs from design intent.",
   "mcpName": "io.github.Hydr0neFN/kichow",
   "keywords": [

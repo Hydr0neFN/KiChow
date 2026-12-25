@@ -3,7 +3,7 @@
   "name": "io.github.Hydr0neFN/kichow",
   "title": "KiChow",
   "description": "Draw readable KiCad schematics and lay out PCBs from design intent. CLI and MCP server.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "websiteUrl": "https://github.com/Hydr0neFN/KiChow",
   "repository": {
     "url": "https://github.com/Hydr0neFN/KiChow",

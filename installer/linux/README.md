@@ -41,9 +41,9 @@ another Python 3.10+.
 ## 3. uv or pipx, from the release wheel
 
 ```sh
-uv tool install --python 3.12 https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.0/kichow-1.2.0-py3-none-any.whl
+uv tool install --python 3.12 https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.1/kichow-1.2.1-py3-none-any.whl
 # or
-pipx install https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.0/kichow-1.2.0-py3-none-any.whl
+pipx install https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.1/kichow-1.2.1-py3-none-any.whl
 kichow setup
 ```
 

@@ -1,6 +1,6 @@
 {
   "name": "kichow",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Draw readable KiCad schematics and lay out boards from design intent: schematics, parts sourcing (LCSC/JLCPCB by default, any vendor by config), PCB layout, KiCad-verified ERC/DRC, renders and fab files for any PCB fab.",
   "keywords": [
     "kicad",

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kichow"
-version = "1.2.0"
+version = "1.2.1"
 description = "KiChow — lets an AI draw readable KiCad schematics and lay out the board from the same design intent."
 readme = "README.md"
 license = "Apache-2.0 AND MIT"

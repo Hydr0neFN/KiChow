@@ -163,7 +163,7 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 - sign in to GitHub, if you link it without the GitHub CLI
 
 Every project KiChow creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the KiChow
-version, e.g. `1.2.0`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
+version, e.g. `1.2.1`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
 the sheet or board unless you put `${COPPER_MCP}` in a text item, and you can delete it in KiCad's
 Schematic Setup ▸ Text Variables (KiChow writes it again the next time it edits the project). While the project
 is open in KiCad it is left alone, because the editor's next save would overwrite it; the next

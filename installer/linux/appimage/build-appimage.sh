@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build KiChow-<version>-<arch>.AppImage.
 #
-#   installer/linux/appimage/build-appimage.sh dist/kichow-1.2.0-py3-none-any.whl [out-dir]
+#   installer/linux/appimage/build-appimage.sh dist/kichow-1.2.1-py3-none-any.whl [out-dir]
 #
 # STATUS: NOT PUBLISHED, UNTESTED (no AppImage is attached to releases). Written on Windows; it has not been run on Linux, so treat it as a recipe to be
 # debugged on a real machine (or an ubuntu CI runner), not as a working build.

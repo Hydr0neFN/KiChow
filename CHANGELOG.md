@@ -5,7 +5,7 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [KiChow unreleased]
+## [KiChow 1.2.1] - 2026-12-25
 
 ### Fixed
 
@@ -13,6 +13,9 @@ version that KiChow started from. The format follows
   limits of an enclosure, and whether KiChow placed all parts). KiCad drops it at each save since 10.0.7. A board that KiChow
   had sized was then scored like one the user drew, and after routing a reference without room on the silkscreen was never
   hidden. KiChow now writes the note back after each of its saves.
+- The chat in KiCad: an answer is on the disk before the app hears that the turn is done. Before, a question that followed at
+  once could go to the model without the last answer.
+- The board tools work when the variable `PYTHONSAFEPATH` is set.
 
 ### Changed
 
