@@ -143,7 +143,7 @@ def test_paths_are_project_relative():
     win = "C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref"
     paths = compact.Paths(win, windows=True)
     assert paths.value(win + "\\copper-out\\fab\\x.zip") == "copper-out/fab/x.zip"
-    assert paths.value("c:/users/DEV/documents/copper/proj dir/c3ref/c3ref.kicad_pcb") == "c3ref.kicad_pcb"   # case, slashes
+    assert paths.value("c:/users/DEV/documents/kichow/proj dir/c3ref/c3ref.kicad_pcb") == "c3ref.kicad_pcb"   # case, slashes
     assert paths.value(win) == "."
     assert paths.value("C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref2\\x") == "C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref2\\x"
     assert paths.value("C:\\Program Files\\KiCad\\10.0\\bin\\kicad-cli.exe").startswith("C:\\Program Files")     # outside: absolute

@@ -74,6 +74,7 @@ RULES = (
     ),
     (re.compile(r"\bcopperw\b"), "kichoww"),
     (re.compile(r"\bcopper@copper\b"), "kichow@kichow"),        # the Claude Code plugin
+    (re.compile(r"\bdocuments/copper\b"), "documents/kichow"),   # the projects folder on Windows, in another case
     # 3. The data folder of the user, the backups and the entries in the credential store. The original keeps its own,
     #    so that neither program can delete them for the other. The folder ".copper" of a project keeps its name.
     (re.compile(r'(Path\.home\(\) / |\b(?:sb|self)\.home / |\bo / |\bd / (?="\.copper"(?:,| / "clients)))"\.copper"'), r'\1".kichow"'),
