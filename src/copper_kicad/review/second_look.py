@@ -1,6 +1,6 @@
 """Optional second look at a schematic: a small decision model answers yes/no questions about pictures of it.
 
-Copper's own checks measure geometry and stay in charge. This is advice on top: it never changes a verdict,
+KiChow's own checks measure geometry and stay in charge. This is advice on top: it never changes a verdict,
 never edits, and is off until the USER config names a provider (pictures of the design leave this process).
 
 Whole sheets do not work: small faults vanish when a sheet is scaled down to one picture. So a sheet is cut

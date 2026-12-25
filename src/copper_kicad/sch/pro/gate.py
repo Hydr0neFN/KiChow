@@ -321,7 +321,7 @@ def symfix_ok(before_syms: dict, sch: Schematic) -> tuple[set, list]:
             continue
         if not SYMFIX.may_redraw(key):
             # owner rule "default symbols first": a stock / user library symbol is never redrawn, equivalent or not
-            why.append(f"G0 symfix: {key} is not a Copper-generated symbol - its embedded copy may not change")
+            why.append(f"G0 symfix: {key} is not a KiChow-generated symbol - its embedded copy may not change")
             continue
         bad = SYMFIX.equivalent(old, new)
         if bad:

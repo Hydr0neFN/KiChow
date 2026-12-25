@@ -1,20 +1,21 @@
-"""Generate Copper brand assets with Pillow (deterministic, no design tools).
+"""Draw the KiChow brand assets with Pillow (no design tools, the same result on each run).
 
-    python scripts/make_brand_assets.py [--out installer/windows/assets]
+    python scripts/make_brand_assets.py
 
 Writes:
   installer/windows/assets/welcome.bmp   164x314  MUI2 welcome/finish side panel  (via installer/windows/make_art.py:
   installer/windows/assets/header.bmp    150x57   MUI2 page header                 a real board, no text)
-  installer/windows/assets/copper.ico    16…256   installer / uninstaller / shortcut icon
+  installer/windows/assets/kichow.ico    16…256   installer / uninstaller / shortcut icon
   mcpb/icon.png                          512x512  Claude Desktop extension icon
   plugin/assets/logo.png                 256x256  Claude Code / Codex plugin logo
 
-The mark is a "Cu" drawn as PCB copper: 45-degree chamfered traces ending in
-plated pads, accent #C8783C on #16161A.
+The mark is a "K" of PCB traces: 45-degree corners and plated pads. A shine crosses the copper, as in the banner
+(scripts/banner/scene.html). The tile has the colour of KiSpice.
 """
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 from pathlib import Path
@@ -22,65 +23,77 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCENT = (0xC8, 0x78, 0x3C)
-BG = (0x16, 0x16, 0x1A)
+BG = (0x13, 0x26, 0x2A)
+COPPER, SHINE = (0xF2, 0x9A, 0x50), (0xFF, 0xF3, 0xDC)
 
-# "Cu" in a 100x100 design box: polylines + pad positions
-C_PATH = [(46, 27), (32, 27), (22, 37), (22, 63), (32, 73), (46, 73)]
-U_PATH = [(57, 44), (57, 66), (63, 72), (74, 72), (80, 66), (80, 44)]
-PADS = [(46, 27), (46, 73), (57, 44), (80, 44)]
-# tiny sizes: fewer, bolder strokes, no drilled pads
-C_SMALL = [(48, 25), (32, 25), (20, 37), (20, 63), (32, 75), (48, 75)]
-U_SMALL = [(60, 42), (60, 75), (82, 75), (82, 42)]
+# "K" in a 100x100 design box
+STROKES = [[(31, 21), (31, 79)], [(69, 21), (40, 50), (69, 79)], [(31, 50), (40, 50)]]
+PADS = [(31, 21), (31, 79), (69, 21), (69, 79)]
+SMALL = [[(30, 17), (30, 83)], [(72, 17), (39, 50), (72, 83)], [(30, 50), (39, 50)]]     # tiny sizes: bolder, no pads
+BAND = 54                                                                               # where the shine is, along x - 0.3 (y - 50)
 
 
-def draw_mark(size: int, tile=True, simplify=None, color=ACCENT, bg=BG, radius_frac=0.22, glow=False) -> Image.Image:
-    """Render the Cu mark at ``size`` px (4x supersampled)."""
-    ss = 4
-    S = size * ss
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
+def _mix(a, b, t: float) -> tuple:
+    return tuple(round(p + (q - p) * t) for p, q in zip(a, b))
+
+
+def _copper(size: int) -> Image.Image:
+    """The colour of the copper for each place of the tile, with the bright band."""
+    strip = Image.new("RGB", (400, 1))                       # the places -100 to 300 of the design box
+    for i in range(400):
+        strip.putpixel((i, 0), _mix(COPPER, SHINE, 0.9 * math.exp(-((i - 100 - BAND) / 4.5) ** 2)))
+    k = 100.0 / size
+    return strip.resize((400, 3)).transform((size, size), Image.Transform.AFFINE,
+                                            (k, -0.3 * k, 100 + 15, 0, 0, 1), Image.Resampling.BILINEAR)
+
+
+def _star(size: int, at: tuple, reach: float) -> Image.Image:
+    """A glint with four rays, and a soft light around it."""
+    k = size / 100.0
+    out = Image.new("L", (size, size), 0)
+    pts = []
+    for i in range(8):
+        r = reach if i % 2 == 0 else reach * 0.13
+        a = math.radians(45 * i - 12)
+        pts.append(((at[0] + r * math.cos(a)) * k, (at[1] + r * math.sin(a)) * k))
+    ImageDraw.Draw(out).polygon(pts, fill=255)
+    glow = out.filter(ImageFilter.GaussianBlur(reach * 0.16 * k)).point(lambda v: min(255, int(v * 1.5)))
+    return Image.composite(Image.new("L", out.size, 255), glow, out)
+
+
+def draw_mark(size: int, tile: bool = True) -> Image.Image:
+    """The mark at ``size`` px (drawn four times as large, then made smaller)."""
+    s = size * 4
+    k = s / 100.0
+    small = size <= 24
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     if tile:
-        d.rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * radius_frac), fill=bg + (255,))
-    if tile and size >= 64:
-        # faint inner bevel
-        d.rounded_rectangle([ss, ss, S - 1 - ss, S - 1 - ss], radius=int(S * radius_frac) - ss,
-                            outline=(255, 255, 255, 10), width=ss)
-    simplify = size <= 24 if simplify is None else simplify
-    k = S / 100.0
-    w = (13.0 if simplify else 7.0) * k
-    pad_r = 0 if simplify else 7.2 * k
-    hole_r = 0 if simplify else 2.6 * k
+        ImageDraw.Draw(im).rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.19), fill=BG + (255,))
+    mask = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(mask)
+    w = (15.0 if small else 9.0) * k
 
-    def P(pts):
-        return [(x * k, y * k) for x, y in pts]
+    def dot(x, y, r, fill):
+        d.ellipse([x * k - r, y * k - r, x * k + r, y * k + r], fill=fill)
 
-    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(layer)
-    for path in ((C_SMALL, U_SMALL) if simplify else (C_PATH, U_PATH)):
-        pts = P(path)
-        ld.line(pts, fill=color + (255,), width=int(w), joint="curve")
-        for x, y in pts[1:-1]:
-            r = w / 2
-            ld.ellipse([x - r, y - r, x + r, y + r], fill=color + (255,))
-    if pad_r:
-        for x, y in P(PADS):
-            ld.ellipse([x - pad_r, y - pad_r, x + pad_r, y + pad_r], fill=color + (255,))
-    if glow and not simplify:
-        g = layer.filter(ImageFilter.GaussianBlur(S * 0.03))
-        g.putalpha(g.getchannel("A").point(lambda a: int(a * 0.35)))
-        im.alpha_composite(g)
-    im.alpha_composite(layer)
-    if hole_r:
-        hd2 = ImageDraw.Draw(im)
-        for x, y in P(PADS):
-            hd2.ellipse([x - hole_r, y - hole_r, x + hole_r, y + hole_r], fill=bg + (255,) if tile else (0, 0, 0, 0))
-    return im.resize((size, size), Image.LANCZOS)
+    for path in SMALL if small else STROKES:
+        d.line([(x * k, y * k) for x, y in path], fill=255, width=round(w), joint="curve")
+        for x, y in path:
+            dot(x, y, w / 2, 255)
+    if not small:
+        for x, y in PADS:
+            dot(x, y, 9.2 * k, 255)
+        for x, y in PADS:
+            dot(x, y, 3.4 * k, 0)
+    im.paste(Image.new("RGB", (s, s), COPPER) if small else _copper(s), (0, 0), mask)
+    if size >= 48:
+        im.paste(Image.new("RGB", (s, s), (255, 250, 238)), (0, 0), _star(s, (69, 21), 21.0))
+    return im.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def icon(path: Path):
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-    imgs = [draw_mark(s, tile=True) for s in sizes]
+    imgs = [draw_mark(s) for s in sizes]
     imgs[-1].save(path, format="ICO", sizes=[(s, s) for s in sizes], append_images=imgs[:-1])
 
 
@@ -97,19 +110,19 @@ def main(argv=None):
     art = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(art)
     art.main(["--out", str(inst)])
-    icon(inst / "copper.ico")
+    icon(inst / "kichow.ico")
     (root / "mcpb").mkdir(exist_ok=True)
-    draw_mark(512, tile=True).save(root / "mcpb" / "icon.png", optimize=True)
+    draw_mark(512).save(root / "mcpb" / "icon.png", optimize=True)
     (root / "plugin" / "assets").mkdir(parents=True, exist_ok=True)
-    draw_mark(256, tile=True).save(root / "plugin" / "assets" / "logo.png", optimize=True)
+    draw_mark(256).save(root / "plugin" / "assets" / "logo.png", optimize=True)
     # previews for humans (not shipped)
-    prev = Path(os.environ.get("COPPER_ASSET_PREVIEW", "")) if os.environ.get("COPPER_ASSET_PREVIEW") else None
+    prev = Path(os.environ["COPPER_ASSET_PREVIEW"]) if os.environ.get("COPPER_ASSET_PREVIEW") else None
     if prev:
         prev.mkdir(parents=True, exist_ok=True)
         for s in (16, 32, 48):
-            draw_mark(s).resize((s * 8, s * 8), Image.NEAREST).save(prev / f"icon{s}x8.png")
-        Image.open(inst / "welcome.bmp").resize((328, 628), Image.LANCZOS).save(prev / "welcome2x.png")
-        Image.open(inst / "header.bmp").resize((450, 171), Image.LANCZOS).save(prev / "header3x.png")
+            draw_mark(s).resize((s * 8, s * 8), Image.Resampling.NEAREST).save(prev / f"icon{s}x8.png")
+        Image.open(inst / "welcome.bmp").resize((328, 628), Image.Resampling.LANCZOS).save(prev / "welcome2x.png")
+        Image.open(inst / "header.bmp").resize((450, 171), Image.Resampling.LANCZOS).save(prev / "header3x.png")
     print("brand assets written under", root)
 
 

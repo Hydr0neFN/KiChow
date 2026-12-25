@@ -1,10 +1,10 @@
 # Parts providers
 
-A parts provider is where part data comes from. Copper's tools (`parts_search`, `parts_get`, `parts_import`,
+A parts provider is where part data comes from. KiChow's tools (`parts_search`, `parts_get`, `parts_import`,
 `parts_source_bom`, `parts_alternatives`, and `sch_apply` when it places by `spec` or `part`) only talk to the
-provider interface, so a new vendor never needs a change in Copper.
+provider interface, so a new vendor never needs a change in KiChow.
 
-Which providers are active, and in what order, is `parts.providers` in the Copper config
+Which providers are active, and in what order, is `parts.providers` in the KiChow config
 ([CONFIG.md](CONFIG.md)); every tool also takes `provider=` to ask one directly, and every result says which
 provider answered.
 
@@ -22,9 +22,9 @@ part *is*.
 
 ### `local`: a catalogue file
 
-This is how a Digi-Key / Mouser / in-house-stockroom shop uses Copper without writing code.
+This is how a Digi-Key / Mouser / in-house-stockroom shop uses KiChow without writing code.
 
-Copper looks for the file in this order: `parts.catalogue` in the config (a path or a list),
+KiChow looks for the file in this order: `parts.catalogue` in the config (a path or a list),
 `<project>/.copper/parts.csv` / `parts.json`, `$COPPER_HOME/parts.csv` / `parts.json`.
 
 ```csv
@@ -115,7 +115,7 @@ A plain dict. Extra keys pass through to the caller.
 | `match_component(comp, policy, live)` | no | BOM sourcing: the component's MPN field, then Value + the footprint's package, through `search` |
 | `alternatives(target, limit, same_package, live)` | no | other `search` hits for the part's value + package |
 | `schematic_fields(rec)` | no | `part_field` ← id, `MPN`, `Manufacturer`, `Datasheet`, `Description`, plus `rec["fields"]` |
-| `status()` | no | one line for `copper_status` / `copper doctor` |
+| `status()` | no | one line for `copper_status` / `kichow doctor` |
 | `health()` | no | `None`. Return `{"message": ..., "fix": ...}` when the provider cannot work (missing API key, missing file); `copper_status` and `project_summary` then lead with it. Must not use the network. |
 | `source_bom(pr, policy)` | no | implement only to replace the whole sourcing pass when you are the single active provider |
 
@@ -127,7 +127,7 @@ fails with `PROVIDER_FAILED` and the provider's name. Records without an `id` ar
 
 A class that does not subclass `Provider` works too, as long as it has `name`, `search` and `get`.
 
-### Making Copper find it
+### Making KiChow find it
 
 **A path in the config** (no packaging):
 
@@ -148,14 +148,14 @@ config (`$COPPER_HOME/config.json`); a project file cannot load code unless the 
 myshop = "mycompany.copper_parts:MyProvider"
 ```
 
-Install the package into the Python environment that runs Copper; the provider is then available by name.
+Install the package into the Python environment that runs KiChow; the provider is then available by name.
 
 A provider that fails to import or does not meet the interface gives `PROVIDER_LOAD_FAILED` with the file, the line
 and a fix. It never takes the server down.
 
-## What Copper does not ship
+## What KiChow does not ship
 
 There are no bundled Digi-Key, Mouser, Farnell or Octopart API clients. Each needs an account, API keys and a
-test environment Copper's authors do not have, and an untested client would be fake coverage. The `local`
+test environment KiChow's authors do not have, and an untested client would be fake coverage. The `local`
 catalogue covers those distributors today (export your parts list, keep the distributor number in a column), and
 the interface above is the supported way to add a live client.

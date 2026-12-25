@@ -1,4 +1,4 @@
-"""Copper's own small preference file, ``$COPPER_HOME/prefs.json``.
+"""KiChow's own small preference file, ``$COPPER_HOME/prefs.json``.
 
 Holds choices made during setup (which KiCad to drive, the optional GitHub OAuth client id). Never a secret.
 """
@@ -34,7 +34,7 @@ def export_env() -> None:
         if v and not os.environ.get("COPPER_KICAD_VERSION"):
             os.environ["COPPER_KICAD_VERSION"] = str(v)
             os.environ["COPPER_KICAD_VERSION_FROM_PREFS"] = "1"
-    except Exception:  # noqa: BLE001 - a damaged prefs file must never stop Copper from starting
+    except Exception:  # noqa: BLE001 - a damaged prefs file must never stop KiChow from starting
         pass
 
 

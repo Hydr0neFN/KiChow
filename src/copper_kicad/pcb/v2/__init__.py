@@ -1,4 +1,4 @@
-"""Copper router v2: a staged pipeline on top of the guided router's model.
+"""KiChow router v2: a staged pipeline on top of the guided router's model.
 
 Design: ``docs/internal/ROUTER_V2_DESIGN.md`` (the single source of truth for the shared
 types in ``types.py`` and the module interfaces).

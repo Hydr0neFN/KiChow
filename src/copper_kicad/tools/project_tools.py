@@ -10,27 +10,27 @@ from ..review import project_info as I
 PROJECT = {"type": "string", "description": "Project folder or .kicad_pro/.kicad_sch/.kicad_pcb path. Omit to use the active project."}
 
 
-@tool("copper_status", """Start here. Shows Copper + KiCad versions and installs, what works on this machine (kicad-cli, KiCad's pcbnew Python for
+@tool("copper_status", """Start here. Shows KiChow + KiCad versions and installs, what works on this machine (kicad-cli, KiCad's pcbnew Python for
 board edits, live IPC socket, Freerouting/Java for autorouting), the active project (+ whether it's open in KiCad, last ERC/DRC counts),
-recent projects, tool modules that failed to load, `session` (what this session's Copper calls cost so far) and `next`: the single
+recent projects, tool modules that failed to load, `session` (what this session's KiChow calls cost so far) and `next`: the single
 most useful next call. detail='credits' returns the per-tool table instead: calls, result bytes, images, estimated tokens.""",
       {"detail": {"type": "string", "enum": ["status", "credits"], "description": "credits = per-tool cost of this session"}},
-      title="Copper status", read_only=True, idempotent=True, core=True, group="project",
+      title="KiChow status", read_only=True, idempotent=True, core=True, group="project",
       help="""## Reading the result
         - capabilities.kicad_cli: needed for everything (ERC/DRC, renders, exports).
         - capabilities.pcbnew_worker.ok: KiCad's own Python can import pcbnew; every pcb_* edit needs it.
         - capabilities.routing.autorouting: 'ready' (Freerouting + Java are installed) or 'downloads on first use'
           (the first pcb_route fetches what `first_route_downloads` lists into `tools_dir`, about 120 MB, needs network;
-          `copper freerouting --install` does it ahead of time). In both cases `autorouting_available` is true and
+          `kichow freerouting --install` does it ahead of time). In both cases `autorouting_available` is true and
           pcb_route can be called. `autorouting_ready` is true only once everything is on disk.
         - capabilities.ipc: KiCad's live API socket (only while KiCad runs with the API enabled).
         - active_project.last_verify: last ERC/DRC counts; `stale` means the file changed since.
-        - tool_load_errors: tool modules that failed to import (run `copper doctor`).
+        - tool_load_errors: tool modules that failed to import (run `kichow doctor`).
         - config: the active parts providers (in order) and fab profile for the active project, and the config files that
           set them ($COPPER_HOME/config.json, <project>/.copper/config.json). A broken file shows here with its line and fix.
         - session: calls, errors, result kB and images so far, with ESTIMATED tokens (text bytes / 4, image pixels / 750)
           for the tool catalogue, arguments, results and images. `reread_per_turn` is what every further turn re-reads.
-          It counts Copper's own traffic only: the assistant's prompt and reasoning are not in it.
+          It counts KiChow's own traffic only: the assistant's prompt and reasoning are not in it.
           copper_status(detail='credits') lists every tool; past sessions are counters in $COPPER_HOME/sessions/.""")
 def copper_status(detail="status"):
     from ..mcp import ledger
@@ -38,7 +38,7 @@ def copper_status(detail="status"):
     if detail == "credits":
         t = led.table()
         e = t["est_tokens"]
-        return Result(t, summary=f"this session: {sum(r[1] for r in t['rows'])} Copper calls, about {e['total']} tokens "
+        return Result(t, summary=f"this session: {sum(r[1] for r in t['rows'])} KiChow calls, about {e['total']} tokens "
                                  f"(catalogue {e['catalogue']}, arguments {e['args']}, results {e['results']}, images {e['images']})")
     d = I.status()
     d["session"] = led.digest()
@@ -47,9 +47,9 @@ def copper_status(detail="status"):
     c = d.get("config") or {}
     cfg = (f" · parts: {'+'.join(c.get('parts_providers') or [])} · fab: {c.get('fab_profile')}" if c.get("fab_profile")
            else f" · CONFIG ERROR: {c.get('message')}" if c.get("error") else "")
-    if str(d["next"]).startswith("fix the Copper config first"):
+    if str(d["next"]).startswith("fix the KiChow config first"):
         cfg = cfg.split(" · CONFIG ERROR")[0] + " · CONFIG " + ("ERROR" if c.get("error") else "PROBLEM")   # `next` says what
-    return Result(d, summary=f"Copper {d['copper']} · KiCad {k} · project: {a.get('name') or 'none'}{cfg} → {d['next']}")
+    return Result(d, summary=f"KiChow {d['copper']} · KiCad {k} · project: {a.get('name') or 'none'}{cfg} → {d['next']}")
 
 
 @tool("project_create", """Create a new KiCad 10 project (.kicad_pro, .kicad_sch, .kicad_pcb) and make it active. Refuses to overwrite an existing project.
@@ -58,7 +58,7 @@ also 'pcbway', 'oshpark', 'generic' or your own). template: '2layer' (default) |
 rules); 'jlc-2layer' / 'jlc-4layer' = the JLCPCB profile (1.6 mm FR4, Default 0.2 mm / Power 0.5 mm; 4-layer JLC04161H-7628,
 Default 0.15 mm / Power 0.3 mm so power can leave fine-pitch pads).
 board_size: [width_mm, height_mm] draws a rectangular outline at (100,100). dir: the parent folder (project goes in dir/<name>), or the
-project folder itself when its last component equals `name`; default Documents/Copper/<name>. `note` says when the name was made file-safe.
+project folder itself when its last component equals `name`; default Documents/KiChow/<name>. `note` says when the name was made file-safe.
 KiCad itself re-loads the files (ERC + DRC) before success is reported.
 Example: project_create(name='usb-sensor', board_size=[50,30])""",
       {"name": {"type": "string"}, "dir": {"type": "string", "description": "parent folder, or the project folder itself if it ends in <name>"},
@@ -69,7 +69,7 @@ Example: project_create(name='usb-sensor', board_size=[50,30])""",
       ["name"], title="Create project", group="project",
       help="""## Fab profiles and templates
         Design rules come from a fab profile (data, not code: docs/FAB_PROFILES.md). `fab` picks it; without `fab` the
-        Copper config's fab.profile is used ('jlcpcb' unless changed). A profile other than the configured one is written
+        KiChow config's fab.profile is used ('jlcpcb' unless changed). A profile other than the configured one is written
         to <project>/.copper/config.json, so pcb_setup, verify and fab_export all follow it.
         - 2layer / 4layer: the layer-count skeleton with the profile's rules (track/space, vias, edge clearance, a
           .kicad_dru block). For the jlcpcb profile these are exactly jlc-2layer / jlc-4layer.
@@ -111,9 +111,9 @@ Example: project_open(path='C:/Users/me/Documents/KiCad/robot/robot.kicad_pro')"
       ["path"], title="Open project", idempotent=True, group="project",
       help="""## File formats
         `format` in the result shows the KiCad format of the design files (sch / pcb stamps and the series they
-        belong to), `mixed` when sheets differ, and `active_kicad`: the KiCad Copper uses for this project.
+        belong to), `mixed` when sheets differ, and `active_kicad`: the KiCad KiChow uses for this project.
         - A design saved by an older KiCad is opened as it is. The first edit saves the edited file in the active
-          KiCad's format (exactly what KiCad itself does on save); Copper takes a checkpoint first and says so once
+          KiCad's format (exactly what KiCad itself does on save); KiChow takes a checkpoint first and says so once
           (`format_upgraded`).
         - `format_problem` (FORMAT_TOO_NEW) means a sheet or the board was saved by a KiCad newer than the active
           one. Every tool refuses to work on it until that KiCad is installed; checkpoint(action='restore') still works.
@@ -250,7 +250,7 @@ def _checkpoint(pr, action, label, id):
                   summary=f"restored {len(restored)} file(s) from {id}")
 
 
-@tool("copper_help", """Worked examples, op catalogues and argument details for one Copper tool: the long-form help that is kept out of
+@tool("copper_help", """Worked examples, op catalogues and argument details for one KiChow tool: the long-form help that is kept out of
 the tool list. Call it before your first non-trivial use of a tool, or when a call came back BAD_ARGUMENT / BAD_OP.
 Omit `tool` to list every tool with a one-line summary. Example: copper_help(tool='sch_apply')""",
       {"tool": {"type": "string", "description": "tool name, e.g. 'pcb_route'"}},

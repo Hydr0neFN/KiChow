@@ -8,4 +8,4 @@
 - [ ] KiCad version used:
 - [ ] Docs / CHANGELOG updated if behaviour changed
 
-<!-- Copper never reports success it has not confirmed: say which checks ran and which could not run here. -->
+<!-- KiChow never reports success it has not confirmed: say which checks ran and which could not run here. -->

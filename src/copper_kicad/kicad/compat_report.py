@@ -1,4 +1,4 @@
-"""The KiCad compatibility table behind ``copper doctor`` and ``copper status``.
+"""The KiCad compatibility table behind ``kichow doctor`` and ``kichow status``.
 
 ``table()`` returns one row per installed KiCad (version, channel, whether it
 is the active one and why, the file formats it reads, the PCB engine, what
@@ -80,7 +80,7 @@ def _why_not(inst) -> str:
 
 
 def table(probe: bool = True) -> dict:
-    """``{"installs": [row...], "active": version|None, "config_dir": ...}`` for ``copper doctor --json``.
+    """``{"installs": [row...], "active": version|None, "config_dir": ...}`` for ``kichow doctor --json``.
     ``probe=False`` skips the kicad-cli capability columns (no subprocess: the fast path of copper_status)."""
     try:
         active = env.kicad()
@@ -119,7 +119,7 @@ def _row_text(r: dict) -> str:
 def checks(tbl: dict | None = None) -> list[dict]:
     """Doctor rows: ``kicad`` for the active install (+ its warn advisories),
     ``kicad_<version>`` for every other install, ``config_nested`` when the
-    empty folder an old Copper left behind exists."""
+    empty folder an old KiChow left behind exists."""
     tbl = tbl or table()
     out = []
     for r in tbl["installs"]:
@@ -128,10 +128,10 @@ def checks(tbl: dict | None = None) -> list[dict]:
         if r["active"]:
             warns = [a for a in r["advisories"] if a["severity"] == "warn"]
             if r["channel"] == "old":
-                fix = f"Copper edits need KiCad 10; install it from {compat.DOWNLOAD_URL} (it can sit next to this one)"
+                fix = f"KiChow edits need KiCad 10; install it from {compat.DOWNLOAD_URL} (it can sit next to this one)"
             elif r["channel"] in ("nightly", "rc"):
                 fix = (f"a pre-release is active; install a stable KiCad 10.0.x from {compat.DOWNLOAD_URL} "
-                       "for everyday work (Copper then prefers it)")
+                       "for everyday work (KiChow then prefers it)")
             elif warns:
                 fix = f"update KiCad at {compat.DOWNLOAD_URL}: {warns[0]['text']}"
             out.append({"id": "kicad", "label": "KiCad", "status": st, "detail": _row_text(r), "fix": fix,
@@ -142,22 +142,22 @@ def checks(tbl: dict | None = None) -> list[dict]:
     nested = nested_config_dir()
     if nested:
         n = sum(len(files) for _r, _d, files in os.walk(nested))
-        if n:       # KiCad wrote settings there while an old Copper pointed it at this folder: not Copper's to delete
+        if n:       # KiCad wrote settings there while an old KiChow pointed it at this folder: not KiChow's to delete
             out.append({"id": "config_nested", "label": "KiCad config folder", "status": "warn",
                         "detail": f"{nested} was created by Copper 1.0.0 or older and holds {n} file(s); "
                                   "KiCad itself does not use this folder",
-                        "fix": "look at the files, then delete the folder by hand (copper doctor --fix leaves it alone)",
+                        "fix": "look at the files, then delete the folder by hand (kichow doctor --fix leaves it alone)",
                         "group": "optional"})
         else:
             out.append({"id": "config_nested", "label": "KiCad config folder", "status": "warn",
                         "detail": f"{nested} is an empty folder left by Copper 1.0.0 or older; safe to delete",
-                        "fix": "copper doctor --fix (removes it only if it is empty)", "group": "optional"})
+                        "fix": "kichow doctor --fix (removes it only if it is empty)", "group": "optional"})
     return out
 
 
 def update_check(network: bool = True, timeout: float = 3.0) -> list[dict]:
     """``kicad_update`` row: warn when a newer supported KiCad exists; one info
-    row when a newer *major* is out that Copper's PCB tools cannot use yet.
+    row when a newer *major* is out that KiChow's PCB tools cannot use yet.
     Nothing at all when the answer is unknown (offline, opted out)."""
     try:
         active = env.kicad()
@@ -182,14 +182,14 @@ def update_check(network: bool = True, timeout: float = 3.0) -> list[dict]:
                     "detail": f"{v} is the newest KiCad {lat.major} release", "fix": None, "group": "core"})
     if newer is not None and v.major < newer.major:
         out.append({"id": "kicad_next_major", "label": "KiCad " + str(newer.major), "status": "skip",
-                    "detail": f"KiCad {newer} is out; Copper's PCB tools need KiCad {compat.SUPPORTED_MAX_MAJOR}.0.x "
-                              "until a Copper release adds an engine for it (keep 10.0.x installed alongside)",
+                    "detail": f"KiCad {newer} is out; KiChow's PCB tools need KiCad {compat.SUPPORTED_MAX_MAJOR}.0.x "
+                              "until a KiChow release adds an engine for it (keep 10.0.x installed alongside)",
                     "fix": None, "group": "core"})
     return out
 
 
 def nested_config_dir() -> str | None:
-    """``<config>/<series>/<series>``: created by the Copper <= 1.0.0 worker bug
+    """``<config>/<series>/<series>``: created by the KiChow <= 1.0.0 worker bug
     (it exported KICAD_CONFIG_HOME=<config>/<series>, and KiCad appends the series itself)."""
     try:
         d = env.config_dir()
@@ -201,7 +201,7 @@ def nested_config_dir() -> str | None:
 
 def fix_nested_config_dir() -> dict:
     """Remove that folder — bottom-up with ``os.rmdir`` only, which cannot remove
-    anything that still holds a file. CLI only (``copper doctor --fix``)."""
+    anything that still holds a file. CLI only (``kichow doctor --fix``)."""
     n = nested_config_dir()
     if not n:
         return {"removed": False, "reason": "nothing to remove"}

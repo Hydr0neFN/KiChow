@@ -14,7 +14,7 @@ Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.
 - `design_review(checks=['emc'])`: opt-in EMC layout and connector advice (signal lines without ESD parts, return-path gaps, dead ground pour, signal vias far from a ground return, long parallel runs, decoupling distance). Advice only, not a pass or fail; the board file is not written.
 - Design intent: the symbol field `Serves`, the tool `intent`, and its use in sheet layout and board placement.
 - `sch_second_look`: optional advice from a decision model (Google's `gemini-decision-2`), off by default. Only the user config can turn it on.
-- `copper tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.
+- `kichow tool`: every tool of the server from the shell, with JSON output and an exit code. No MCP client needed.
 - Finding `SILK_MISLEADING`: a reference that stands nearer to another part.
 - `sch_apply` connect: `shape` sets the arrow of a global or hierarchical label. Without it the arrow follows the pin types.
   When they do not tell the direction (GPIO, connector, passive part) the batch is refused with `LABEL_DIRECTION`.
@@ -37,14 +37,19 @@ Fork of Copper 1.1.1 (0c1b033), before this version named kicad-intent-mcp.
   column, and one global name drawn with two arrow shapes is printed once.
 - Tool catalogue: the short texts of `sch_tidy` and `fab_export` match their arguments again.
 - License: Apache-2.0 for the additions; Copper's code stays under MIT.
-- Name: the project, the Python distribution, the command and the MCP server are called KiChow (`kichow`). The command still
-  answers to `copper`. The Python package `copper_kicad`, the `copper_` tools, `~/.copper`, `.copper/` and the `COPPER_`
-  variables keep their names. Projects, design rules and app entries that Copper wrote are still recognised.
+- Name: the project, the Python distribution, the command and the MCP server are called KiChow (`kichow`). The Python package
+  `copper_kicad`, the `copper_` tools, the project folder `.copper/` and the `COPPER_` variables keep their names. Projects and
+  design rules that Copper wrote are still recognised.
+- KiChow and Copper can be installed side by side. KiChow has its own command, server entry, settings folder (`~/.kichow`),
+  backup files and login entries, and never changes those of Copper. `kichow doctor` says when an app has both. The router
+  in `~/.copper/tools` is used, so there is no second download.
 - New projects go to `Documents/KiChow` when no folder is given (before: `Documents/Copper`).
 - Every install file installs KiChow. Nothing of KiChow is on npm.
 
 ### Fixed
 
+- `kichow uninstall` keeps the comments next to its entry in the settings file of an AI app. A `config.toml` of Codex that
+  starts with a byte-order mark is read right, and blank lines in a text of that file stay.
 - JLCPCB profile: text height is at least 1.0 mm (was 0.8 mm) and the annular ring of a plated pad at least 0.18 mm on the
   standard rules (was 0.15 mm), as JLCPCB publishes for 2 layers. DRC let both pass before. The templates have the same numbers.
 - Sheet layout: a global or hierarchical name stands at a wire end, at a corner or on a short branch. Before, the wire of

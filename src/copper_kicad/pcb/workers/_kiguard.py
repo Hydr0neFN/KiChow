@@ -8,7 +8,7 @@ pcbnew, before any board is loaded:
   headless worker: ``LoadBoard`` then blocks until the server kills the worker
   minutes later. wx logging is switched off, and wx assertion dialogs too.
 * **Engine handshake.** ``COPPER_EXPECT_KICAD_SERIES`` is the series of the
-  kicad-cli Copper is using. A pcbnew from another KiCad series would save
+  kicad-cli KiChow is using. A pcbnew from another KiCad series would save
   the board in a different file format than the one kicad-cli checks, so the
   worker refuses (ENGINE_MISMATCH) before it touches the board. On Linux every
   KiCad shares the system python3, so this cannot be decided by path.
@@ -70,5 +70,5 @@ def start(pcbnew, mark):
     if msg:
         _emit(mark, {"ok": False, "code": "ENGINE_MISMATCH", "error": msg + ". The board file was not modified.",
                      "fix": "install the python3/pcbnew package of the same KiCad as kicad-cli, or pin one KiCad "
-                            "with COPPER_KICAD_VERSION; `copper doctor` shows both"})
+                            "with COPPER_KICAD_VERSION; `kichow doctor` shows both"})
         sys.exit(0)

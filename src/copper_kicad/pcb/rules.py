@@ -277,27 +277,28 @@ def apply(pr, preset: str = "jlc", default_track: float | None = None, default_c
             "power_patterns": nc["Power"]["patterns"], "dru": str(dru)}
 
 
-BEGIN, END = "# --- copper:begin (managed by Copper; edits inside are overwritten) ---", "# --- copper:end ---"
+BEGIN, END = "# --- kichow:begin (managed by KiChow; edits inside are overwritten) ---", "# --- kichow:end ---"
+_BLOCK = re.compile(r"# --- (?:kichow|copper):begin\b.*?# --- (?:kichow|copper):end ---", re.S)  # old name: copper
 
 
 def dru_rules(preset: str, pr=None) -> str:
     p = _require_preset(preset, pr)
     r = [
-        f'(rule "Copper {preset}: track width"\n\t(condition "A.Type == \'track\' || A.Type == \'arc\'")\n'
+        f'(rule "KiChow {preset}: track width"\n\t(condition "A.Type == \'track\' || A.Type == \'arc\'")\n'
         f'\t(constraint track_width (min {p["min_track"]}mm)))',
-        f'(rule "Copper {preset}: copper clearance"\n\t(constraint clearance (min {p["min_clearance"]}mm)))',
-        f'(rule "Copper {preset}: via size"\n\t(condition "A.Type == \'via\'")\n'
+        f'(rule "KiChow {preset}: copper clearance"\n\t(constraint clearance (min {p["min_clearance"]}mm)))',
+        f'(rule "KiChow {preset}: via size"\n\t(condition "A.Type == \'via\'")\n'
         f'\t(constraint hole_size (min {p["min_via_drill"]}mm))\n\t(constraint via_diameter (min {p["min_via_diameter"]}mm))\n'
         f'\t(constraint annular_width (min {p["min_annular"]}mm)))',
-        f'(rule "Copper {preset}: PTH annular ring"\n\t(condition "A.Type == \'pad\' && A.isPlated()")\n'
+        f'(rule "KiChow {preset}: PTH annular ring"\n\t(condition "A.Type == \'pad\' && A.isPlated()")\n'
         f'\t(constraint annular_width (min {p.get("pth_annular", 0.15)}mm)))',
-        f'(rule "Copper {preset}: min drill"\n\t(constraint hole_size (min {p["min_hole"]}mm)))',
-        f'(rule "Copper {preset}: hole to hole"\n\t(constraint hole_to_hole (min {p["hole_to_hole"]}mm)))',
-        f'(rule "Copper {preset}: board edge"\n\t(constraint edge_clearance (min {p["edge_clearance"]}mm)))',
+        f'(rule "KiChow {preset}: min drill"\n\t(constraint hole_size (min {p["min_hole"]}mm)))',
+        f'(rule "KiChow {preset}: hole to hole"\n\t(constraint hole_to_hole (min {p["hole_to_hole"]}mm)))',
+        f'(rule "KiChow {preset}: board edge"\n\t(constraint edge_clearance (min {p["edge_clearance"]}mm)))',
         # tracks/vias/zones vs holes only — pad↔peg spacing inside a footprint is the footprint's own design
-        f'(rule "Copper {preset}: hole to copper"\n\t(condition "A.Type != \'Pad\' || B.Type != \'Pad\'")\n'
+        f'(rule "KiChow {preset}: hole to copper"\n\t(condition "A.Type != \'Pad\' || B.Type != \'Pad\'")\n'
         f'\t(constraint hole_clearance (min {p["hole_clearance"]}mm)))',
-        f'(rule "Copper {preset}: silkscreen text"\n\t(layer "?.Silkscreen")\n'
+        f'(rule "KiChow {preset}: silkscreen text"\n\t(layer "?.Silkscreen")\n'
         f'\t(constraint text_height (min {p["min_text_height"]}mm))\n\t(constraint text_thickness (min {p["min_text_thickness"]}mm)))',
     ]
     return "\n\n".join(r)
@@ -308,8 +309,9 @@ def write_dru(pr, preset: str) -> Path:
     block = BEGIN + "\n" + dru_rules(preset, pr) + "\n" + END
     if path.exists():
         cur = path.read_text(encoding="utf-8")
-        if BEGIN in cur and END in cur:
-            new = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END), lambda m: block, cur, flags=re.S)
+        if _BLOCK.search(cur):
+            put = iter([block])          # one block: a second one (the original program wrote it) goes
+            new = _BLOCK.sub(lambda m: next(put, ""), cur)
         else:
             body = cur.strip()
             if not body.startswith("(version"):

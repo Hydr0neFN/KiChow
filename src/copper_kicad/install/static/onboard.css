@@ -1,4 +1,4 @@
-/* Copper setup: warm paper, near-black ink, copper used sparingly. Two animations only:
+/* KiChow setup: warm paper, near-black ink, copper used sparingly. Two animations only:
    the progress line between steps and the trace drawn on the ready screen. */
 :root {
   --paper:#F7F5F0; --ink:#1D1B18; --text:#2C2A26; --mute:#69645C; --line:#E2DDD3; --code:#EEEAE2;

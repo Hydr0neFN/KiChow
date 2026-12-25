@@ -1,7 +1,7 @@
-"""Channel A — Copper Canvas: a local, zero-dependency viewer the user points in.
+"""Channel A — KiChow Canvas: a local, zero-dependency viewer the user points in.
 
     start(pr, launch=False) -> {'url', 'port', 'reused', 'pid'}     lazy, daemon thread in this process
-    serve(project=None, port=0, launch=True)                       blocking CLI entry (`copper canvas`)
+    serve(project=None, port=0, launch=True)                       blocking CLI entry (`kichow canvas`)
     running(pr) -> info | None                                     a canvas that is alive for this project
 
 Security model (all enforced in `_Handler._gate`):
@@ -306,7 +306,7 @@ def open_browser(url: str) -> bool:
 
 def start(pr, launch: bool = False, port: int = 0) -> dict:
     """Make sure a canvas serves `pr` and return {'url', 'port', 'pid', 'reused', 'launched'}.
-    Re-uses a canvas that is already alive (even in another process, e.g. `copper canvas`)."""
+    Re-uses a canvas that is already alive (even in another process, e.g. `kichow canvas`)."""
     if not pr.sch.exists() and not pr.pcb.exists():
         raise ToolError(f"{pr.name} has no schematic or board to show", code="NO_DESIGN",
                         fix="project_open(path=...) an existing design, or create one with sch_apply first")
@@ -332,7 +332,7 @@ def stop(pr) -> bool:
 
 
 def serve(project: str | None = None, port: int = 0, launch: bool = True, out=None) -> int:
-    """Blocking entry point for the CLI: `copper canvas [project] [--port N] [--no-open]`.
+    """Blocking entry point for the CLI: `kichow canvas [project] [--port N] [--no-open]`.
     Prints the URL (to stderr-safe `out`, default stdout) and serves until Ctrl-C."""
     import sys
     out = out or sys.stdout
@@ -340,9 +340,9 @@ def serve(project: str | None = None, port: int = 0, launch: bool = True, out=No
         pr = projmod.resolve(project)
         info = start(pr, launch=launch, port=port)
     except ToolError as e:
-        print(f"copper canvas: {e.message}" + (f"\n  fix: {e.fix}" if e.fix else ""), file=sys.stderr)
+        print(f"kichow canvas: {e.message}" + (f"\n  fix: {e.fix}" if e.fix else ""), file=sys.stderr)
         return 1
-    print(f"Copper Canvas for {pr.name}\n  {info['url']}\n"
+    print(f"KiChow Canvas for {pr.name}\n  {info['url']}\n"
           f"  click a part = point at it · drag = box · shift = add · Esc = clear\n"
           f"  your AI reads it with the `focus` tool. Ctrl-C to stop.", file=out, flush=True)
     if info.get("reused"):

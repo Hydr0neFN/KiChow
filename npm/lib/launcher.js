@@ -1,8 +1,8 @@
 'use strict';
-// npx -y copper-kicad [args]  ->  <python> -c "<boot>" [args]
+// npx -y kichow [args]  ->  <python> -c "<boot>" [args]
 //
 // No args and no terminal on stdin = the MCP server over stdio (what AI apps start).
-// Every other argument goes to the `copper` CLI unchanged (setup, link, doctor, ...).
+// Every other argument goes to the `kichow` CLI unchanged (setup, link, doctor, ...).
 // Nothing but the Python child ever writes to stdout: in server mode stdout is the
 // MCP channel, so all launcher messages go to stderr.
 const fs = require('fs');
@@ -14,7 +14,7 @@ const { candidates, choose, PROBE, MIN } = require('./python');
 const PKG_DIR = path.resolve(__dirname, '..');
 const PY_DIR = path.join(PKG_DIR, 'py');
 const VERSION = require('../package.json').version;
-// commands whose result names the Python package's location (they register Copper
+// commands whose result names the Python package's location (they register KiChow
 // with AI apps, or print the entry to paste): run them from a stable copy, not from
 // npx's cache, which npm may clear at any time
 const STABLE = new Set(['setup', 'install', 'link', 'config']);
@@ -22,15 +22,15 @@ const STABLE = new Set(['setup', 'install', 'link', 'config']);
 const DEMO = new Set(['setup', 'link', 'install', 'uninstall', 'doctor', 'status', 'config']);
 
 function log(msg) {
-  process.stderr.write(`copper-kicad: ${msg}\n`);
+  process.stderr.write(`kichow: ${msg}\n`);
 }
 
 function copperHome(env) {
-  if (env.COPPER_CONFIG_HOME_OVERRIDE) return path.join(env.COPPER_CONFIG_HOME_OVERRIDE, '.copper');
-  return env.COPPER_HOME || path.join(os.homedir(), '.copper');
+  if (env.COPPER_CONFIG_HOME_OVERRIDE) return path.join(env.COPPER_CONFIG_HOME_OVERRIDE, '.kichow');
+  return env.COPPER_HOME || path.join(os.homedir(), '.kichow');
 }
 
-// `setup --demo` is a throw-away try-out: keep the launcher's own files (the stable copy of Copper,
+// `setup --demo` is a throw-away try-out: keep the launcher's own files (the stable copy of KiChow,
 // Pillow) out of the real home too, in a temporary folder.
 function isDemo(args) {
   if (!args.length || !DEMO.has(args[0])) return false;
@@ -105,8 +105,8 @@ function stableRuntime(env) {
   return root;
 }
 
-// Pillow: Copper rasterises KiCad's SVG plots with it. KiCad's Python on Windows has it;
-// elsewhere install it once into a folder Copper owns (never into KiCad's or the system Python).
+// Pillow: KiChow rasterises KiCad's SVG plots with it. KiCad's Python on Windows has it;
+// elsewhere install it once into a folder KiChow owns (never into KiCad's or the system Python).
 function ensurePillow(py, depsDir, env) {
   if (py.info.pil) return true;
   if (fs.existsSync(path.join(depsDir, 'PIL'))) return true;
@@ -138,8 +138,8 @@ const BOOT = 'import os, sys; sys.path[0:0] = [p for p in os.environ.pop("COPPER
 
 function noPythonHelp(tried) {
   const lines = [
-    `no Python ${MIN.join('.')}+ found to run Copper.`,
-    'Copper runs on the Python that comes with KiCad. Install KiCad 10 from https://www.kicad.org/download/',
+    `no Python ${MIN.join('.')}+ found to run KiChow.`,
+    'KiChow runs on the Python that comes with KiCad. Install KiCad 10 from https://www.kicad.org/download/',
     'or set COPPER_PYTHON to a Python 3.10+ interpreter.',
   ];
   if (tried.length) {
@@ -174,7 +174,7 @@ async function main(argv, env = process.env) {
 
   // where the launcher keeps its files; under --demo a temporary folder, never the real home
   const homeEnv = isDemo(args)
-    ? { ...env, COPPER_CONFIG_HOME_OVERRIDE: '', COPPER_HOME: path.join(os.tmpdir(), 'copper-kicad-demo', '.copper') }
+    ? { ...env, COPPER_CONFIG_HOME_OVERRIDE: '', COPPER_HOME: path.join(os.tmpdir(), 'kichow-demo', '.kichow') }
     : env;
   let pkgRoot = PY_DIR;
   let depsDir = path.join(copperHome(homeEnv), 'runtime', `pydeps-py${py.info.v.join('')}`);
@@ -183,7 +183,7 @@ async function main(argv, env = process.env) {
       pkgRoot = stableRuntime(homeEnv);
       depsDir = pkgRoot;          // Pillow next to the package: the registered entry finds it too
     } catch (e) {
-      log(`could not copy Copper to ${copperHome(homeEnv)} (${e.message}); running from the npm cache.`);
+      log(`could not copy KiChow to ${copperHome(homeEnv)} (${e.message}); running from the npm cache.`);
     }
   }
   ensurePillow(py, depsDir, env);

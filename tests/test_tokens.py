@@ -1,4 +1,4 @@
-"""Credit efficiency: what Copper costs the agent that drives it, and proof that it stays cheap.
+"""Credit efficiency: what KiChow costs the agent that drives it, and proof that it stays cheap.
 
     python tests/test_tokens.py            (or: python -m pytest tests/test_tokens.py)
 
@@ -140,12 +140,12 @@ def test_never_drops_fix_next_refs_at_and_numbers():
 
 
 def test_paths_are_project_relative():
-    win = "C:\\Users\\dev\\Documents\\Copper\\proj dir\\c3ref"
+    win = "C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref"
     paths = compact.Paths(win, windows=True)
     assert paths.value(win + "\\copper-out\\fab\\x.zip") == "copper-out/fab/x.zip"
     assert paths.value("c:/users/DEV/documents/copper/proj dir/c3ref/c3ref.kicad_pcb") == "c3ref.kicad_pcb"   # case, slashes
     assert paths.value(win) == "."
-    assert paths.value("C:\\Users\\dev\\Documents\\Copper\\proj dir\\c3ref2\\x") == "C:\\Users\\dev\\Documents\\Copper\\proj dir\\c3ref2\\x"
+    assert paths.value("C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref2\\x") == "C:\\Users\\dev\\Documents\\KiChow\\proj dir\\c3ref2\\x"
     assert paths.value("C:\\Program Files\\KiCad\\10.0\\bin\\kicad-cli.exe").startswith("C:\\Program Files")     # outside: absolute
     assert paths.text(f"pack ready: {win}\\copper-out\\fab\\a.zip — 2 layers") == "pack ready: copper-out/fab/a.zip — 2 layers"
     # never inside fix / next / dir / project (a relative path in a suggested call would resolve against the server's cwd)
@@ -298,7 +298,7 @@ def test_captured_flow_shrinks_and_keeps_every_count():
         # project dir), so on POSIX a C:\ folder is not a path at all: Path(...).name of it is the whole string and
         # the summary keeps the absolute folder. A POSIX server never sends that; give the fixture the spelling it
         # really sends (a macOS-style path, so the "Users/dev/Documents" check below stays meaningful).
-        proj = "/Users/dev/Documents/Copper/proj dir/c3ref"
+        proj = "/Users/dev/Documents/KiChow/proj dir/c3ref"
 
         def posix(o):
             if isinstance(o, dict):
@@ -482,7 +482,7 @@ def test_ledger_is_thread_safe_and_private():
                 yield o
         assert max(len(s) for s in strings(data)) <= 40, "nothing longer than a tool name or a timestamp"
         rep = ledger.report(last=3)
-        assert rep.startswith("Copper tool traffic only (estimated tokens)") and "tool_0" in rep and "2000 calls" in rep, rep[:300]
+        assert rep.startswith("KiChow tool traffic only (estimated tokens)") and "tool_0" in rep and "2000 calls" in rep, rep[:300]
         # retention and opt-out
         for i in range(70):
             (home / "sessions" / f"20200101-0000{i:02d}-1.json").write_text("{}", encoding="utf-8")

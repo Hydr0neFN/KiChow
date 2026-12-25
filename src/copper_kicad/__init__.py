@@ -1,7 +1,7 @@
-"""Copper for KiCad — an MCP server that turns AI agents into KiCad power users."""
+"""KiChow — an MCP server that turns AI agents into KiCad power users."""
 
-__version__ = "1.1.1"
-SERVER_NAME = "copper"
-DISPLAY_NAME = "Copper for KiCad"
+__version__ = "1.2.0"
+SERVER_NAME = "kichow"
+DISPLAY_NAME = "KiChow"
 BRAND_ACCENT = "#C8783C"
 BRAND_BG = "#16161A"

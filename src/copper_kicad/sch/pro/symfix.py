@@ -35,14 +35,14 @@ from ..model import Schematic, text_width
 from ...parts import importer as _importer
 
 # Owner rule "default symbols first" (docs/internal/SCHEMATIC_PRO_V2_DESIGN.md, 2026-11-11): a symbol of a KiCad stock library
-# - or of any library the user maintains - is NEVER redrawn. Level 2 is confined to the symbols Copper generated
+# - or of any library the user maintains - is NEVER redrawn. Level 2 is confined to the symbols KiChow generated
 # itself (the conversions made by parts/importer.py, library nickname importer.LIB); everything else gets the
 # Level 1 hint and stays as its library draws it.
 GENERATED_LIBS = frozenset({_importer.LIB})
 
 
 def may_redraw(key: str) -> bool:
-    """Level 2 is allowed for this lib_symbols key: only Copper-generated symbols, never a stock / user library."""
+    """Level 2 is allowed for this lib_symbols key: only KiChow-generated symbols, never a stock / user library."""
     k = str(key)
     return ":" in k and k.split(":", 1)[0] in GENERATED_LIBS
 

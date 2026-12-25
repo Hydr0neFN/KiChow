@@ -1,20 +1,20 @@
 ; ─────────────────────────────────────────────────────────────────────────────
-;  Copper for KiCad — Windows installer (NSIS 3, Modern UI 2)
+;  KiChow — Windows installer (NSIS 3, Modern UI 2)
 ;
 ;  Page flow mirrors KiCad's own installer:
 ;    Welcome → License → Components → Install location → Install → Finish
 ;
-;  The Finish page opens Copper setup: a local page in the user's browser
-;  (`copperw.exe setup --web`, no console window) that shows the KiCad that was
+;  The Finish page opens KiChow setup: a local page in the user's browser
+;  (`kichoww.exe setup --web`, no console window) that shows the KiCad that was
 ;  found, asks what to bring along from it, connects AI apps and runs a test call.
 ;
-;  Per-user, no admin: installs to %LOCALAPPDATA%\Programs\Copper.
-;  Bundles uv.exe, a standalone CPython 3.12, the copper wheel and Pillow wheels,
-;  so it works offline; runs `uv tool install` into the install dir, then `copper install --client …`
+;  Per-user, no admin: installs to %LOCALAPPDATA%\Programs\KiChow.
+;  Bundles uv.exe, a standalone CPython 3.12, the kichow wheel and Pillow wheels,
+;  so it works offline; runs `uv tool install` into the install dir, then `kichow install --client …`
 ;  for each AI app the user ticked.
 ;
 ;  Built by scripts/build_release.py, which passes:
-;    /DVERSION=1.1.1 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
+;    /DVERSION=1.2.0 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
 ;
 ;  Test mode: if the environment variable COPPER_CONFIG_HOME_OVERRIDE is set
 ;  (or /NOSYSTEM is passed) the installer skips everything outside the install
@@ -38,19 +38,19 @@ SetCompressor /SOLID lzma
   !define PYVER "3.12"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "Copper-for-KiCad-${VERSION}-Setup.exe"
+  !define OUTFILE "KiChow-${VERSION}-Setup.exe"
 !endif
 
-!define PRODUCT      "Copper for KiCad"
-!define PUBLISHER    "Clay Nicholson"
-!define WEBSITE      "https://coppereda.com"
-!define UNINST_KEY   "Software\Microsoft\Windows\CurrentVersion\Uninstall\CopperForKiCad"
-!define APP_KEY      "Software\Copper for KiCad"
+!define PRODUCT      "KiChow"
+!define PUBLISHER    "Hydr0neFN"
+!define WEBSITE      "https://github.com/Hydr0neFN/KiChow"
+!define UNINST_KEY   "Software\Microsoft\Windows\CurrentVersion\Uninstall\KiChow"
+!define APP_KEY      "Software\KiChow"
 
 Name "${PRODUCT} ${VERSION}"
 Caption "${PRODUCT} ${VERSION} Setup"
 OutFile "${OUTFILE}"
-InstallDir "$LOCALAPPDATA\Programs\Copper"
+InstallDir "$LOCALAPPDATA\Programs\KiChow"
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 RequestExecutionLevel user
 BrandingText "${PRODUCT} ${VERSION}"
@@ -81,8 +81,8 @@ Var KiCadPython  ; KiCad's bundled python.exe, used as an offline fallback
 Var KiCadFound
 
 ; ── look & feel ────────────────────────────────────────────────────────────
-!define MUI_ICON   "assets\copper.ico"
-!define MUI_UNICON "assets\copper.ico"
+!define MUI_ICON   "assets\kichow.ico"
+!define MUI_UNICON "assets\kichow.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP   "assets\welcome.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "assets\welcome.bmp"
 !define MUI_HEADERIMAGE
@@ -94,23 +94,23 @@ Var KiCadFound
 
 !define MUI_WELCOMEPAGE_TITLE "Welcome to the ${PRODUCT} ${VERSION} Setup"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
-!define MUI_WELCOMEPAGE_TEXT "Copper lets the AI apps you already use (Claude, Codex, Cursor and others) design real circuit boards in KiCad: schematics, LCSC/JLCPCB parts, layout, routing and fabrication files. KiCad checks every change.$\r$\n$\r$\nSetup takes about a minute and needs no administrator rights. It installs for you only, in its own folder, and does not change your KiCad installation.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "KiChow lets the AI apps you already use (Claude, Codex, Cursor and others) design real circuit boards in KiCad: schematics, LCSC/JLCPCB parts, layout, routing and fabrication files. KiCad checks every change.$\r$\n$\r$\nSetup takes about a minute and needs no administrator rights. It installs for you only, in its own folder, and does not change your KiCad installation.$\r$\n$\r$\nClick Next to continue."
 
-!define MUI_LICENSEPAGE_TEXT_TOP "Copper for KiCad is free, open-source software (Apache License 2.0; code from Copper for KiCad under MIT)."
+!define MUI_LICENSEPAGE_TEXT_TOP "KiChow is free, open-source software (Apache License 2.0; code from KiChow under MIT)."
 
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Pick the AI apps Copper should connect to. Apps found on this PC are ticked; you can connect more later from Copper setup."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Pick the AI apps KiChow should connect to. Apps found on this PC are ticked; you can connect more later from KiChow setup."
 
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Copper installs into this folder, with its own private Python. The default needs no administrator rights, and uninstalling removes the whole folder."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "KiChow installs into this folder, with its own private Python. The default needs no administrator rights, and uninstalling removes the whole folder."
 
 !define MUI_FINISHPAGE_TITLE "${PRODUCT} is ready"
-!define MUI_FINISHPAGE_TEXT "Copper is installed and connected to the AI apps you picked.$\r$\n$\r$\nNext, Copper setup opens in your browser. It brings your KiCad libraries, theme and hotkeys along (only what you tick) and makes one real test call.$\r$\n$\r$\nThen restart your AI app (quit Claude Desktop from the tray icon) and ask:$\r$\n“Use Copper to design a USB-C powered ESP32-C3 board with a status LED.”$\r$\n$\r$\nAdded an AI app later? Start menu › Copper setup, or run: copper install --client cursor"
+!define MUI_FINISHPAGE_TEXT "KiChow is installed and connected to the AI apps you picked.$\r$\n$\r$\nNext, KiChow setup opens in your browser. It brings your KiCad libraries, theme and hotkeys along (only what you tick) and makes one real test call.$\r$\n$\r$\nThen restart your AI app (quit Claude Desktop from the tray icon) and ask:$\r$\n“Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”$\r$\n$\r$\nAdded an AI app later? Start menu › KiChow setup, or run: kichow install --client cursor"
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Open Copper setup in my browser (recommended)"
+!define MUI_FINISHPAGE_RUN_TEXT "Open KiChow setup in my browser (recommended)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunSetup
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\QUICKSTART.html"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Show the quick-start guide"
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-!define MUI_FINISHPAGE_LINK "Boards made with Copper: coppereda.com"
+!define MUI_FINISHPAGE_LINK "KiChow on GitHub"
 !define MUI_FINISHPAGE_LINK_LOCATION "${WEBSITE}"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
@@ -135,22 +135,22 @@ Var KiCadFound
   StrCpy $Clients "$Clients,${ID}"
 !macroend
 
-; copperw.exe is the windowless launcher (PE subsystem GUI): no console flashes up.
+; kichoww.exe is the windowless launcher (PE subsystem GUI): no console flashes up.
 ; It serves the setup page on 127.0.0.1 and opens the default browser on it.
 Function RunSetup
-  ${If} ${FileExists} "$INSTDIR\bin\copperw.exe"
-    Exec '"$INSTDIR\bin\copperw.exe" setup --web'
+  ${If} ${FileExists} "$INSTDIR\bin\kichoww.exe"
+    Exec '"$INSTDIR\bin\kichoww.exe" setup --web'
   ${Else}
-    ExecShell "open" "$INSTDIR\copper-doctor.cmd"
+    ExecShell "open" "$INSTDIR\kichow-doctor.cmd"
   ${EndIf}
 FunctionEnd
 
-; AI apps (Claude Desktop in the tray, Cursor, Codex …) keep Copper's MCP server
+; AI apps (Claude Desktop in the tray, Cursor, Codex …) keep KiChow's MCP server
 ; running from $INSTDIR. Its open files lock the environment, and `uv tool install
-; --force` / RMDir then leave it half-deleted (copper.exe present, package gone).
+; --force` / RMDir then leave it half-deleted (kichow.exe present, package gone).
 ; Stop every process whose image lives under $INSTDIR first — with consent.
-!macro DEFINE_STOP_COPPER UN
-Function ${UN}StopRunningCopper
+!macro DEFINE_STOP_KICHOW UN
+Function ${UN}StopRunningKiChow
   ${IfNot} ${FileExists} "$INSTDIR\tools\*.*"
     Return
   ${EndIf}
@@ -172,29 +172,29 @@ Function ${UN}StopRunningCopper
   ${EndIf}
   IntOp $1 $1 + 0
   ${If} $1 > 0
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Copper is running in $1 process(es) started by your AI apps (Claude Desktop, Cursor, Codex …), which locks its files.$\r$\n$\r$\nClick OK to stop them now (the apps reconnect to Copper when you restart them), or Cancel to quit those apps yourself and run Setup again." /SD IDOK IDOK +2
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "KiChow is running in $1 process(es) started by your AI apps (Claude Desktop, Cursor, Codex …), which locks its files.$\r$\n$\r$\nClick OK to stop them now (the apps reconnect to KiChow when you restart them), or Cancel to quit those apps yourself and run Setup again." /SD IDOK IDOK +2
       Abort "Close your AI apps, then run Setup again."
-    DetailPrint "Stopping $1 running Copper process(es)…"
+    DetailPrint "Stopping $1 running KiChow process(es)…"
     nsExec::ExecToLog `$R8 $$p | Stop-Process -Force"`
     Pop $0
     Sleep 1500
   ${EndIf}
 FunctionEnd
 !macroend
-!insertmacro DEFINE_STOP_COPPER ""
-!insertmacro DEFINE_STOP_COPPER "un."
+!insertmacro DEFINE_STOP_KICHOW ""
+!insertmacro DEFINE_STOP_KICHOW "un."
 
 ; ── sections ───────────────────────────────────────────────────────────────
-Section "Copper core (required)" SecCore
+Section "KiChow core (required)" SecCore
   SectionIn RO
-  Call StopRunningCopper
+  Call StopRunningKiChow
   SetOutPath "$INSTDIR"
   File "${STAGE}\uv.exe"
   File "${STAGE}\LICENSE.txt"
   File "${STAGE}\NOTICE.txt"
   File "${STAGE}\QUICKSTART.html"
-  File "${STAGE}\copper-doctor.cmd"
-  File "assets\copper.ico"
+  File "${STAGE}\kichow-doctor.cmd"
+  File "assets\kichow.ico"
   SetOutPath "$INSTDIR\LICENSES"
   File "${STAGE}\LICENSES\*.txt"
   SetOutPath "$INSTDIR\wheels"
@@ -219,11 +219,11 @@ Section "Copper core (required)" SecCore
   SetOutPath "$INSTDIR"
   !insertmacro SetEnv "UV_PYTHON_INSTALL_MIRROR" "file:///$INSTDIR\python-dist"
 
-  DetailPrint "Installing a private Python ${PYVER} for Copper…"
+  DetailPrint "Installing a private Python ${PYVER} for KiChow…"
   nsExec::ExecToLog '"$INSTDIR\uv.exe" python install ${PYVER} --offline --no-bin --no-registry'
   Pop $0
 
-  DetailPrint "Installing Copper ${VERSION} into its own environment…"
+  DetailPrint "Installing KiChow ${VERSION} into its own environment…"
   ; 1) fully offline: bundled Python + bundled wheels
   nsExec::ExecToLog '"$INSTDIR\uv.exe" tool install --force --offline --managed-python --python ${PYVER} --find-links "$INSTDIR\wheels" "$INSTDIR\wheels\${WHEEL}"'
   Pop $0
@@ -241,16 +241,16 @@ Section "Copper core (required)" SecCore
     Pop $0
   ${EndIf}
   ; The launcher existing proves nothing (an interrupted upgrade leaves it behind
-  ; with the package gone): require that Copper actually starts.
+  ; with the package gone): require that KiChow actually starts.
   StrCpy $1 "1"
-  ${If} ${FileExists} "$INSTDIR\bin\copper.exe"
-    nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" version'
+  ${If} ${FileExists} "$INSTDIR\bin\kichow.exe"
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" version'
     Pop $1
   ${EndIf}
   ${If} $1 != 0
-    DetailPrint "Copper's environment is not usable (uv exit $0, copper version exit $1)."
-    MessageBox MB_ICONSTOP|MB_OK "Copper could not create its Python environment (uv exit code $0).$\r$\n$\r$\nQuit your AI apps (Claude Desktop, Cursor, …), check your internet connection and run Setup again. Details are in the log above." /SD IDOK
-    Abort "Copper core installation failed."
+    DetailPrint "KiChow's environment is not usable (uv exit $0, kichow version exit $1)."
+    MessageBox MB_ICONSTOP|MB_OK "KiChow could not create its Python environment (uv exit code $0).$\r$\n$\r$\nQuit your AI apps (Claude Desktop, Cursor, …), check your internet connection and run Setup again. Details are in the log above." /SD IDOK
+    Abort "KiChow core installation failed."
   ${EndIf}
   RMDir /r "$INSTDIR\python-dist"
 
@@ -258,7 +258,7 @@ Section "Copper core (required)" SecCore
   ; those are offered item by item on the setup page the Finish page opens.
   ${If} $NoKiCadCfg != "1"
     DetailPrint "Looking at your KiCad setup (nothing in KiCad is changed here)…"
-    nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" setup --yes --clients none --api skip --no-doctor --quiet'
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" setup --yes --clients none --api skip --no-doctor --quiet'
     Pop $0
   ${EndIf}
 
@@ -270,7 +270,7 @@ Section "Copper core (required)" SecCore
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${PUBLISHER}"
     WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "${WEBSITE}"
-    WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\copper.ico"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\kichow.ico"
     WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
@@ -280,16 +280,16 @@ Section "Copper core (required)" SecCore
     IntFmt $0 "0x%08X" $0
     WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 
-    CreateDirectory "$SMPROGRAMS\Copper for KiCad"
-    ${If} ${FileExists} "$INSTDIR\bin\copperw.exe"
-      CreateShortCut "$SMPROGRAMS\Copper for KiCad\Copper setup.lnk" "$INSTDIR\bin\copperw.exe" "setup --web" "$INSTDIR\copper.ico"
+    CreateDirectory "$SMPROGRAMS\KiChow"
+    ${If} ${FileExists} "$INSTDIR\bin\kichoww.exe"
+      CreateShortCut "$SMPROGRAMS\KiChow\KiChow setup.lnk" "$INSTDIR\bin\kichoww.exe" "setup --web" "$INSTDIR\kichow.ico"
     ${EndIf}
-    CreateShortCut "$SMPROGRAMS\Copper for KiCad\Copper doctor.lnk" "$INSTDIR\copper-doctor.cmd" "" "$INSTDIR\copper.ico"
-    CreateShortCut "$SMPROGRAMS\Copper for KiCad\Copper quick start.lnk" "$INSTDIR\QUICKSTART.html" "" "$INSTDIR\copper.ico"
-    CreateShortCut "$SMPROGRAMS\Copper for KiCad\Uninstall Copper.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\copper.ico"
+    CreateShortCut "$SMPROGRAMS\KiChow\KiChow doctor.lnk" "$INSTDIR\kichow-doctor.cmd" "" "$INSTDIR\kichow.ico"
+    CreateShortCut "$SMPROGRAMS\KiChow\KiChow quick start.lnk" "$INSTDIR\QUICKSTART.html" "" "$INSTDIR\kichow.ico"
+    CreateShortCut "$SMPROGRAMS\KiChow\Uninstall KiChow.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\kichow.ico"
 
-    DetailPrint "Adding Copper to your PATH (new terminals can run `copper`)…"
-    nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" _winpath add "$INSTDIR\bin"'
+    DetailPrint "Adding KiChow to your PATH (new terminals can run `kichow`)…"
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _winpath add "$INSTDIR\bin"'
     Pop $0
   ${Else}
     FileOpen $1 "$INSTDIR\nosystem.flag" w
@@ -335,11 +335,11 @@ Section "Enable KiCad scripting API" SecApi
     DetailPrint "Test mode: KiCad config left alone (set KICAD_CONFIG_HOME to test this step)."
     Return
   ${EndIf}
-  DetailPrint "Enabling KiCad's IPC API (lets Copper edit an open board)…"
-  nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" kicad-api enable'
+  DetailPrint "Enabling KiCad's IPC API (lets KiChow edit an open board)…"
+  nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" kicad-api enable'
   Pop $0
   ${If} $0 != 0
-    DetailPrint "KiCad is running — close it and run: copper kicad-api enable"
+    DetailPrint "KiCad is running — close it and run: kichow kicad-api enable"
   ${EndIf}
 SectionEnd
 
@@ -347,46 +347,46 @@ SectionEnd
 ; needs it. Unticked in test mode unless COPPER_HOME points the download at a sandbox.
 Section "Autorouter: Freerouting + Java (about 120 MB download)" SecFreerouting
   DetailPrint "Downloading Freerouting and a Java runtime…"
-  nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" freerouting --install'
+  nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" freerouting --install'
   Pop $0
   ${If} $0 != 0
-    DetailPrint "Freerouting download failed — retry later with: copper freerouting --install"
+    DetailPrint "Freerouting download failed — retry later with: kichow freerouting --install"
   ${EndIf}
 SectionEnd
 
 Section "-Register clients" SecRegister
   ${If} $Clients != ""
     StrCpy $Clients $Clients "" 1
-    DetailPrint "Registering Copper with: $Clients"
-    nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" install --client $Clients'
+    DetailPrint "Registering KiChow with: $Clients"
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" install --client $Clients'
     Pop $0
     ${If} $0 != 0
-      DetailPrint "Some apps could not be registered — run: copper doctor"
+      DetailPrint "Some apps could not be registered — run: kichow doctor"
     ${EndIf}
   ${EndIf}
 SectionEnd
 
 ; ── component descriptions (shown under the list, like KiCad's installer) ──
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore}         "The Copper MCP server and the copper command, in a private Python environment inside the install folder. Nothing else on your PC changes."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecGroupClients} "Adds Copper to the AI apps found on this PC (ticked). Each settings file is backed up first (*.copper-backup). An app marked (not found) gets its file prepared for later."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecClaudeDesktop} "Adds Copper to claude_desktop_config.json (also the Microsoft Store copy)."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecClaudeCode}   "Adds Copper as a user-scope MCP server for Claude Code."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCodex}        "Adds [mcp_servers.copper] to ~/.codex/config.toml with long timeouts for routing and exports."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCursor}       "Adds Copper to ~/.cursor/mcp.json."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecVSCode}       "Adds Copper to your VS Code user mcp.json."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecWindsurf}     "Adds Copper to Windsurf's mcp_config.json."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecZed}          "Adds Copper to Zed's context_servers."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecGemini}       "Adds Copper to ~/.gemini/settings.json."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCopilotCli}   "Adds Copper to ~/.copilot/mcp-config.json."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecApi}          "Turns on KiCad's IPC API (Preferences > Plugins) so Copper can edit a board while it is open in KiCad. Close KiCad first; Copper setup can also do this later."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecFreerouting}  "Downloads the Freerouting autorouter and a Java runtime (about 120 MB, once) into %USERPROFILE%\.copper\tools so your AI can autoroute boards. Untick it and the first autoroute downloads it instead (or run: copper freerouting --install)."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore}         "The KiChow MCP server and the kichow command, in a private Python environment inside the install folder. Nothing else on your PC changes."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecGroupClients} "Adds KiChow to the AI apps found on this PC (ticked). Each settings file is backed up first (*.kichow-backup). An app marked (not found) gets its file prepared for later."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecClaudeDesktop} "Adds KiChow to claude_desktop_config.json (also the Microsoft Store copy)."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecClaudeCode}   "Adds KiChow as a user-scope MCP server for Claude Code."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCodex}        "Adds [mcp_servers.kichow] to ~/.codex/config.toml with long timeouts for routing and exports."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCursor}       "Adds KiChow to ~/.cursor/mcp.json."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecVSCode}       "Adds KiChow to your VS Code user mcp.json."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecWindsurf}     "Adds KiChow to Windsurf's mcp_config.json."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecZed}          "Adds KiChow to Zed's context_servers."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecGemini}       "Adds KiChow to ~/.gemini/settings.json."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCopilotCli}   "Adds KiChow to ~/.copilot/mcp-config.json."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecApi}          "Turns on KiCad's IPC API (Preferences > Plugins) so KiChow can edit a board while it is open in KiCad. Close KiCad first; KiChow setup can also do this later."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecFreerouting}  "Downloads the Freerouting autorouter and a Java runtime (about 120 MB, once) into %USERPROFILE%\.kichow\tools so your AI can autoroute boards. Untick it and the first autoroute downloads it instead (or run: kichow freerouting --install)."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ── detection ──────────────────────────────────────────────────────────────
 ; Detected apps are pre-ticked. Apps not found stay listed (unticked, "not found"),
-; so someone who installs Copper first can still connect an app installed later:
-; `copper install --client <id>` creates the app's config file.
+; so someone who installs KiChow first can still connect an app installed later:
+; `kichow install --client <id>` creates the app's config file.
 !macro ShowIf SEC DETECTED NAME
   ${If} ${DETECTED} == "1"
     !insertmacro SelectSection ${SEC}
@@ -433,14 +433,14 @@ Function .onInit
       StrCpy $NoKiCadCfg "1"
       !insertmacro UnselectSection ${SecApi}
     ${EndIf}
-    ; the Freerouting download goes to %COPPER_HOME%\tools (default ~/.copper/tools)
+    ; the Freerouting download goes to %COPPER_HOME%\tools (default ~/.kichow/tools)
     ReadEnvStr $R3 "COPPER_HOME"
     ${If} $R3 == ""
       !insertmacro UnselectSection ${SecFreerouting}
     ${EndIf}
   ${EndIf}
 
-  ; KiCad (only a warning — Copper can be installed before KiCad)
+  ; KiCad (only a warning — KiChow can be installed before KiCad)
   StrCpy $KiCadFound "0"
   StrCpy $KiCadPython ""
   ${If} ${FileExists} "$PROGRAMFILES64\KiCad\10.0\bin\kicad-cli.exe"
@@ -457,7 +457,7 @@ Function .onInit
     StrCpy $KiCadPython ""
   ${EndIf}
   ${If} $KiCadFound == "0"
-    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nCopper needs KiCad to work. You can install Copper now and KiCad later (kicad.org/download), then run 'Copper doctor'." /SD IDOK IDOK +2
+    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. You can install KiChow now and KiCad later (kicad.org/download), then run 'kichow doctor'." /SD IDOK IDOK +2
       Abort
   ${EndIf}
 
@@ -515,13 +515,13 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
-  Call un.StopRunningCopper
-  ${If} ${FileExists} "$INSTDIR\bin\copper.exe"
-    DetailPrint "Removing Copper from your AI apps…"
-    nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" uninstall --client all'
+  Call un.StopRunningKiChow
+  ${If} ${FileExists} "$INSTDIR\bin\kichow.exe"
+    DetailPrint "Removing KiChow from your AI apps…"
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --client all'
     Pop $0
     ${If} $NoSystem != "1"
-      nsExec::ExecToLog '"$INSTDIR\bin\copper.exe" _winpath remove "$INSTDIR\bin"'
+      nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _winpath remove "$INSTDIR\bin"'
       Pop $0
     ${EndIf}
   ${EndIf}
@@ -531,7 +531,7 @@ Section "Uninstall"
     !insertmacro SetEnv "UV_TOOL_DIR"           "$INSTDIR\tools"
     !insertmacro SetEnv "UV_TOOL_BIN_DIR"       "$INSTDIR\bin"
     !insertmacro SetEnv "UV_PYTHON_INSTALL_DIR" "$INSTDIR\python"
-    nsExec::ExecToLog '"$INSTDIR\uv.exe" tool uninstall copper-kicad'
+    nsExec::ExecToLog '"$INSTDIR\uv.exe" tool uninstall kichow'
     Pop $0
     nsExec::ExecToLog '"$INSTDIR\uv.exe" python uninstall --all'
     Pop $0
@@ -546,14 +546,14 @@ Section "Uninstall"
   Delete "$INSTDIR\NOTICE.txt"
   RMDir /r "$INSTDIR\LICENSES"
   Delete "$INSTDIR\QUICKSTART.html"
-  Delete "$INSTDIR\copper-doctor.cmd"
-  Delete "$INSTDIR\copper.ico"
+  Delete "$INSTDIR\kichow-doctor.cmd"
+  Delete "$INSTDIR\kichow.ico"
   Delete "$INSTDIR\nosystem.flag"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 
   ${If} $NoSystem != "1"
-    RMDir /r "$SMPROGRAMS\Copper for KiCad"
+    RMDir /r "$SMPROGRAMS\KiChow"
     DeleteRegKey HKCU "${UNINST_KEY}"
     DeleteRegKey HKCU "${APP_KEY}"
   ${EndIf}

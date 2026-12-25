@@ -1,7 +1,7 @@
 """The "local" provider: your own parts catalogue in a CSV or JSON file. Fully offline.
 
-This is how a Digi-Key / Mouser / in-house-stockroom shop uses Copper without writing code: export
-the parts you buy to a spreadsheet, save it as CSV, point Copper at it.
+This is how a Digi-Key / Mouser / in-house-stockroom shop uses KiChow without writing code: export
+the parts you buy to a spreadsheet, save it as CSV, point KiChow at it.
 
 Where the file lives (first that exists; several are merged, earlier wins on duplicate ids)::
 
@@ -194,7 +194,7 @@ class LocalProvider(Provider):
             where = (f"{Path(self.project_dir) / '.copper' / 'parts.csv'} or " if self.project_dir else "") + \
                 str(config.home() / "parts.csv")
             raise ToolError("the 'local' parts provider has no catalogue file", code="NO_CATALOGUE",
-                            fix=f"create {where} (CSV header: {HEADER_EXAMPLE}), or set parts.catalogue in the Copper config "
+                            fix=f"create {where} (CSV header: {HEADER_EXAMPLE}), or set parts.catalogue in the KiChow config "
                                 f"(docs/PROVIDERS.md)")
         seen, out = set(), []
         for f in files:

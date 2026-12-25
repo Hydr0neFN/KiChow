@@ -1,6 +1,6 @@
 """The latest focus, shared between processes.
 
-The canvas may run inside the MCP server or as its own process (`copper canvas`),
+The canvas may run inside the MCP server or as its own process (`kichow canvas`),
 so the focus lives in a small JSON file under ``<COPPER_HOME>/focus/`` — one per
 project, never inside the project folder:
 

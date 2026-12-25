@@ -1,22 +1,22 @@
 """KiCad compatibility layer: versions, install selection, file-format stamps,
 kicad-cli capabilities and known issues.
 
-Stdlib only. Imports nothing from Copper except ``ToolError`` so that
+Stdlib only. Imports nothing from KiChow except ``ToolError`` so that
 ``kicad/env.py`` can import it without a cycle.
 
 What lives here
 ---------------
 ``KiVer`` / ``parse_version``     version of one KiCad binary
-``select``                        which install Copper uses, and why
+``select``                        which install KiChow uses, and why
 ``file_format`` / ``project_stamps`` / ``check_readable`` / ``check_project``
                                   never hand KiCad a file it would silently drop
 ``guard_write``                   never move a file to a format the user's KiCad cannot open
 ``Caps`` / ``caps`` / ``OPTIONAL_FLAGS``
                                   ask the binary which commands and flags it has
 ``KNOWN_ISSUES`` / ``advisories`` what is wrong with a given KiCad version
-``latest_release``                newest stable KiCad Copper supports (doctor / CLI only)
+``latest_release``                newest stable KiCad KiChow supports (doctor / CLI only)
 
-Everything about KiCad versions other than the ones Copper's CI runs is
+Everything about KiCad versions other than the ones KiChow's CI runs is
 gated on what the *binary* says (``--help`` output, a real ``upgrade`` run),
 not on a hard-coded version table; see docs/COMPATIBILITY.md for what has
 and has not been verified against a real binary.
@@ -40,10 +40,10 @@ from ..mcp.registry import ToolError
 
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
-# Oldest series Copper authors with. Below it: view/verify only.
+# Oldest series KiChow authors with. Below it: view/verify only.
 FLOOR = (10, 0)
-# Newest major Copper's PCB engine supports. KiCad 11 removes the pcbnew Python module that every
-# pcb_* edit runs on, so the update check must not recommend it until Copper has an engine for it.
+# Newest major KiChow's PCB engine supports. KiCad 11 removes the pcbnew Python module that every
+# pcb_* edit runs on, so the update check must not recommend it until KiChow has an engine for it.
 SUPPORTED_MAX_MAJOR = 10
 DOWNLOAD_URL = "https://www.kicad.org/download/"
 
@@ -121,7 +121,7 @@ FORMATS: dict[str, dict[str, int]] = {
     "9.0": {"sch": 20250114, "sym": 20241209, "pcb": 20241229, "fp": 20241229},
     "10.0": {"sch": 20260306, "sym": 20251024, "pcb": 20260206, "fp": 20260206},
 }
-AUTHOR_SERIES = "10.0"          # dialect Copper's own writers emit on every KiCad >= 10
+AUTHOR_SERIES = "10.0"          # dialect KiChow's own writers emit on every KiCad >= 10
 _HEAD = re.compile(rb"\s*\((kicad_sch|kicad_pcb|kicad_symbol_lib|footprint|module)\b")
 _KIND = {b"kicad_sch": "sch", b"kicad_pcb": "pcb", b"kicad_symbol_lib": "sym", b"footprint": "fp", b"module": "fp"}
 _VERSION = re.compile(rb"\(version\s+(\d{8})\)")
@@ -288,7 +288,7 @@ def learned_stamps(inst) -> dict:
 
 
 def write_stamp(kind: str, inst=None) -> int:
-    """Stamp Copper's own writers put on a NEW file: the 10.0 dialect on every
+    """Stamp KiChow's own writers put on a NEW file: the 10.0 dialect on every
     KiCad >= 10 (newer KiCads read it and canonicalise it on save). Never a
     newer stamp over 10.0-dialect content."""
     mine = FORMATS[AUTHOR_SERIES][kind]
@@ -310,7 +310,7 @@ def _raise_too_new(bad: list[dict]):
         f"{b['active_kicad']} reads up to {b['reads_up_to']}{more}. Nothing was changed.",
         code="FORMAT_TOO_NEW",
         fix=f"open the project with the KiCad that saved it, or install that KiCad next to this one "
-            f"(Copper picks it automatically; COPPER_KICAD_VERSION={sv if sv != '?' else '<series>'} pins it)",
+            f"(KiChow picks it automatically; COPPER_KICAD_VERSION={sv if sv != '?' else '<series>'} pins it)",
         data={"files": bad})
 
 
@@ -477,14 +477,14 @@ def require_working(inst) -> None:
     raise ToolError(f"kicad-cli does not run ({cli}): `kicad-cli version` gave no answer. Nothing was changed.",
                     code="KICAD_CLI_BROKEN",
                     fix=("COPPER_KICAD_CLI points at it: set it to a working kicad-cli or unset it, then restart "
-                         "the server" if pinned else f"repair or reinstall KiCad ({DOWNLOAD_URL}), then run `copper doctor`"))
+                         "the server" if pinned else f"repair or reinstall KiCad ({DOWNLOAD_URL}), then run `kichow doctor`"))
 
 
 def require_authoring(inst) -> None:
     """Raise KICAD_TOO_OLD when the active KiCad cannot be used to create or edit designs."""
     v = _ver(inst)
     if v is not None and (v.major, v.minor) < FLOOR:
-        raise ToolError(f"KiCad {v} can view and check this project, but Copper edits need KiCad 10.",
+        raise ToolError(f"KiCad {v} can view and check this project, but KiChow edits need KiCad 10.",
                         code="KICAD_TOO_OLD",
                         fix=f"install KiCad 10 from {DOWNLOAD_URL} (it can sit next to KiCad {v.major})")
 
@@ -533,7 +533,7 @@ def guard_write(path, inst) -> dict:
     frm = series_of_stamp(kind, stamp)
     if v.prerelease and v.series not in FORMATS and st.get("allow_format") != v.series:
         raise ToolError(
-            f"{rel} is KiCad {frm} format; the KiCad Copper uses for this project is the {v} pre-release, and saving "
+            f"{rel} is KiCad {frm} format; the KiCad KiChow uses for this project is the {v} pre-release, and saving "
             f"would make the file unreadable in KiCad {frm}.", code="FORMAT_UPGRADE_BLOCKED",
             fix=f"install a stable KiCad 10.0.x from {DOWNLOAD_URL}, or project_open(path, allow_format_upgrade=true) "
                 "to accept a one-way upgrade")
@@ -615,7 +615,7 @@ KNOWN_ISSUES = [
     ("zone-fill-shorts", lambda v: (10, 0, 0) <= v.t < (10, 0, 7), "warn",
      "zone fills can short through-hole pins and other-net pads; fixed in KiCad 10.0.7", _ISSUE + "25141"),
     ("erc-json-scale", lambda v: v.t < (10, 0, 7), "info",
-     "ERC JSON positions are 100x too small; Copper measures and corrects the scale", _ISSUE + "25582"),
+     "ERC JSON positions are 100x too small; KiChow measures and corrects the scale", _ISSUE + "25582"),
     ("bom-preset-error", lambda v: (10, 0, 0) <= v.t < (10, 0, 8), "info",
      "spurious error from `sch export bom --preset`; fixed in KiCad 10.0.8", _ISSUE + "25834"),
     ("via-padstack-crash", lambda v: (10, 0, 0) <= v.t < (10, 0, 8), "info",
@@ -624,7 +624,7 @@ KNOWN_ISSUES = [
      "no pcbnew Python module (removed in KiCad 11): PCB edits need a KiCad 10.0.x installed alongside",
      "https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/"),
     ("view-only", lambda v: (v.major, v.minor) < FLOOR, "warn",
-     "older than KiCad 10: Copper can view and check designs with it but not edit them", DOWNLOAD_URL),
+     "older than KiCad 10: KiChow can view and check designs with it but not edit them", DOWNLOAD_URL),
 ]
 
 
@@ -662,7 +662,7 @@ _TAG_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 def copper_home() -> Path:
-    return Path(os.environ.get("COPPER_HOME") or (Path.home() / ".copper"))
+    return Path(os.environ.get("COPPER_HOME") or (Path.home() / ".kichow"))
 
 
 def _http_get(url: str, timeout: float) -> bytes:
@@ -671,7 +671,7 @@ def _http_get(url: str, timeout: float) -> bytes:
         from .. import __version__ as _v
     except Exception:  # noqa: BLE001
         _v = "0"
-    req = urllib.request.Request(url, headers={"User-Agent": f"copper-kicad/{_v}"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"kichow/{_v}"})
     with urllib.request.urlopen(req, timeout=timeout) as r:   # honours HTTPS_PROXY etc.
         return r.read()
 
@@ -725,7 +725,7 @@ def latest_release(timeout: float = 3.0, max_major: int = SUPPORTED_MAX_MAJOR, *
 
 
 # ── kicad-cli capabilities ────────────────────────────────────────────────
-# Flags Copper passes that an older kicad-cli may lack: {command: {flag: number of values it takes}}.
+# Flags KiChow passes that an older kicad-cli may lack: {command: {flag: number of values it takes}}.
 # env.run() drops the ones the active binary does not list in its --help and says so in a note.
 OPTIONAL_FLAGS: dict[str, dict[str, int]] = {
     "pcb drc": {"--refill-zones": 0, "--save-board": 0},
@@ -802,9 +802,9 @@ class Caps:
         self.spawns += 1
         # Even `--help` makes kicad-cli create <config>/<ver>/ (kicad.json, kicad_common.json, colors/). A
         # capability probe must not create or re-save the user's KiCad settings (a config folder made by
-        # Copper stops KiCad offering to import the previous version's settings on first start), so it
+        # KiChow stops KiCad offering to import the previous version's settings on first start), so it
         # gets a throw-away config root.
-        cfg = tempfile.mkdtemp(prefix="copper-kicad-probe-")
+        cfg = tempfile.mkdtemp(prefix="kichow-probe-")
         try:
             r = subprocess.run([*self.argv, *parts, "--help"], capture_output=True, text=True, timeout=30,
                                stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW,
@@ -938,7 +938,7 @@ def prepare_args(inst, args: list[str]) -> tuple[list[str], list[str]]:
 
 # ── install selection ─────────────────────────────────────────────────────
 def engine_available(inst) -> bool:
-    """Can Copper edit boards with this install? Today that means KiCad's own
+    """Can KiChow edit boards with this install? Today that means KiCad's own
     Python with pcbnew (KiCad <= 10); KiCad 11 has neither."""
     py = getattr(inst, "python", None)
     v = _ver(inst)
@@ -960,7 +960,7 @@ def _reads(inst, project) -> bool:
 
 def select(installs: list, pin: str | None = None, project: tuple | None = None, allow_prerelease: bool = False,
            engine=engine_available):
-    """Choose the install Copper uses → ``(install, human reason)``.
+    """Choose the install KiChow uses → ``(install, human reason)``.
 
     1. ``pin`` (COPPER_KICAD_VERSION: a version prefix, or ``nightly``) wins.
     2. Stable installs of KiCad >= 10 that read the project's newest format:
@@ -977,7 +977,7 @@ def select(installs: list, pin: str | None = None, project: tuple | None = None,
         if not cands:
             raise ToolError("KiCad was not found on this computer.", code="KICAD_NOT_FOUND",
                             fix=f"Install KiCad 10 from {DOWNLOAD_URL} (or set COPPER_KICAD_CLI to kicad-cli's path), "
-                                "then run `copper doctor`.")
+                                "then run `kichow doctor`.")
         return cands[0], "only install (version unknown)"
 
     def newest(lst, prefer_engine=True):

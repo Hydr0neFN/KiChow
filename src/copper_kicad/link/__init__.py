@@ -1,24 +1,24 @@
-"""`copper link` — connect Copper to the things a user already has.
+"""`kichow link` — connect KiChow to the things a user already has.
 
-* :mod:`apps`    AI clients on this machine: detect, connect (write Copper's
+* :mod:`apps`    AI clients on this machine: detect, connect (write KiChow's
                  server entry into the client's own config), and a real
                  connected / not-connected check that launches the registered
                  command and performs the MCP handshake.
 * :mod:`github`  optional GitHub link: reuses the ``gh`` CLI's existing login
                  when ``gh`` is installed, otherwise GitHub's OAuth device flow.
 * :mod:`store`   the OS credential store (Windows Credential Manager, macOS
-                 Keychain, libsecret). The only secret Copper ever holds is a
+                 Keychain, libsecret). The only secret KiChow ever holds is a
                  GitHub device-flow token, and only when ``gh`` is not used.
 * :mod:`redact`  scrubs every secret read by this process from text and JSON.
 
 Rules that hold everywhere in this package:
 
-* Copper never sees or stores a password. Sign-in happens in the user's
+* KiChow never sees or stores a password. Sign-in happens in the user's
   browser (GitHub) or inside the AI client itself.
 * A token is kept in the OS credential store only; never in ``links.json``,
   a client config, a project file, a log line or an MCP tool result.
 * The MCP server never calls a language model, so there is no AI-vendor
-  account to link: "connecting an AI client" means registering Copper in that
+  account to link: "connecting an AI client" means registering KiChow in that
   client's config. Every client is treated the same way.
 """
 from __future__ import annotations

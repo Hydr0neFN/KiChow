@@ -128,8 +128,8 @@ wheels = [
 ]
 
 [[package]]
-name = "copper-kicad"
-version = "1.1.1"
+name = "kichow"
+version = "1.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "pillow" },

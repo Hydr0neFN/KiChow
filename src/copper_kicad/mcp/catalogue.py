@@ -123,9 +123,9 @@ slim("sch_apply",
      """Edit the schematic with ONE atomic batch of ops (all succeed or nothing is written). Put a whole sub-circuit or
 design in one call. Creates a missing .kicad_sch. One sheet per call.
 Pins: 'REF.PIN', number or name ('U1.PA9', 'J1.VBUS', 'R1.2'); a name on several pins connects them all.
-Never compute coordinates: connect by NET NAME and Copper anchors the label or power symbol on the pin. New parts
+Never compute coordinates: connect by NET NAME and KiChow anchors the label or power symbol on the pin. New parts
 take a temporary 'id' (one word) used in pins ('led.A'); the result's `refs` maps id to reference. Parts without
-'at' are laid out automatically, and a sheet only Copper has arranged is re-drawn as titled functional blocks
+'at' are laid out automatically, and a sheet only KiChow has arranged is re-drawn as titled functional blocks
 (layout='keep' never does that; nothing is redrawn unless the netlist is proven identical).
 ops (objects with "op"):
 - place: lib_id | lcsc "C25804" | part (+provider) | spec "10k 0402" (resolved by the parts providers); id, ref, value, footprint,
@@ -238,9 +238,9 @@ Examples: pcb_route_guided() · pcb_route_guided(ripup="all", plan={"order":["/U
 
 slim("focus", "action,box,document,launch,near,project,radius,render,sheet,side,source,wait",
      """What the user is pointing at. Call it when they say "this part", "here", "that corner" instead of guessing.
-action: get (default; the latest click / box in the Copper Canvas or selection in KiCad's PCB editor; wait=N waits up
+action: get (default; the latest click / box in the KiChow Canvas or selection in KiCad's PCB editor; wait=N waits up
 to N s for their next one) | resolve (no human: what is inside box=[x0,y0,x1,y1] or nearest near=[x,y] mm on
-document='schematic' | 'pcb') | open (start the Copper Canvas viewer and return its URL) | clear.
+document='schematic' | 'pcb') | open (start the KiChow Canvas viewer and return its URL) | clear.
 Returns focus {document, mode, box_mm | point_mm, refs, pins, nets, age_s}, items with value / footprint / position,
 and a cropped PNG with the focus outlined. Empty refs with a box or point means the user means that AREA.
 Use refs / pins in sch_apply, pcb_place, pcb_route; box_mm in render(crop=...).
@@ -299,7 +299,7 @@ slim("project_create", "board_size,company,dir,fab,name,rev,template,title",
 project. template: '2layer' (default) | '4layer' | 'blank' (KiCad defaults, no fab rules). fab: the fab profile whose
 design rules the project gets (default: the configured one). board_size: [width_mm, height_mm] draws a rectangular
 outline. dir: the parent folder (the project goes in dir/<name>), or the project folder itself when it ends in
-<name>; default Documents/Copper/<name>. KiCad re-loads the files (ERC + DRC) before success is reported.
+<name>; default Documents/KiChow/<name>. KiCad re-loads the files (ERC + DRC) before success is reported.
 Example: project_create(name='usb-sensor', board_size=[50,30])""")
 
 slim("intent", "action,project,while_open,write",

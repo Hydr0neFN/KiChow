@@ -1,21 +1,21 @@
-"""`copper` — the Copper for KiCad command line.
+"""`kichow` — the KiChow command line.
 
-    copper                      MCP stdio server when launched by an AI client (stdin is a pipe)
-    copper serve                MCP stdio server (explicit)
-    copper setup [--yes]        first-run setup in your browser (terminal wizard with --tty or without a desktop):
+    kichow                      MCP stdio server when launched by an AI client (stdin is a pipe)
+    kichow serve                MCP stdio server (explicit)
+    kichow setup [--yes]        first-run setup in your browser (terminal wizard with --tty or without a desktop):
                                 KiCad found, what to bring along from it, AI clients, GitHub, autorouter, test call
-    copper setup --undo         put back everything the last KiCad import changed
-    copper link [target…]       connect Copper to AI clients (and optionally GitHub); --list, --verify, --unlink
-    copper install --client all|claude-desktop,codex,…  [--dry-run]
-    copper uninstall [--client …] [--restore-backups] [--dry-run]
-    copper doctor [--json]      health checks with fixes
-    copper status               what is installed and registered where
-    copper config [--client X]  print the JSON/TOML snippet to paste into any client by hand
-    copper render <file>        quick PNG of a schematic / board for humans
-    copper kicad-api enable|disable|status
-    copper freerouting [--install]
-    copper canvas [project] [--port N] [--no-open]   Copper Canvas: point at parts in the browser for the AI
-    copper version
+    kichow setup --undo         put back everything the last KiCad import changed
+    kichow link [target…]       connect KiChow to AI clients (and optionally GitHub); --list, --verify, --unlink
+    kichow install --client all|claude-desktop,codex,…  [--dry-run]
+    kichow uninstall [--client …] [--restore-backups] [--dry-run]
+    kichow doctor [--json]      health checks with fixes
+    kichow status               what is installed and registered where
+    kichow config [--client X]  print the JSON/TOML snippet to paste into any client by hand
+    kichow render <file>        quick PNG of a schematic / board for humans
+    kichow kicad-api enable|disable|status
+    kichow freerouting [--install]
+    kichow canvas [project] [--port N] [--no-open]   KiChow Canvas: point at parts in the browser for the AI
+    kichow version
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ class UI:
             from .link import redact          # --demo: paths read as a generic home (C:\Users\you)
             self.out = redact.ScrubbingStream(self.out)
         from . import invocation
-        if invocation.via_npx():              # no `copper` on PATH: hints name `npx -y copper-kicad <cmd>`
+        if invocation.via_npx():              # no `kichow` on PATH: hints name `npx -y kichow <cmd>`
             self.out = invocation.CommandStream(self.out)
         tty =hasattr(self.out, "isatty") and self.out.isatty()
         if color is None:
@@ -180,14 +180,14 @@ def cmd_serve(args) -> int:
 
 
 def cmd_credits(args) -> int:
-    """What recent sessions' Copper tool traffic cost (estimated tokens), without spending any."""
+    """What recent sessions' KiChow tool traffic cost (estimated tokens), without spending any."""
     from .mcp import ledger
     print(ledger.report(max(1, args.last)), end="")
     return 0
 
 
 def cmd_version(args) -> int:
-    print(f"copper {__version__}")
+    print(f"{SERVER_NAME} {__version__}")
     if getattr(args, "verbose", False):
         print(f"python {sys.version.split()[0]} at {sys.executable}")
         print(f"package {Path(__file__).resolve().parent}")
@@ -195,8 +195,8 @@ def cmd_version(args) -> int:
 
 
 def _print_doctor(ui: UI, checks, compact: bool = False) -> int:
-    """Every check grouped (``copper doctor``), or with ``compact`` only what needs attention plus one
-    line for everything that passed (the end of ``copper setup``)."""
+    """Every check grouped (``kichow doctor``), or with ``compact`` only what needs attention plus one
+    line for everything that passed (the end of ``kichow setup``)."""
     groups = [("core", "Core"), ("pcb", "PCB engine"), ("clients", "AI clients"), ("links", "Linked accounts"),
               ("network", "Network (parts)"), ("optional", "Optional")]
     fails = [c for c in checks if c.status == "fail"]
@@ -220,11 +220,11 @@ def _print_doctor(ui: UI, checks, compact: bool = False) -> int:
         ui.p(f"  {ui.red('✗')} {len(fails)} problem{'s' if len(fails) != 1 else ''} to fix"
              + (f", {len(warns)} warning{'s' if len(warns) != 1 else ''}" if warns else "") + ".")
     else:
-        ui.p(f"  {ui.green('✓')} {ui.bold('Copper is ready.')}" + (f" {ui.dim(f'({len(warns)} warning' + ('' if len(warns) == 1 else 's') + ')')}" if warns else ""))
+        ui.p(f"  {ui.green('✓')} {ui.bold('KiChow is ready.')}" + (f" {ui.dim(f'({len(warns)} warning' + ('' if len(warns) == 1 else 's') + ')')}" if warns else ""))
     if route is not None and route.status != "ok":
         # not optional in practice: the loop pcb_place → pcb_route → pcb_pour → fab_export needs it
         ui.p(f"  {ui.yellow('!')} Autorouting (pcb_route) is not installed yet. Run: "
-             f"{ui.accent('copper freerouting --install')} {ui.dim('(about 120 MB, once)')}")
+             f"{ui.accent('kichow freerouting --install')} {ui.dim('(about 120 MB, once)')}")
     ui.p()
     return 1 if fails else 0
 
@@ -255,13 +255,16 @@ def _print_changes(ui: UI, res: dict, show_diff: bool):
     if not res["clients"]:
         ui.line("warn", "No clients", "no AI app found on this computer. Installed one since? Name it explicitly:")
         for cid in ("claude-desktop", "claude-code", "codex", "cursor"):
-            ui.p(f"     {ui.accent('→')} copper install --client {cid}")
+            ui.p(f"     {ui.accent('→')} kichow install --client {cid}")
         return
     for ch in res["changes"]:
         st = {"added": "ok", "updated": "ok", "unchanged": "skip", "removed": "ok", "restored": "ok",
               "error": "fail", "absent": "skip"}.get(ch["action"], "info")
         verb = ch["action"] if not res.get("dry_run") else f"would be {ch['action']}" if ch["action"] not in ("unchanged",) else "unchanged"
         ui.line(st, ch["client"], f"{verb} — {ch['path']}" + (f" ({ch['detail']})" if ch.get("detail") else ""), width=16)
+    for b in res.get("beside_copper") or []:
+        from .install import clients
+        ui.line("warn", b["client"], clients.BESIDE_COPPER, f"remove 'copper' from {b['path']} if you no longer use it", width=16)
     if show_diff and res.get("diffs"):
         for d in res["diffs"]:
             ui.p()
@@ -317,7 +320,7 @@ def cmd_uninstall(args) -> int:
         return 0
     ui.banner("uninstall" + (" (dry run)" if args.dry_run else ""))
     if not res["changes"]:
-        ui.p("   Copper was not registered with any client.")
+        ui.p("   KiChow was not registered with any client.")
     else:
         _print_changes(ui, res, show_diff=args.dry_run)
     if "accounts" in extra:
@@ -325,17 +328,17 @@ def cmd_uninstall(args) -> int:
         ui.line("ok" if g.get("unlinked") else "skip", "GitHub link", "removed" if g.get("unlinked") else "was not linked", width=16)
     if "purge" in extra:
         pg = extra["purge"]
-        ui.section("Copper's data folder")
+        ui.section("KiChow's data folder")
         ui.p(f"   {ui.dim(pg['home'])}: {len(pg['removed'])} item(s) {'would be ' if args.dry_run else ''}removed")
         kept_why = {h.split(" holds ", 1)[0]: h for h in pg.get("held") or []}
         for left in pg["left"]:
             if left in kept_why:
-                ui.line("warn", "kept", kept_why[left], "copper setup --undo", width=6)
+                ui.line("warn", "kept", kept_why[left], "kichow setup --undo", width=6)
             else:
-                ui.p(f"   {ui.accent('•')} left alone (not Copper's): {left}")
+                ui.p(f"   {ui.accent('•')} left alone (not KiChow's): {left}")
     if res.get("backups") and not args.restore_backups:
         ui.section("Backups kept")
-        ui.p(f"   {ui.dim('Your configs as they were before Copper first edited them (delete them when no longer needed):')}")
+        ui.p(f"   {ui.dim('Your configs as they were before KiChow first edited them (delete them when no longer needed):')}")
         for b in res["backups"]:
             ui.p(f"   {ui.accent('•')} {b}")
     ui.p()
@@ -362,7 +365,7 @@ def cmd_config(args) -> int:
         print("# Windows PowerShell 5.1 (inner quotes escaped)")
         ps = js.replace(chr(34), chr(92) + chr(34)).replace(sq, sq + sq)
         print(f"claude mcp add-json {SERVER_NAME} -s user '{ps}'")
-        print("# easiest, any shell: copper install --client claude-code")
+        print("# easiest, any shell: kichow install --client claude-code")
     elif args.client == "cursor-link":
         print(clients.cursor_deeplink(spec))
     elif args.client == "vscode-link":
@@ -371,7 +374,7 @@ def cmd_config(args) -> int:
         try:
             c = clients.resolve_names([args.client])[0]
         except ValueError as e:
-            print(f"copper config: {e}. Use --client generic for a plain stdio config any MCP client accepts.", file=sys.stderr)
+            print(f"kichow config: {e}. Use --client generic for a plain stdio config any MCP client accepts.", file=sys.stderr)
             return 2
         t = c.targets()[0]
         print(f"// {t.path}")
@@ -414,7 +417,7 @@ def cmd_status(args) -> int:
         print(json.dumps(data, indent=1, default=str))
         return 0
     ui.banner("status")
-    ui.line("ok", "Copper", f"{__version__} — {sys.executable}", width=16)
+    ui.line("ok", "KiChow", f"{__version__} — {sys.executable}", width=16)
     kd = data["kicad"]
     ui.line("ok" if "version" in kd else "fail", "KiCad", kd.get("version") and f"{kd['version']} — {kd['cli']}" or kd.get("error", ""), width=16)
     ui.line("ok" if data["tools"] and not data["tool_load_errors"] else "warn", "Tools",
@@ -423,7 +426,7 @@ def cmd_status(args) -> int:
         ui.line("info", "Project", str(data["active_project"]), width=16)
     ui.section("Registered with")
     if not data["clients"]:
-        ui.p(f"   {ui.dim('nothing yet —')} copper install --client all")
+        ui.p(f"   {ui.dim('nothing yet —')} kichow install --client all")
     for e in data["clients"]:
         ui.line(e["status"], e["client"], e["path"], width=16)
     ui.p()
@@ -459,7 +462,7 @@ def cmd_tool(args) -> int:
             print(f"{name:<22} {registry.TOOLS[name].description.strip().splitlines()[0][:110]}")
         return 0
     if args.name not in registry.TOOLS:
-        print(f"no tool named {args.name!r}; `copper tool` lists them", file=sys.stderr)
+        print(f"no tool named {args.name!r}; `kichow tool` lists them", file=sys.stderr)
         return 2
     if args.help_tool:
         print(registry.help_text(args.name))
@@ -556,7 +559,7 @@ def cmd_freerouting(args) -> int:
             ui.line("ok", "Freerouting", f"{r.get('jar') or '-'} · java {r.get('java_version') or '-'}")
         elif r.get("available"):
             ui.line("ok", "Freerouting", freerouting.describe(r))
-            ui.p("     " + ui.dim("to download it now (e.g. before going offline): copper freerouting --install"))
+            ui.p("     " + ui.dim("to download it now (e.g. before going offline): kichow freerouting --install"))
         else:
             ui.line("warn", "Freerouting", freerouting.describe(r), r.get("fix"))
     return 0 if (r["ok"] or r.get("available")) else 1
@@ -596,7 +599,7 @@ def cmd_setup(args) -> int:
     if args.web or _WINDOWLESS or (not scripted and _interactive_stdin() and _can_browse()):
         from .install import onboard
         if not (args.web or _WINDOWLESS):
-            UI().p("   Opening Copper setup in your browser. Prefer the terminal? Run: copper setup --tty")
+            UI().p("   Opening KiChow setup in your browser. Prefer the terminal? Run: kichow setup --tty")
         return onboard.serve(open_browser_=not args.no_open, port=args.port, launcher=args.launcher,
                              windowless=_WINDOWLESS)
     ui = UI()
@@ -645,12 +648,12 @@ def cmd_setup(args) -> int:
         else:
             found = [c for c in clients.CLIENTS if c.detected()]
             if not found:
-                ui.line("warn", "None detected", "install Claude Desktop, Claude Code, Codex or Cursor, then `copper link apps`")
+                ui.line("warn", "None detected", "install Claude Desktop, Claude Code, Codex or Cursor, then `kichow link apps`")
                 chosen = []
             else:
                 for c in found:
                     ui.line("info", c.name, ", ".join(str(t.path) for t in c.targets()), width=20)
-                if ui.ask(f"Connect Copper to {'these' if len(found) > 1 else 'this'} {len(found)} app{'s' if len(found) > 1 else ''}?", True, yes):
+                if ui.ask(f"Connect KiChow to {'these' if len(found) > 1 else 'this'} {len(found)} app{'s' if len(found) > 1 else ''}?", True, yes):
                     chosen = found
                 elif yes is None:
                     chosen = [c for c in found if ui.ask(f"  … {c.name}?", False)]
@@ -668,10 +671,10 @@ def cmd_setup(args) -> int:
         g = github.status()
         if g["linked"]:
             ui.line("ok", "GitHub", g["detail"], width=20)
-        elif ui.ask("Link GitHub? Only needed to publish designs from Copper; you can do it later with `copper link github`", False):
+        elif ui.ask("Link GitHub? Only needed to publish designs from KiChow; you can do it later with `kichow link github`", False):
             linkcli.link_github(ui, _interactive_stdin())
         else:
-            ui.line("skip", "GitHub", "not linked (copper link github)", width=20)
+            ui.line("skip", "GitHub", "not linked (kichow link github)", width=20)
 
     # 5. Freerouting
     from .install import freerouting
@@ -685,7 +688,7 @@ def cmd_setup(args) -> int:
             r = freerouting.install(progress=lambda m: ui.p("   " + ui.dim(m)))
             ui.line("ok" if r["ok"] else "warn", "Freerouting", r.get("jar") or r.get("problem") or "")
         except Exception as e:  # noqa: BLE001
-            ui.line("warn", "Freerouting", f"download failed: {e}", "retry later with `copper freerouting --install`")
+            ui.line("warn", "Freerouting", f"download failed: {e}", "retry later with `kichow freerouting --install`")
 
     # 6. doctor, then one real call through the registered command
     if args.no_doctor:
@@ -701,7 +704,7 @@ def cmd_setup(args) -> int:
         from .link import apps
         t = apps.test_call(args.launcher)
         ui.line("ok" if t["ok"] else "fail", "Test call", t["detail"] if t["ok"] else f"failed at {t['stage']}: {t['detail']}",
-                None if t["ok"] else "copper doctor")
+                None if t["ok"] else "kichow doctor")
         if not t["ok"]:
             rc = 1
     ui.p()
@@ -709,16 +712,16 @@ def cmd_setup(args) -> int:
         from .install.onboard import EXAMPLE_PROMPT
         from .link import apps as _apps
         con = [a for a in _apps.status() if a["state"] == "connected"]
-        ui.p(f"  {ui.accent('━━●')} {ui.bold('Copper is ready.')}")
+        ui.p(f"  {ui.accent('━━●')} {ui.bold('KiChow is ready.')}")
         ui.p()
         if con:
             ui.say("Restart " + (con[0]["name"] if len(con) == 1 else "your AI apps") + ", then ask:")
         else:
-            ui.say("Connect an AI app (" + ui.accent("copper link") + "), then ask it:")
+            ui.say("Connect an AI app (" + ui.accent("kichow link") + "), then ask it:")
         ui.say("“" + EXAMPLE_PROMPT + "”", indent=5, style=ui.accent)
         ui.p()
     else:
-        ui.p(f"  {ui.red('✗')} {ui.bold('Not ready yet.')} Fix what is marked above, then run {ui.accent('copper doctor')}.")
+        ui.p(f"  {ui.red('✗')} {ui.bold('Not ready yet.')} Fix what is marked above, then run {ui.accent('kichow doctor')}.")
         ui.p()
     return rc
 
@@ -757,7 +760,7 @@ def cmd_winpath(args) -> int:
 
 # ── parser ────────────────────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="copper", description=f"{DISPLAY_NAME} — KiCad for AI agents (MCP server + tools).")
+    p = argparse.ArgumentParser(prog=SERVER_NAME, description=f"{DISPLAY_NAME} — KiCad for AI agents (MCP server + tools).")
     p.add_argument("-V", "--version", action="store_true", help="print version and exit")
     sub = p.add_subparsers(dest="cmd", metavar="command")
 
@@ -787,13 +790,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--launcher", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_setup)
 
-    s = sub.add_parser("link", help="connect Copper to your AI clients (and optionally GitHub)",
-                       description="Connect Copper to AI clients found on this computer, and optionally to GitHub. "
+    s = sub.add_parser("link", help="connect KiChow to your AI clients (and optionally GitHub)",
+                       description="Connect KiChow to AI clients found on this computer, and optionally to GitHub. "
                                    "Targets: a client id, `apps` (every client found), `github`. "
-                                   "Copper never asks for or stores a password.")
+                                   "KiChow never asks for or stores a password.")
     s.add_argument("targets", nargs="*", help="client ids, `apps`, `github` (none: show status and offer to connect everything found)")
     s.add_argument("--list", "-l", action="store_true", help="show what is connected")
-    s.add_argument("--verify", action="store_true", help="start Copper the way each client would and check that it answers")
+    s.add_argument("--verify", action="store_true", help="start KiChow the way each client would and check that it answers")
     s.add_argument("--unlink", "-u", action="store_true", help="disconnect the named targets")
     s.add_argument("--all", action="store_true", help="every AI client found (with --unlink: every connection and the GitHub link)")
     s.add_argument("--yes", "-y", action="store_true", help="do not ask before connecting")
@@ -806,31 +809,31 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--launcher", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_link)
 
-    s = sub.add_parser("install", help="register Copper with AI clients")
+    s = sub.add_parser("install", help="register KiChow with AI clients")
     s.add_argument("--client", "-c", default="all", help="all (detected) or comma list: " + ", ".join(
         ["claude-desktop", "claude-code", "codex", "cursor", "vscode", "windsurf", "zed", "gemini", "copilot-cli"]))
     s.add_argument("--dry-run", "-n", action="store_true", help="show the diff, change nothing")
     s.add_argument("--diff", action="store_true", help="show diffs of what changed")
-    s.add_argument("--launcher", help="absolute path of the copper executable to register (default: this one)")
+    s.add_argument("--launcher", help="absolute path of the kichow executable to register (default: this one)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_install)
 
-    s = sub.add_parser("uninstall", help="remove Copper from AI client configs")
+    s = sub.add_parser("uninstall", help="remove KiChow from AI client configs")
     s.add_argument("--client", "-c", default="all")
-    s.add_argument("--restore-backups", action="store_true", help="put back the *.copper-backup taken when Copper first edited each file (DISCARDS any other change made since; preview with --dry-run)")
+    s.add_argument("--restore-backups", action="store_true", help="put back the *.kichow-backup taken when KiChow first edited each file (DISCARDS any other change made since; preview with --dry-run)")
     s.add_argument("--dry-run", "-n", action="store_true")
     s.add_argument("--yes", "-y", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--accounts", action="store_true", help="also remove the GitHub link (and its token) from this computer")
     s.add_argument("--purge", action="store_true",
-                   help="--accounts, plus delete Copper's own data (autorouter download, cache, state); your files there are left alone")
+                   help="--accounts, plus delete KiChow's own data (autorouter download, cache, state); your files there are left alone")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_uninstall)
 
-    s = sub.add_parser("doctor", help="check everything Copper depends on")
+    s = sub.add_parser("doctor", help="check everything KiChow depends on")
     s.add_argument("--json", action="store_true")
     s.add_argument("--fast", action="store_true", help="skip the pcbnew import check")
     s.add_argument("--offline", action="store_true", help="skip network checks")
-    s.add_argument("--fix", action="store_true", help="remove the empty KiCad config folder an old Copper left behind")
+    s.add_argument("--fix", action="store_true", help="remove the empty KiCad config folder an old KiChow left behind")
     s.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_doctor)
 
@@ -874,13 +877,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_freerouting)
 
-    s = sub.add_parser("canvas", help="open Copper Canvas: click or box-select parts so your AI knows what you mean")
+    s = sub.add_parser("canvas", help="open KiChow Canvas: click or box-select parts so your AI knows what you mean")
     s.add_argument("project", nargs="?", help="project folder or .kicad_pro/.kicad_sch/.kicad_pcb (default: the active project)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
     s.add_argument("--no-open", action="store_true", help="print the URL instead of opening the browser")
     s.set_defaults(fn=cmd_canvas)
 
-    s = sub.add_parser("credits", help="estimated AI-credit cost of Copper's tool traffic in recent sessions")
+    s = sub.add_parser("credits", help="estimated AI-credit cost of KiChow's tool traffic in recent sessions")
     s.add_argument("--last", type=int, default=5, help="how many recent sessions to print (default 5)")
     s.set_defaults(fn=cmd_credits)
 
@@ -895,8 +898,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _winpath_parser() -> argparse.ArgumentParser:
     # Installer helper, deliberately not a subcommand: argparse lists subparsers
-    # created with help=SUPPRESS as "==SUPPRESS==" in `copper --help`.
-    p = argparse.ArgumentParser(prog="copper _winpath")
+    # created with help=SUPPRESS as "==SUPPRESS==" in `kichow --help`.
+    p = argparse.ArgumentParser(prog="kichow _winpath")
     p.add_argument("action", choices=["add", "remove"])
     p.add_argument("dir")
     return p
@@ -940,15 +943,15 @@ def _interactive_stdin() -> bool:
 
 def _sandbox_kicad_config():
     """COPPER_CONFIG_HOME_OVERRIDE is the test/sandbox switch for every user
-    config Copper writes. KiCad's config (library tables, kicad_common.json for
+    config KiChow writes. KiCad's config (library tables, kicad_common.json for
     the IPC API) and COPPER_HOME (the ~120 MB Freerouting download) follow it
-    too, or `copper setup` in "test mode" would edit the real KiCad settings.
+    too, or `kichow setup` in "test mode" would edit the real KiCad settings.
     An explicit KICAD_CONFIG_HOME / COPPER_HOME still wins."""
     o = os.environ.get("COPPER_CONFIG_HOME_OVERRIDE")
     if not o:
         return
     from .install import clients
-    # Copper's own data (Freerouting download, state) too, matching clients.copper_home()
+    # KiChow's own data (Freerouting download, state) too, matching clients.copper_home()
     os.environ.setdefault("COPPER_HOME", str(clients.copper_home()))
     if os.environ.get("KICAD_CONFIG_HOME"):
         return
@@ -965,8 +968,8 @@ _WINDOWLESS = False
 
 
 def _windowless_guard() -> bool:
-    """`copperw.exe` / `pythonw` have no console: stdout, stderr and stdin are None and every print
-    would crash where nobody can see it. Send output to ``$COPPER_HOME/logs/copperw.log`` instead."""
+    """`kichoww.exe` / `pythonw` have no console: stdout, stderr and stdin are None and every print
+    would crash where nobody can see it. Send output to ``$COPPER_HOME/logs/kichoww.log`` instead."""
     global _WINDOWLESS
     if sys.stdout is not None and sys.stderr is not None:
         if sys.stdin is None:
@@ -977,9 +980,9 @@ def _windowless_guard() -> bool:
         from .install import clients
         d = clients.copper_home() / "logs"
         d.mkdir(parents=True, exist_ok=True)
-        log = d / "copperw.log"
+        log = d / "kichoww.log"
         if log.exists() and log.stat().st_size > 256 * 1024:
-            log.replace(d / "copperw.log.1")
+            log.replace(d / "kichoww.log.1")
         f = open(log, "a", encoding="utf-8", errors="replace", buffering=1)
     except OSError:
         f = open(os.devnull, "w", encoding="utf-8")
@@ -990,7 +993,7 @@ def _windowless_guard() -> bool:
     if sys.stdin is None:
         sys.stdin = open(os.devnull, encoding="utf-8")
     import time
-    print(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] copperw {' '.join(sys.argv[1:])}", flush=True)
+    print(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] kichoww {' '.join(sys.argv[1:])}", flush=True)
     return True
 
 
@@ -998,17 +1001,17 @@ def _windowless_fail(what: str):
     """A failure nobody can see is worse than a dialog: show one message box with the log path."""
     try:
         from .install import clients
-        log = clients.copper_home() / "logs" / "copperw.log"
+        log = clients.copper_home() / "logs" / "kichoww.log"
         if IS_WIN and not os.environ.get("COPPER_NO_BROWSER"):
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, f"Copper could not finish: {what}\n\nDetails: {log}", DISPLAY_NAME, 0x10)
+            ctypes.windll.user32.MessageBoxW(None, f"KiChow could not finish: {what}\n\nDetails: {log}", DISPLAY_NAME, 0x10)
     except Exception:  # noqa: BLE001
         pass
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    _enter_demo(argv)                    # before the windowless log: it lives in Copper's data folder
+    _enter_demo(argv)                    # before the windowless log: it lives in KiChow's data folder
     if not _windowless_guard():
         return _main(argv)
     try:
@@ -1024,7 +1027,7 @@ def main(argv: list[str] | None = None) -> int:
         _windowless_fail(f"{type(e).__name__}: {e}")
         return 1
     if rc:
-        _windowless_fail(f"`copper {' '.join(argv)}` ended with code {rc}")
+        _windowless_fail(f"`kichow {' '.join(argv)}` ended with code {rc}")
     return rc
 
 
@@ -1058,7 +1061,7 @@ def _enter_demo(argv: list[str]) -> None:
     before = demo.active()
     home = demo.activate(d or None)
     if before != home and sys.stderr is not None:
-        print(f"copper: demo mode. Everything stays in {home} (shown as {demo.shown_home()}).",
+        print(f"kichow: demo mode. Everything stays in {home} (shown as {demo.shown_home()}).",
               file=sys.stderr, flush=True)
 
 
@@ -1080,24 +1083,24 @@ def _main(argv: list[str]) -> int:
         os.environ.setdefault("COPPER_HOME", str(clients.copper_home()))
     if not argv:
         # Launched by an MCP client (stdin is a pipe) → be the server. Someone who typed
-        # bare `copper` in Git Bash/mintty also has a pipe, so look closer, and always say
+        # bare `kichow` in Git Bash/mintty also has a pipe, so look closer, and always say
         # on stderr what is happening (stdout belongs to JSON-RPC).
         if not _interactive_stdin():
-            print(f"copper {__version__}: no command and stdin is not a terminal, so serving MCP on stdio "
-                  "(Ctrl+C to quit; `copper --help` lists the commands).", file=sys.stderr, flush=True)
+            print(f"kichow {__version__}: no command and stdin is not a terminal, so serving MCP on stdio "
+                  "(Ctrl+C to quit; `kichow --help` lists the commands).", file=sys.stderr, flush=True)
             return cmd_serve(None) or 0
         ui = UI()
         ui.banner()
         ui.p("   An MCP server that lets Claude, Codex and Cursor design real KiCad boards.")
         ui.p()
-        for c, d in [("copper setup", "first-run setup (recommended)"),
-                     ("copper doctor", "check that everything works"),
-                     ("copper link", "connect every AI client found, and optionally GitHub"),
-                     ("copper freerouting --install", "enable autorouting (pcb_route)"),
-                     ("copper status", "what is registered where"),
-                     ("copper render board.kicad_pcb", "quick PNG of a design"),
-                     ("copper canvas", "point at parts in the browser for your AI"),
-                     ("copper --help", "all commands")]:
+        for c, d in [("kichow setup", "first-run setup (recommended)"),
+                     ("kichow doctor", "check that everything works"),
+                     ("kichow link", "connect every AI client found, and optionally GitHub"),
+                     ("kichow freerouting --install", "enable autorouting (pcb_route)"),
+                     ("kichow status", "what is registered where"),
+                     ("kichow render board.kicad_pcb", "quick PNG of a design"),
+                     ("kichow canvas", "point at parts in the browser for your AI"),
+                     ("kichow --help", "all commands")]:
             from . import invocation
             c = invocation.cmds(c)
             w = max(32, len(invocation.prog()) + 26)

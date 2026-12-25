@@ -1,4 +1,4 @@
-/* Copper Canvas — point at a design so an AI can act on it.
+/* KiChow Canvas — point at a design so an AI can act on it.
  * Coordinates: KiCad's SVG user units are millimetres, so the only transform is the view map below
  * (a port of focus/geometry.py ViewMap — keep the two in step; tests round-trip through both). */
 (() => {
@@ -517,7 +517,7 @@
       const st = await call('/api/state');
       if (!S.online) { S.online = true; setLive(); }
       $('proj').textContent = st.project;
-      document.title = `${st.project} — Copper Canvas`;
+      document.title = `${st.project} — KiChow Canvas`;
       buildTabs(st.documents);
       if (!S.tab) {
         const want = location.hash.slice(1);

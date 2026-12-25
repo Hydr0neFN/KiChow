@@ -8,6 +8,6 @@ processes under KiCad's own Python (``pcb/workers/board.py``, driven by
   place.py        connectivity-driven auto placement + ratsnest score (pure Python)
   rules.py        design-rule presets from the fab profiles → .kicad_pro + .kicad_dru
   route.py        Freerouting autoroute (DSN → SES) with restore-on-failure
-  freerouting.py  on-demand Java (Temurin) + pinned Freerouting jar in ~/.copper/tools
+  freerouting.py  on-demand Java (Temurin) + pinned Freerouting jar in ~/.kichow/tools
   live.py         optional IPC (kipy) capability check + live board read
 """

@@ -1,9 +1,9 @@
 ---
 name: fab-release
-description: Produce a manufacturing package (Gerbers, Excellon drill, BOM and placement file) for a PCB fab from a KiCad project with Copper, after verification gates pass. Works with any fab through fab profiles — JLCPCB by default, PCBWay, OSH Park, a generic Gerber X2 pack, or a user-defined profile. Use when the user asks to "order", "export gerbers", "make fab files", "release", "send to the fab" or wants a cost estimate for PCB/PCBA.
+description: Produce a manufacturing package (Gerbers, Excellon drill, BOM and placement file) for a PCB fab from a KiCad project with KiChow, after verification gates pass. Works with any fab through fab profiles — JLCPCB by default, PCBWay, OSH Park, a generic Gerber X2 pack, or a user-defined profile. Use when the user asks to "order", "export gerbers", "make fab files", "release", "send to the fab" or wants a cost estimate for PCB/PCBA.
 ---
 
-# Releasing a board to a fab with Copper
+# Releasing a board to a fab with KiChow
 
 Which fab the pack is for is **configuration, not an assumption**. `copper_status` (or `project_summary`) shows the
 project's active fab profile under `config`; `fab_export(profile='list')` lists every profile with its design rules,

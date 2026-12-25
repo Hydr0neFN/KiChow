@@ -23,7 +23,7 @@ def sch_second_look(project=None, sheet=None):
     st = config.load(pr).get("second_look") or {}
     if not st.get("provider"):
         raise ToolError("the second look is off", code="NOT_CONFIGURED",
-                        fix=f"optional: set second_look in {config.user_file()} (docs/CONFIG.md). Copper's own checks do not need it")
+                        fix=f"optional: set second_look in {config.user_file()} (docs/CONFIG.md). KiChow's own checks do not need it")
     try:
         provider = look_providers.make(st)
     except ValueError as e:

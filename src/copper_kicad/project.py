@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .mcp.registry import ToolError
 
-STATE_DIR = Path(os.environ.get("COPPER_HOME", Path.home() / ".copper"))
+STATE_DIR = Path(os.environ.get("COPPER_HOME", Path.home() / ".kichow"))
 STATE_FILE = STATE_DIR / "state.json"
 
 
@@ -182,7 +182,7 @@ STAMP_VAR = "COPPER_MCP"
 
 
 def stamp(pr: Project, since: float | None = None) -> bool:
-    """Record that Copper edited this project: the text variable COPPER_MCP = <Copper version> in the
+    """Record that KiChow edited this project: the text variable COPPER_MCP = <KiChow version> in the
     .kicad_pro (KiCad keeps text variables on save; nothing shows on the sheet or board unless a text item
     uses ${COPPER_MCP}). With `since`, only when a design or project-library file changed at or after that
     time. Skips shadow checkouts, projects open in KiCad or in an app with a live host (their next save would
@@ -306,7 +306,7 @@ def live_host(path) -> dict | None:
 
 
 def refuse_read_only(path: Path):
-    """Refuse to write over a file marked read-only, on every OS. Copper writes through a temp file and
+    """Refuse to write over a file marked read-only, on every OS. KiChow writes through a temp file and
     os.replace; on Windows the read-only attribute makes that fail, but a POSIX rename only needs write
     access to the folder and ignores the target's own mode, so a chmod a-w file (a released revision, a
     locked PDM/Perforce file) was silently replaced. KiCad itself refuses to save such a file. The
@@ -358,7 +358,7 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
                 f"{p.name} is open in the app, which takes edits through its live host as one undoable change; "
                 f"this call tried to write the file directly.", code="LIVE_HOST",
                 fix="run the tool through the live route (copper_kicad.host.route.call_tool does it; so does the "
-                    "app's own Copper pane). Nothing was written.",
+                    "app's own KiChow pane). Nothing was written.",
                 data={"live_host": live, "retry": "live"})
     if while_open == "refuse" and lk is not None:
         raise ToolError(

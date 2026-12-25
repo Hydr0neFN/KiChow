@@ -7,7 +7,7 @@
     store.names() -> list[str]
 
 Backends
-    WinCred       Windows Credential Manager (advapi32 through ctypes), target ``Copper:<name>``
+    WinCred       Windows Credential Manager (advapi32 through ctypes), target ``KiChow:<name>``
     MacKeychain   macOS login keychain through /usr/bin/security          (written to the documented
                   CLI behaviour; NOT verified on a Mac in this build)
     SecretTool    libsecret through ``secret-tool``                         (same: NOT verified on Linux)
@@ -18,7 +18,7 @@ Backends
 Sandbox rule: with ``COPPER_CONFIG_HOME_OVERRIDE`` set, :func:`get_store` returns the key-file store
 inside the sandbox and never loads an OS backend, so tests cannot touch a real keychain.
 
-Copper never falls back silently to a weaker store: with no OS store available it raises
+KiChow never falls back silently to a weaker store: with no OS store available it raises
 :class:`StoreError` explaining the alternatives.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
 _NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,40}")
-PREFIX = "Copper:"
+PREFIX = "KiChow:"
 MAX_BLOB = 2560            # CRED_MAX_CREDENTIAL_BLOB_SIZE
 
 
@@ -170,11 +170,11 @@ class WinCred(SecretStore):
         c = CREDENTIAL()
         c.Type = self._TYPE_GENERIC
         c.TargetName = self.prefix + _check_name(name)
-        c.Comment = "Copper for KiCad linked account"
+        c.Comment = "KiChow linked account"
         c.CredentialBlobSize = len(blob)
         c.CredentialBlob = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))
         c.Persist = self._PERSIST_LOCAL_MACHINE
-        c.UserName = "copper"
+        c.UserName = "kichow"
         if not adv.CredWriteW(ctypes.byref(c), 0):
             raise self._err("store the entry")
 
@@ -204,7 +204,7 @@ class WinCred(SecretStore):
 # ── macOS Keychain (unverified on a Mac) ──────────────────────────────────
 class MacKeychain(SecretStore):
     id, name, strength = "keychain", "macOS Keychain", "os"
-    SERVICE = "Copper for KiCad"
+    SERVICE = "KiChow"
     BIN = "/usr/bin/security"
 
     def available(self):
@@ -238,7 +238,7 @@ class MacKeychain(SecretStore):
     def set(self, name, value):
         # `security -i` reads the command from stdin, so the value is never in argv (process list).
         cmd = (f'add-generic-password -U -s "{self.SERVICE}" -a {_check_name(name)} '
-               f'-l "Copper: {name}" -X {value.encode("utf-8").hex()}\n')
+               f'-l "KiChow: {name}" -X {value.encode("utf-8").hex()}\n')
         r = self._run(["-i"], stdin=cmd)
         if r.returncode != 0:
             raise self._fail(r, "store the entry")
@@ -259,7 +259,7 @@ class MacKeychain(SecretStore):
 # ── libsecret (unverified on Linux) ───────────────────────────────────────
 class SecretTool(SecretStore):
     id, name, strength = "libsecret", "system keyring (libsecret)", "os"
-    SERVICE = "copper-kicad"
+    SERVICE = "kichow"
 
     def available(self):
         if IS_WIN or IS_MAC:
@@ -283,7 +283,7 @@ class SecretTool(SecretStore):
         return r.stdout.rstrip("\n")
 
     def set(self, name, value):
-        r = self._run(["store", "--label", f"Copper: {name}", "service", self.SERVICE, "account", _check_name(name)],
+        r = self._run(["store", "--label", f"KiChow: {name}", "service", self.SERVICE, "account", _check_name(name)],
                       stdin=value)
         if r.returncode != 0:
             raise StoreError("the system keyring refused to store the entry; unlock your keyring and try again")
@@ -422,8 +422,8 @@ def _os_store() -> SecretStore | None:
 
 def _no_store_reason() -> str:
     why = "; ".join(f"{st.name}: {st.available()[1]}" for st in _candidates())
-    return (f"no operating-system credential store is available ({why}). Copper does not keep tokens in "
-            "plain files. Use the GitHub CLI instead (`gh auth login`, then `copper link github`), or pass "
+    return (f"no operating-system credential store is available ({why}). KiChow does not keep tokens in "
+            "plain files. Use the GitHub CLI instead (`gh auth login`, then `kichow link github`), or pass "
             "--allow-weak-store once to keep the token in a file protected by file permissions only.")
 
 

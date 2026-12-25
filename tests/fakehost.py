@@ -236,9 +236,9 @@ class FakeHost:
                     ended = {e.get("call") for e in evs if e.get("type") == "tool_end"}
                     for call in [e["call"] for e in evs if e.get("type") == "tool_start" and e["call"] not in ended]:
                         evs.append({"turn": turn, "seq": len(evs) + 1, "type": "tool_end", "call": call, "ok": False,
-                                    "error": {"code": "ABORTED", "message": "the Copper agent stopped"}, "synthetic": True})
+                                    "error": {"code": "ABORTED", "message": "the KiChow agent stopped"}, "synthetic": True})
                     evs.append({"turn": turn, "seq": len(evs) + 1, "type": "error", "kind": "protocol", "code": "AGENT_EXITED",
-                                "message": "the Copper agent stopped", "synthetic": True})
+                                "message": "the KiChow agent stopped", "synthetic": True})
                     evs.append({"turn": turn, "seq": len(evs) + 1, "type": "done", "status": "error", "synthetic": True})
             self.eof.set()
             self._cv.notify_all()

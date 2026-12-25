@@ -14,7 +14,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 sys.path.insert(0, str(SRC))
 
-# Copper's state (active project, recent list) must never land in the real ~/.copper: project.STATE_DIR is
+# KiChow's state (active project, recent list) must never land in the real ~/.kichow: project.STATE_DIR is
 # fixed when copper_kicad is first imported, so this has to come before that import.
 __import__("os").environ.setdefault("COPPER_HOME", __import__("tempfile").mkdtemp(prefix="copper-test-home-"))
 from copper_kicad.parts import basic, common as C, easyeda as E, importer, search  # noqa: E402

@@ -1,11 +1,11 @@
 name: Board request
-description: A board or circuit you want Copper to handle well.
+description: A board or circuit you want KiChow to handle well.
 labels: [board-request]
 body:
   - type: markdown
     attributes:
       value: |
-        Describe a real board you would order. Requests with clear specs become test cases for Copper's design loop.
+        Describe a real board you would order. Requests with clear specs become test cases for KiChow's design loop.
   - type: textarea
     id: board
     attributes:
@@ -18,7 +18,7 @@ body:
     id: tried
     attributes:
       label: What happened when you tried it
-      description: Where Copper got stuck or what it got wrong (parts, schematic, routing, DRC, fab files).
+      description: Where KiChow got stuck or what it got wrong (parts, schematic, routing, DRC, fab files).
   - type: input
     id: fab
     attributes:

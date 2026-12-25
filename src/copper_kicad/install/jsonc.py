@@ -1,7 +1,7 @@
 """Format-preserving JSON / JSONC editing.
 
 Client config files are owned by the user (and often by a running app), so
-Copper never round-trips them through ``json.dumps``. It parses the text into
+KiChow never round-trips them through ``json.dumps``. It parses the text into
 spans and splices only the member it owns. Comments, ordering, indentation,
 line endings, BOM and other servers stay byte-identical.
 
@@ -199,7 +199,7 @@ def _find(text: str, root: Node, path: list[str]) -> Node | None:
 def count(text: str, path: list[str]) -> int:
     """How many members named ``path[-1]`` the parent object holds. JSON allows
     duplicate keys and every real parser keeps the LAST one, so a config with
-    two ``"copper"`` members must be collapsed before editing it."""
+    two ``"kichow"`` members must be collapsed before editing it."""
     if not path:
         return 0
     root = parse(text)
@@ -298,8 +298,16 @@ def set_value(text: str, path: list[str], value) -> str:
     return text[:node.start + 1] + member + tail + text[node.end - 1:]
 
 
+def _comma(text: str, i: int) -> int | None:
+    """Where the comma after the value that ends at ``i`` is (comments can stand before it)."""
+    p = _P(text)
+    p.i = i
+    p.ws()
+    return p.i if text[p.i:p.i + 1] == "," else None
+
+
 def remove(text: str, path: list[str]) -> str:
-    """Return ``text`` without the member at ``path`` (no-op if absent)."""
+    """Return ``text`` without the member at ``path`` (no-op if absent). The comments next to it stay."""
     root = parse(text)
     if root.start < 0:
         return text
@@ -323,21 +331,23 @@ def remove(text: str, path: list[str]) -> str:
         if before.strip() and not after.strip() and "\n" in before:
             keep = keep.rstrip("\r\n") + _nl(text) + _line_indent(text, parent.start)
         return text[:parent.start + 1] + keep + text[parent.end - 1:]
+    comma = _comma(text, mem.val.end)
+    after = mem.val.end if comma is None else comma + 1
+    notes = "" if comma is None else text[mem.val.end:comma].strip()      # a comment between the value and its comma
     if idx < n - 1:
-        # delete from start of this member's line through the start of the next member's line
         ls = text.rfind("\n", 0, mem.kstart) + 1
-        start = ls if not text[ls:mem.kstart].strip() else mem.kstart
-        nxt = parent.members[idx + 1]
-        ls2 = text.rfind("\n", 0, nxt.kstart) + 1
-        end = ls2 if (ls2 > mem.val.end and not text[ls2:nxt.kstart].strip()) else nxt.kstart
-        return text[:start] + text[end:]
+        m = re.compile(r"[ \t]*(\r?\n)?").match(text, after)
+        if m.group(1) and not notes and not text[ls:mem.kstart].strip():
+            return text[:ls] + text[m.end():]                             # the member has its lines for itself
+        return text[:mem.kstart] + notes + text[after + len(m.group(0).rstrip("\r\n")):]
+    # last member: the comma after the previous one goes too
     prev = parent.members[idx - 1]
-    # last member: drop the comma after prev through the end of this value
-    tail = mem.val.end
-    m = re.compile(r"[ \t]*,").match(text, tail)   # trailing comma (JSONC)
-    if m:
-        tail = m.end()
-    return text[:prev.val.end] + text[tail:]
+    c = _comma(text, prev.val.end)
+    keep = (text[prev.val.end:c] + text[c + 1:mem.kstart]).rstrip()
+    rest = (" " + notes if notes else "") + text[after:]
+    if keep and rest.split("\n", 1)[0].strip():
+        rest = _nl(text) + _line_indent(text, parent.start) + rest.lstrip(" \t")   # ``//`` must not swallow it
+    return text[:prev.val.end] + keep + rest
 
 
 def dumps_new(value) -> str:

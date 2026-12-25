@@ -1,9 +1,9 @@
 # Contributing
 
-Thanks for helping. Copper is plain Python (3.10+, Pillow) driving KiCad 10; there is nothing to build.
+Thanks for helping. KiChow is plain Python (3.10+, Pillow) driving KiCad 10; there is nothing to build.
 
 ```bash
-git clone https://github.com/claynicholson/copper-kicad-mcp && cd copper-kicad-mcp
+git clone https://github.com/Hydr0neFN/KiChow && cd KiChow
 PYTHONPATH=src python -m copper_kicad doctor      # KiCad's own python works too
 python tests/test_protocol.py                     # drives the real MCP server over stdio
 ```
@@ -16,7 +16,7 @@ python tests/test_protocol.py                     # drives the real MCP server o
 - **Keep the tool surface small.** New behaviour usually belongs in an existing tool's ops or arguments, with
   worked examples in `copper_help`.
 - **No vendor lock-in.** Parts vendors and fabs are providers and profiles ([docs/PROVIDERS.md](docs/PROVIDERS.md),
-  [docs/FAB_PROFILES.md](docs/FAB_PROFILES.md)); the server never calls a language model.
+  [docs/FAB_PROFILES.md](docs/FAB_PROFILES.md)); the server never calls a language model by default.
 
 Architecture and module contracts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
 By contributing you agree that your work is released under the [Apache License 2.0](LICENSE).

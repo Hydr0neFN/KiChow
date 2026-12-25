@@ -1,13 +1,13 @@
-"""Parts providers: the plug-in point between Copper's tools and wherever part data comes from.
+"""Parts providers: the plug-in point between KiChow's tools and wherever part data comes from.
 
 Built in:
   lcsc    LCSC / JLCPCB — offline Basic table, live JLC stock, EasyEDA symbol/footprint/3D import (default)
   local   your own catalogue file (CSV or JSON) — fully offline
   kicad   generic KiCad library parts, value + footprint only
 
-Third-party providers are found two ways and need no change to Copper:
+Third-party providers are found two ways and need no change to KiChow:
   * a Python entry point in group ``copper_kicad.parts`` (an installed package), or
-  * ``parts.provider_paths`` in the Copper config: a ``.py`` file or an importable module name.
+  * ``parts.provider_paths`` in the KiChow config: a ``.py`` file or an importable module name.
 
 Which providers a call uses, in order: the tool's ``provider=`` argument, else ``parts.providers`` from
 the layered config (config.py). See docs/PROVIDERS.md for the interface and a complete example.
@@ -68,7 +68,7 @@ def _load_error(where: str, e: Exception | str, fix: str | None = None) -> ToolE
     return ToolError(f"parts provider {where}" + (f", line {line}" if line else "") + f" could not be loaded: {msg}",
                      code="PROVIDER_LOAD_FAILED",
                      fix=fix or "fix the provider module (docs/PROVIDERS.md has a working example), or remove it from "
-                                "parts.provider_paths / parts.providers in the Copper config",
+                                "parts.provider_paths / parts.providers in the KiChow config",
                      data={"provider_source": where, **({"line": line} if line else {})})
 
 
@@ -114,7 +114,7 @@ def _from_path(spec: str) -> dict:
         try:
             mod = importlib.import_module(spec)
         except Exception as e:  # noqa: BLE001
-            raise _load_error(spec, e, f"pip install the package that provides '{spec}' into the Python that runs Copper, "
+            raise _load_error(spec, e, f"pip install the package that provides '{spec}' into the Python that runs KiChow, "
                                        f"or give a .py file path instead")
     out = {}
     try:
@@ -201,14 +201,14 @@ def get(name: str, cfg) -> Provider:
     if thing is None:
         have = sorted(available(cfg))
         raise ToolError(f"unknown parts provider '{name}'", code="UNKNOWN_PROVIDER",
-                        fix=f"use one of {have}; add your own with parts.provider_paths in the Copper config or an "
+                        fix=f"use one of {have}; add your own with parts.provider_paths in the KiChow config or an "
                             f"entry point in group '{ENTRY_POINT_GROUP}' (docs/PROVIDERS.md)", data={"providers": have})
     return _instantiate(thing, cfg, n)
 
 
 def call(prov, method: str, *args, **kwargs):
     """Call one provider method. Third-party provider code can raise anything: turn that into a ToolError
-    that names the provider (PROVIDER_FAILED) instead of an INTERNAL 'Copper bug'."""
+    that names the provider (PROVIDER_FAILED) instead of an INTERNAL 'KiChow bug'."""
     try:
         return getattr(prov, method)(*args, **kwargs)
     except ToolError:

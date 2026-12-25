@@ -183,7 +183,7 @@ def cli(args: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
 
 
 def work_dir(pr) -> Path:
-    """Where Copper keeps per-project state (.copper/). Falls back to a cache
+    """Where KiChow keeps per-project state (.copper/). Falls back to a cache
     folder under COPPER_HOME when the project folder is read-only (e.g. the
     KiCad demos under Program Files) so read-only checks still work."""
     try:

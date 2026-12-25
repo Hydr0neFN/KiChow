@@ -1,8 +1,13 @@
 {
   "mcpServers": {
-    "copper": {
-      "command": "npx",
-      "args": ["-y", "copper-kicad@1.1.1", "serve"],
+    "kichow": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.0/kichow-1.2.0-py3-none-any.whl",
+        "kichow",
+        "serve"
+      ],
       "env": {
         "PYTHONUTF8": "1"
       }

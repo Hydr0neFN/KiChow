@@ -1,11 +1,11 @@
 ---
 name: kicad-design
-description: End-to-end KiCad board design with the Copper MCP tools — from a one-line requirement to a verified, orderable board (JLCPCB by default; any fab through fab profiles). Use whenever the user asks to design, draw, build, lay out or modify a schematic or PCB in KiCad (e.g. "make a USB-C ESP32-C3 board", "add a status LED", "route this board"). Covers requirements, part selection from the project's parts providers (LCSC/JLC Basic parts by default), batched sch_apply edits, ERC/DRC verification, rendering, PCB setup/placement/routing and fab output.
+description: End-to-end KiCad board design with the KiChow MCP tools — from a one-line requirement to a verified, orderable board (JLCPCB by default; any fab through fab profiles). Use whenever the user asks to design, draw, build, lay out or modify a schematic or PCB in KiCad (e.g. "make a USB-C ESP32-C3 board", "add a status LED", "route this board"). Covers requirements, part selection from the project's parts providers (LCSC/JLC Basic parts by default), batched sch_apply edits, ERC/DRC verification, rendering, PCB setup/placement/routing and fab output.
 ---
 
-# Designing a KiCad board with Copper
+# Designing a KiCad board with KiChow
 
-Copper gives you KiCad as tools. KiCad itself (kicad-cli) checks every change,
+KiChow gives you KiCad as tools. KiCad itself (kicad-cli) checks every change,
 so trust the ERC/DRC counts in each result, never your own assumptions. The loop is always:
 
 **plan → whole schematic in one `sch_apply` batch → fix what its ERC reports → `board_build` → fix what its report lists → fab pack**
@@ -47,7 +47,7 @@ results name their `provider`, and the part-number field is the provider's own i
 ## 3. Schematic — `sch_apply` with big batches
 
 One call per functional block (10–60 ops). Place, then connect pins **by name** to **net names**. Never compute
-wire coordinates — Copper anchors a label (or power symbol for GND/+3V3/VBUS…) to each pin. On a sheet only Copper
+wire coordinates — KiChow anchors a label (or power symbol for GND/+3V3/VBUS…) to each pin. On a sheet only KiChow
 has arranged, its layout then draws the nets inside each block as wires and keeps a name where a net leaves its block.
 `wire` (pin to pin; it routes around other nets or refuses) draws one specific wire, as for the CC lines below; on a
 sheet you arrange yourself (`layout='keep'`, or hand-drawn) use it instead of a pair of labels between neighbours.
@@ -77,7 +77,7 @@ sheet you arrange yourself (`layout='keep'`, or hand-drawn) use it instead of a 
 ## 4. Read the ERC in each result
 
 Every `sch_apply` result has `verify.erc`: counts plus findings, each with a `fix` hint naming the call that resolves it
-(a separate `verify` call is only needed after edits made outside Copper). Fix all
+(a separate `verify` call is only needed after edits made outside KiChow). Fix all
 errors before moving on. Treat these warnings as errors: two outputs on one net, labels that merge different
 nets, pins of a power IC left unconnected.
 

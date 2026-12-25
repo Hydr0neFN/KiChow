@@ -43,14 +43,16 @@ For another AI app, add this server to its MCP config:
 `kichow doctor` checks the setup. [docs/INSTALL.md](docs/INSTALL.md) has the Claude Code plugin, the setup page and the entries for
 other apps.
 
-**You had kicad-intent-mcp or Copper before?** Remove it first, because KiChow also answers to the old command name `copper`:
+**You had kicad-intent-mcp or Copper before?** KiChow installs next to it and leaves its files alone. With both connected, your
+AI sees each tool twice, so remove the one that you no longer use:
 
 ```sh
 uv tool uninstall copper-kicad
-claude mcp remove copper -s user
+claude mcp remove copper -s user     # in other apps: delete the server "copper"
 ```
 
-Your settings and projects stay as they are: KiChow uses the same `~/.copper` folder and the same `COPPER_...` variables.
+Projects need no change. KiChow keeps its own settings in `~/.kichow`: copy `config.json`, `parts.csv` and `fabs/` from
+`~/.copper` if you have them.
 
 ## Command line or MCP
 
@@ -167,8 +169,8 @@ Copper's separate desktop app; nothing in the server or CLI starts it.
 
 ## Names that stay
 
-The Python package `copper_kicad`, the tools `copper_status` and `copper_help`, the `~/.copper` and `.copper` folders and the `COPPER_...`
-variables keep their names. Projects and settings from Copper work without a change, and new versions of Copper can be merged.
+The Python package `copper_kicad`, the tools `copper_status` and `copper_help`, the folder `.copper` in a project and the
+`COPPER_...` variables keep their names. Projects from Copper work without a change, and new versions of Copper can be merged.
 
 ## License
 

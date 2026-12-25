@@ -1738,7 +1738,7 @@ def sheet_state(sch: Schematic, nl: dict | None = None) -> str:
         return "hand"
     if E.is_engine_layout(sch):
         return "engine"
-    # Copper's label style never wires three different parts together (it draws 2-pin chains and labels)
+    # KiChow's label style never wires three different parts together (it draws 2-pin chains and labels)
     if sum(1 for g in O.geo_groups(sch) if len({p[0] for p in g["pins"]}) >= 3) >= 2:
         return "hand"
     # label style: (almost) every wire starts at a pin; a hand-drawn sheet routes wires between wires

@@ -32,7 +32,7 @@ except Exception as _e:  # noqa: BLE001
 
 # Before any board is loaded: never show wx dialogs (pcbnew reports e.g. a missing font through wxLog, which
 # pops up a MODAL dialog in a headless worker and blocks LoadBoard until the server kills the worker), and
-# refuse to run when this pcbnew belongs to another KiCad series than the kicad-cli Copper uses.
+# refuse to run when this pcbnew belongs to another KiCad series than the kicad-cli KiChow uses.
 try:
     import _kiguard
     _kiguard.start(P, MARK)

@@ -1,4 +1,4 @@
-"""`copper tool`: the server's tools from the shell. Needs no KiCad."""
+"""`kichow tool`: the server's tools from the shell. Needs no KiCad."""
 from __future__ import annotations
 
 import io

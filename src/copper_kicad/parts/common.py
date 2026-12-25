@@ -24,7 +24,7 @@ from .. import __version__
 UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
 # Honest UA for the JLC / jlcsearch APIs.
-UA_HONEST = f"copper-kicad/{__version__} (KiCad MCP parts engine; low-rate, cached)"
+UA_HONEST = f"kichow/{__version__} (KiCad MCP parts engine; low-rate, cached)"
 
 JLC_SETUP_FEE_USD = 3.0   # per unique Extended part per order (JLC "feeder loading fee")
 
@@ -35,7 +35,7 @@ class NetError(Exception):
 
 # ── cache ────────────────────────────────────────────────────────────────
 def home() -> Path:
-    return Path(os.environ.get("COPPER_HOME", Path.home() / ".copper"))
+    return Path(os.environ.get("COPPER_HOME", Path.home() / ".kichow"))
 
 
 def cache_dir(ns: str = "") -> Path:
