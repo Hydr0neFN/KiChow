@@ -1,5 +1,5 @@
 'use strict';
-// Finding a Python that can run Copper. Copper itself is pure Python (3.10+) plus
+// Finding a Python that can run KiChow. KiChow itself is pure Python (3.10+) plus
 // Pillow; KiCad's own Python is preferred because it is always there when KiCad is
 // and (on Windows) already carries Pillow. The candidate list is a pure function of
 // (platform, env, filesystem) so it can be unit-tested for every OS on any OS.

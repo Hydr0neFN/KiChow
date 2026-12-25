@@ -3,7 +3,7 @@ drives it with real newline-delimited JSON-RPC, exactly like Claude/Codex do.
 
     python tests/test_protocol.py            (or: python -m pytest tests/test_protocol.py)
 
-Set COPPER_TEST_LAUNCHER to an installed launcher (e.g. ...\\Copper\\bin\\copper.exe)
+Set COPPER_TEST_LAUNCHER to an installed launcher (e.g. ...\\KiChow\\bin\\copper.exe)
 to test an installed build instead of the source tree.
 
 Tool modules still being written by other areas are tolerated: their
@@ -133,7 +133,7 @@ def test_initialize_versions():
             assert "result" in r, r
             res = r["result"]
             assert res["protocolVersion"] == v, (v, res["protocolVersion"])
-            assert res["serverInfo"]["name"] == "copper" and res["serverInfo"]["version"]
+            assert res["serverInfo"]["name"] == "kichow" and res["serverInfo"]["version"]
             caps = res["capabilities"]
             assert "tools" in caps and "resources" in caps and "prompts" in caps
             assert isinstance(res.get("instructions"), str) and 100 < len(res["instructions"]) < 4096
@@ -315,7 +315,7 @@ def test_clean_shutdown_on_eof():
 
 
 class _BareMcpProcess(McpProcess):
-    """`copper` with no arguments, as the .mcpb entry_point / a bare client entry launches it,
+    """`kichow` with no arguments, as the .mcpb entry_point / a bare client entry launches it,
     with a hand-broken Claude Desktop config in the sandbox home."""
 
     def __init__(self):
@@ -338,7 +338,7 @@ class _BareMcpProcess(McpProcess):
 
 
 def test_bare_launch_serves_and_survives_broken_client_config():
-    """Distribution regression: bare `copper` on a pipe serves MCP (and says so on stderr only),
+    """Distribution regression: bare `kichow` on a pipe serves MCP (and says so on stderr only),
     and copper_status works although a client config has an invalid JSON escape."""
     p = _BareMcpProcess()
     try:

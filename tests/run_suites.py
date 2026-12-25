@@ -80,7 +80,7 @@ def shares(count: int) -> list[list[tuple[float, str, str]]]:
 
 
 def run(suite: str, test: str, home: Path) -> tuple[bool, float, str]:
-    """One process with its own Copper and KiCad settings folders."""
+    """One process with its own KiChow and KiCad settings folders."""
     env = dict(os.environ, KICAD_CONFIG_HOME=str(home / "kicad"), COPPER_HOME=str(home / "copper"),
                PYTHONUNBUFFERED="1")
     (home / "kicad").mkdir(parents=True)

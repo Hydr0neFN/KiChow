@@ -5,7 +5,7 @@ unless every op succeeded; then a checkpoint is taken, the file is written
 atomically and KiCad re-saves it in canonical form.
 
 Connectivity is pin-anchored: callers name pins (``U1.PA9``, ``J1.VBUS``,
-``R1.2``) and Copper computes exact pin tips (rotation/mirror aware), draws a
+``R1.2``) and KiChow computes exact pin tips (rotation/mirror aware), draws a
 2.54 mm stub outward and terminates it with a label or a power symbol.
 """
 from __future__ import annotations
@@ -193,7 +193,7 @@ class Ctx:
         return res
 
     def stub_at(self, tip) -> dict | None:
-        """Copper-style stub at a pin tip: one wire from tip to Q where Q carries labels / power symbols only."""
+        """KiChow-style stub at a pin tip: one wire from tip to Q where Q carries labels / power symbols only."""
         for w in self.sch.wires():
             if _near(w["a"], tip):
                 q = w["b"]
@@ -265,7 +265,7 @@ class Ctx:
         return None
 
     def remove_attachments(self, tip, keep_nc=False) -> list[str]:
-        """Remove what Copper attaches at a pin (stub + label/power, direct label, no_connect)."""
+        """Remove what KiChow attaches at a pin (stub + label/power, direct label, no_connect)."""
         removed = []
         st = self.stub_at(tip)
         if st:
@@ -829,7 +829,7 @@ class _PtIndex:
 class _Blocked:
     """What a new wire must not touch: every connectable item (wire end, label anchor, junction, no-connect, pin tip,
     power symbol pin) that is not on the wire run(s) of the pins being joined. A wire through such a point, or a wire
-    corner on a foreign wire, would join that net (KiCad connects a label anywhere on a wire, and Copper adds a
+    corner on a foreign wire, would join that net (KiCad connects a label anywhere on a wire, and KiChow adds a
     junction where wires T)."""
 
     def __init__(self, ctx: "Ctx", own_starts):
@@ -1357,7 +1357,7 @@ def _check_pin_contacts(ctx: Ctx, si: SymInst, ignore: set | None = None, what: 
         if hits:
             raise ToolError(f"{si.ref}.{p['number']} {what} at {_fmt(p['xy'])} would touch {', '.join(dict.fromkeys(hits))} "
                             f"and silently join their nets", code="PIN_OVERLAP",
-                            fix="pick another 'at' (positions are on the 1.27 mm grid) — or omit 'at' and let Copper place it")
+                            fix="pick another 'at' (positions are on the 1.27 mm grid) — or omit 'at' and let KiChow place it")
         if any(id(w["node"]) not in ignore for w in it["wires_mid"]):
             ctx.warnings.append(f"{si.ref}.{p['number']} sits on top of a wire at {_fmt(p['xy'])} (not connected in KiCad "
                                 f"— looks misleading; move it)")
@@ -2358,7 +2358,7 @@ def sheet_file(pr, sheet: str | None) -> tuple[Path, str | None]:
     raise ToolError(f"sheet '{sheet}' not found in the hierarchy of {pr.sch.name}", code="SHEET_NOT_FOUND",
                     fix=("sub-sheets: " + ", ".join(avail[:20]) + " — omit 'sheet' for the root") if avail else
                     "this project has no sub-sheets — omit 'sheet' to edit the root sheet "
-                    "(Copper cannot create new hierarchical sheets yet: use global labels, or add the sheet in KiCad)")
+                    "(KiChow cannot create new hierarchical sheets yet: use global labels, or add the sheet in KiCad)")
 
 
 def _hierarchy_context(pr, f: Path) -> tuple[set, list]:
@@ -2684,7 +2684,7 @@ def apply_ops(pr, ops: list[dict], dry_run=False, while_open="refuse", sheet: st
             ctx.warnings.append(
                 f"hierarchical label(s) {', '.join(missing)} have no matching sheet pin on the parent sheet symbol"
                 + (" (this is the root sheet: they connect to nothing)" if is_root else "")
-                + " — ERC will flag them. Copper cannot add sheet pins yet: use kind='global' for nets shared between "
+                + " — ERC will flag them. KiChow cannot add sheet pins yet: use kind='global' for nets shared between "
                   "sheets, or add the sheet pin in KiCad (Place ▸ Sheet Pin).")
     result = {"file": str(f), "changed": ctx.changed, "refs": ctx.refs, "warnings": ctx.warnings,
               "expect": ctx.expect, "region": _region(ctx.region), "dry_run": dry_run}
@@ -2717,7 +2717,7 @@ DECLUTTER_STEPS = 8      # a power symbol moves outward at most 8 × 2.54 mm
 def declutter(ctx: Ctx, fresh=None) -> int:
     """Move power symbols that overlap a neighbouring pin's label (or another power symbol's text) further out
     along their own pin stub until they are clear: the GND triangle on pin 5 no longer sits on 'NRST' of pin 6,
-    '+3V3' no longer runs into 'SWDIO'. Only the plain Copper attachment is touched — ONE straight wire from a
+    '+3V3' no longer runs into 'SWDIO'. Only the plain KiChow attachment is touched — ONE straight wire from a
     symbol pin to the power symbol's pin with nothing else on either end — and the wire is only LENGTHENED over
     empty sheet (no pin, wire, label, junction, no-connect or symbol body on the way), so connectivity cannot
     change. ``fresh(node) -> bool`` limits the pass to collisions involving something this batch created

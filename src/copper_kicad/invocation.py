@@ -1,19 +1,19 @@
-"""How the user started Copper, so every hint names a command that works for them.
+"""How the user started KiChow, so every hint names a command that works for them.
 
-Through the npm launcher (``npx -y copper-kicad ...``) there is no ``copper`` on PATH, so a hint such as
-"run `copper doctor`" would fail. The launcher sets ``COPPER_NPM_LAUNCHER``; with it set, :func:`cmds`
-rewrites ``copper <command>`` to ``npx -y copper-kicad <command>`` in text shown to the user.
+Through the npm launcher (``npx -y kichow ...``) there is no ``kichow`` on PATH, so a hint such as
+"run `kichow doctor`" would fail. The launcher sets ``COPPER_NPM_LAUNCHER``; with it set, :func:`cmds`
+rewrites ``kichow <command>`` to ``npx -y kichow <command>`` in text shown to the user.
 """
 from __future__ import annotations
 
 import os
 import re
 
-NPX = "npx -y copper-kicad"
+NPX = "npx -y kichow"
 _SUB = ("setup", "doctor", "install", "uninstall", "link", "status", "config", "freerouting", "render", "canvas",
-        "kicad-api", "version", "serve", "--help", "--version")
-# "copper" at a word start (or right after an ANSI colour code), never inside a path or a longer name
-_CMD = re.compile(r"(^|[^\w./\\-]|\x1b\[[0-9;]*m)copper (?=(?:" + "|".join(re.escape(s) for s in _SUB)
+        "kicad-api", "version", "serve", "tool", "credits", "--help", "--version")
+# "kichow" at a word start (or right after an ANSI colour code), never inside a path or a longer name
+_CMD = re.compile(r"(^|[^\w./\\-]|\x1b\[[0-9;]*m)(?<!npx -y )kichow (?=(?:" + "|".join(re.escape(s) for s in _SUB)
                   + r")(?![\w-]))", re.M)
 
 
@@ -22,13 +22,13 @@ def via_npx() -> bool:
 
 
 def prog() -> str:
-    """The command a user types to run Copper: ``copper`` or ``npx -y copper-kicad``."""
-    return NPX if via_npx() else "copper"
+    """The command a user types to run KiChow: ``kichow`` or ``npx -y kichow``."""
+    return NPX if via_npx() else "kichow"
 
 
 def cmds(text):
-    """``text`` with every ``copper <command>`` written the way this user can run it."""
-    if not via_npx() or not isinstance(text, str) or "copper " not in text:
+    """``text`` with every ``kichow <command>`` written the way this user can run it."""
+    if not via_npx() or not isinstance(text, str) or "kichow " not in text:
         return text
     return _CMD.sub(lambda m: m.group(1) + NPX + " ", text)
 

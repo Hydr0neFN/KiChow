@@ -33,7 +33,7 @@ if _BASE:
 TMP = Path(tempfile.mkdtemp(prefix="copper-test-drivers-", dir=_BASE))
 for _k, _d in (("COPPER_HOME", "home"), ("COPPER_CONFIG_HOME_OVERRIDE", "cfg"), ("KICAD_CONFIG_HOME", "kicad-config")):
     (TMP / _d).mkdir()
-    os.environ[_k] = str(TMP / _d)             # inherited by every agent: no real ~/.copper, keychain or KiCad config
+    os.environ[_k] = str(TMP / _d)             # inherited by every agent: no real ~/.kichow, keychain or KiCad config
 os.environ["COPPER_HOME"] = str(TMP / "home")        # spelled out: test_install.py checks every module for it
 for _k in list(os.environ):                    # no real key of this machine may reach a test process
     if _k.upper().endswith(("_API_KEY", "_AUTH_TOKEN")):
@@ -430,7 +430,7 @@ def test_stream_json_cli_runs_with_only_copper_tools_and_its_stream_is_normalise
     a, fl = rec["argv"], rec["flags"]
     assert a[0] == "-p" and "--bare" not in a and "--dangerously-skip-permissions" not in a, a
     assert fl["--output-format"] == "stream-json" and fl["--verbose"] is True and fl["--include-partial-messages"] is True
-    assert fl["--strict-mcp-config"] is True and rec["servers"] == ["copper"], "only Copper's MCP server is attached"
+    assert fl["--strict-mcp-config"] is True and rec["servers"] == ["copper"], "only KiChow's MCP server is attached"
     assert fl["--tools"] == "" and fl["--permission-mode"] == "dontAsk" and fl["--allowedTools"] == "mcp__copper", fl
     assert {"Bash", "Edit", "Write"} <= set(fl["--disallowedTools"].split(",")), fl
     assert fl["--model"] == "some-model" and "--resume" not in fl and rec["system_chars"] == len(prompt.system_prefix("chat"))

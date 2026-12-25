@@ -31,7 +31,7 @@ if _BASE:
 TMP = Path(tempfile.mkdtemp(prefix="copper-test-agent-", dir=_BASE))
 for _k, _d in (("COPPER_HOME", "home"), ("COPPER_CONFIG_HOME_OVERRIDE", "cfg"), ("KICAD_CONFIG_HOME", "kicad-config")):
     (TMP / _d).mkdir()
-    os.environ[_k] = str(TMP / _d)             # inherited by every agent: no real ~/.copper, keychain or KiCad config
+    os.environ[_k] = str(TMP / _d)             # inherited by every agent: no real ~/.kichow, keychain or KiCad config
 os.environ["COPPER_HOME"] = str(TMP / "home")        # spelled out: test_install.py checks every module for it
 
 import fakehost  # noqa: E402

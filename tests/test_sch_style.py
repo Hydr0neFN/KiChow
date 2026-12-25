@@ -3,7 +3,7 @@
     python tests/test_sch_style.py            (or: python -m pytest tests/test_sch_style.py)
 
 Most tests need no KiCad: the pass reads the saved sheet files only. The tool-path tests at the end build a sheet
-with Copper's own sch_apply + sch_tidy and are skipped when KiCad is not installed.
+with KiChow's own sch_apply + sch_tidy and are skipped when KiCad is not installed.
 """
 from __future__ import annotations
 
@@ -500,7 +500,7 @@ def test_guidance():
     assert "J1.S1" not in skill
 
 
-# ── through the real tools on a Copper-made sheet (needs KiCad) ─────────────
+# ── through the real tools on a KiChow-made sheet (needs KiCad) ─────────────
 def _kicad_project(name: str):
     from copper_kicad.kicad import env as _env
     try:

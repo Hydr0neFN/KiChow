@@ -33,7 +33,7 @@ class OutlineError(Exception):
 
 def find_file(spec, project_dir=None) -> Path:
     """Resolve ``outline_file``. 'auto' = the single CAD file in <project>/mechanical/ (never the project
-    root, which holds Copper's own exports of the same board)."""
+    root, which holds KiChow's own exports of the same board)."""
     if str(spec).strip().lower() == "auto":
         mech = Path(project_dir or ".") / "mechanical"
         files = sorted(p for p in mech.glob("*") if p.is_file() and p.suffix.lower() in SUPPORTED) if mech.is_dir() else []
@@ -459,7 +459,7 @@ def to_shapes_op(ol, rep, replace=True) -> dict:
 def main(argv=None) -> int:
     import argparse
     import json
-    ap = argparse.ArgumentParser(prog="copper outline", description="Show the board outline Copper would take from a CAD file.")
+    ap = argparse.ArgumentParser(prog="copper outline", description="Show the board outline KiChow would take from a CAD file.")
     ap.add_argument("file")
     ap.add_argument("--mode", default="auto", choices=["auto", "board", "enclosure", "face"])
     ap.add_argument("--pick", type=int)

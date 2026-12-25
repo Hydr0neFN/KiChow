@@ -1,10 +1,14 @@
-# kicad-intent-mcp
+<p align="center">
+  <img src="docs/media/kichow.gif" width="840" alt="A dark garage. The headlight of a race car lights up, and its beam makes the traces of a circuit board shine.">
+</p>
 
-[![ci](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/ci.yml)
-[![kicad-matrix](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/kicad-matrix.yml/badge.svg)](https://github.com/Hydr0neFN/kicad-intent-mcp/actions/workflows/kicad-matrix.yml)
+# KiChow
 
-Lets an AI draw KiCad schematics people can read, and lay out the board from the same design intent. Use it as a command
-line tool or as a local MCP server.
+[![ci](https://github.com/Hydr0neFN/KiChow/actions/workflows/ci.yml/badge.svg)](https://github.com/Hydr0neFN/KiChow/actions/workflows/ci.yml)
+[![kicad-matrix](https://github.com/Hydr0neFN/KiChow/actions/workflows/kicad-matrix.yml/badge.svg)](https://github.com/Hydr0neFN/KiChow/actions/workflows/kicad-matrix.yml)
+
+KiChow lets an AI draw KiCad schematics that people can read, and lay out the board from the same design intent. Use it as a
+command line tool or as a local MCP server.
 
 | 1. What an agent draws first | 2. After `sch_tidy`: same netlist |
 |---|---|
@@ -16,21 +20,51 @@ Nobody moved a part or drew a track by hand. KiCad 10.0.8 reports 0 ERC errors, 
 this board (2 warnings: one track stub, one symbol that differs from the library copy). Open the files yourself:
 [`examples/rs485-node`](examples/rs485-node). The board has not been made at a factory, and its parts have no order numbers yet.
 
-It is a fork of [copper-kicad-mcp](https://github.com/claynicholson/copper-kicad-mcp) by Clay Nicholson, which does most
-of the work: net-based schematic edits, LCSC parts, placement, routing, ERC, DRC, renders and fab files. This fork adds
+KiChow builds on [copper-kicad-mcp](https://github.com/claynicholson/copper-kicad-mcp) by Clay Nicholson. Net-based schematic
+edits, LCSC parts, placement, routing, ERC, DRC, renders and fab files come from there. [What KiChow adds](#what-kichow-adds) is
 what the drawings and boards lacked.
+
+## Install
+
+You need [KiCad 10](https://www.kicad.org/download/), [uv](https://docs.astral.sh/uv/) and Git. The same two commands work on
+Windows, macOS and Linux:
+
+```sh
+uv tool install git+https://github.com/Hydr0neFN/KiChow
+claude mcp add kichow -s user -- kichow serve
+```
+
+For another AI app, add this server to its MCP config:
+
+```json
+{ "mcpServers": { "kichow": { "command": "kichow", "args": ["serve"] } } }
+```
+
+`kichow doctor` checks the setup. [docs/INSTALL.md](docs/INSTALL.md) has the Claude Code plugin, the setup page and the entries for
+other apps.
+
+**You had kicad-intent-mcp or Copper before?** KiChow installs next to it and leaves its files alone. With both connected, your
+AI sees each tool twice, so remove the one that you no longer use:
+
+```sh
+uv tool uninstall copper-kicad
+claude mcp remove copper -s user     # in other apps: delete the server "copper"
+```
+
+Projects need no change. KiChow keeps its own settings in `~/.kichow`: copy `config.json`, `parts.csv` and `fabs/` from
+`~/.copper` if you have them.
 
 ## Command line or MCP
 
 Both run the same tools on your own computer.
 
-- **Command line:** `copper tool` lists the tools, `copper tool verify --help-tool` prints a manual, and
-  `copper tool verify project=path/to/project` runs one. The result is JSON, and the exit code is 1 on an error.
+- **Command line:** `kichow tool` lists the tools, `kichow tool verify --help-tool` prints a manual, and
+  `kichow tool verify project=path/to/project` runs one. The result is JSON, and the exit code is 1 on an error.
   Longer arguments come from a file (`@args.json`) or from stdin (`-`).
-- **MCP:** `copper serve` talks to the AI app that started it over stdin and stdout. It opens no network port, so other
+- **MCP:** `kichow serve` talks to the AI app that started it over stdin and stdout. It opens no network port, so other
   people and other computers cannot reach it.
 
-The setup page and Copper Canvas are web pages for your own browser. They listen on 127.0.0.1 only, and only while you use them.
+The setup page and KiChow Canvas are web pages for your own browser. They listen on 127.0.0.1 only, and only while you use them.
 
 ## Does it need an outside server?
 
@@ -54,7 +88,7 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 |---|---|
 | ![without](docs/media/intent-without.png) | ![with](docs/media/intent-with.png) |
 
-## What this fork adds
+## What KiChow adds
 
 - **Design intent.** ERC, DRC and the netlist cannot tell which chip a 100 nF capacitor on +5V belongs to. A symbol field can:
   `Serves = "U1.VIN"`, or `"U1.VIN <=3mm"` with a limit. The sheet layout draws the part at that pin and board placement
@@ -83,34 +117,6 @@ part, a part off its wire). Every fault was then looked for in the close-ups tha
 
 The faults are synthetic, so expect lower numbers on real mistakes. If you use your own server, measure it before you trust it.
 
-## Install
-
-You need [KiCad 10](https://www.kicad.org/download/) and [uv](https://docs.astral.sh/uv/). The same two commands work on
-Windows, macOS and Linux:
-
-```sh
-uv tool install git+https://github.com/Hydr0neFN/kicad-intent-mcp
-claude mcp add copper -s user -- copper serve
-```
-
-For another AI app, add this server to its MCP config:
-
-```json
-{ "mcpServers": { "copper": { "command": "copper", "args": ["serve"] } } }
-```
-
-`copper doctor` checks the setup. The command and the server keep the name `copper`, so this fork replaces an installed
-Copper. The npm package, the installers and the release files named in `docs/INSTALL.md` install the original, not this fork.
-
-### What is tested where
-
-- **macOS, KiCad 10.0.8:** the full test suite, compared with the Copper version this fork starts from. No test that
-  passes in Copper fails here. The same 132 of about 1,380 tests fail in both on the test machine, many of them because KiCad's demo
-  projects were not installed.
-- **Windows:** the CI job `intent` installs the package, starts the command and runs the intent, second-look and MCP protocol
-  tests. No KiCad is installed there, so drawing and routing on Windows are not tested yet. Reports are welcome.
-- **Not tested:** a board made at a factory, and whether tracks are wide enough for their current. Check both yourself.
-
 ## What it does
 
 Ask for something like "Design a USB-C powered ESP32-C3 board with a status LED, 30 x 40 mm". Your AI then works
@@ -127,14 +133,23 @@ through it the way an engineer would:
 
 The server has 33 tools and works with any MCP app and any model. The model is your AI app's.
 
+### What is tested where
+
+- **macOS, KiCad 10.0.8:** the full test suite, compared with the Copper version KiChow starts from. No test that
+  passes in Copper fails here. The same 132 of about 1,380 tests fail in both on the test machine, many of them because KiCad's demo
+  projects were not installed.
+- **Windows:** the CI job `intent` installs the package, starts the command and runs the intent, second-look and MCP protocol
+  tests. No KiCad is installed there, so drawing and routing on Windows are not tested yet. Reports are welcome.
+- **Not tested:** a board made at a factory, and whether tracks are wide enough for their current. Check both yourself.
+
 ## Docs
 
-[Configuration](docs/CONFIG.md) · [Parts providers](docs/PROVIDERS.md) · [Fab profiles](docs/FAB_PROFILES.md) ·
+[Install](docs/INSTALL.md) · [Configuration](docs/CONFIG.md) · [Parts providers](docs/PROVIDERS.md) · [Fab profiles](docs/FAB_PROFILES.md) ·
 [KiCad compatibility](docs/COMPATIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
 ## Privacy
 
-Copper runs on your machine and has no telemetry. Your AI app may send tool results to its own model. Copper itself goes online only to:
+KiChow runs on your machine and has no telemetry. Your AI app may send tool results to its own model. KiChow itself goes online only to:
 
 - send pictures of a schematic to Google (`gemini-decision-2`) or to a server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
@@ -142,18 +157,20 @@ Copper runs on your machine and has no telemetry. Your AI app may send tool resu
 - download Freerouting (GitHub) and a Java runtime (Adoptium), about 120 MB once, when you ask for autorouting
 - sign in to GitHub, if you link it without the GitHub CLI
 
-Installing fetches a little more: the `npx` launcher installs Pillow from PyPI if KiCad's Python lacks it, and the
-one-line installers fetch [uv](https://docs.astral.sh/uv/), a Python 3.12 build and Pillow.
-
-Every project Copper creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the Copper
-version, e.g. `1.1.1`. It records only that Copper was used, nothing about you or the design. It shows nowhere on
+Every project KiChow creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the KiChow
+version, e.g. `1.2.0`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
 the sheet or board unless you put `${COPPER_MCP}` in a text item, and you can delete it in KiCad's
-Schematic Setup ▸ Text Variables (Copper writes it again the next time it edits the project). While the project
+Schematic Setup ▸ Text Variables (KiChow writes it again the next time it edits the project). While the project
 is open in KiCad or the Copper app it is left alone, because the editor's next save would overwrite it; the next
 edit with the project closed adds it.
 
 Apart from the second look, the MCP server and CLI never call a model. The package also holds `copper_kicad.agent`, a chat sidecar for
-a separate desktop app; nothing in the server or CLI starts it.
+Copper's separate desktop app; nothing in the server or CLI starts it.
+
+## Names that stay
+
+The Python package `copper_kicad`, the tools `copper_status` and `copper_help`, the folder `.copper` in a project and the
+`COPPER_...` variables keep their names. Projects from Copper work without a change, and new versions of Copper can be merged.
 
 ## License
 

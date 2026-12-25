@@ -3,7 +3,7 @@
     python tests/test_schematic_pro.py            (plain runner)
 
 Every "nothing changed electrically" claim is made by kicad-cli (whole-project netlist + ERC) on staged copies,
-never by Copper's own model. Fixtures: four Copper-built boards in tests/data/pro, plus KiCad's demos.
+never by KiChow's own model. Fixtures: four KiChow-built boards in tests/data/pro, plus KiCad's demos.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def _tidied(name: str):
 
 # ── the gate ──────────────────────────────────────────────────────────────
 def test_gate_identity_noop():
-    """Re-serialising a sheet through Copper's model must pass G0-G4 with equal hashes (flat, hierarchical,
+    """Re-serialising a sheet through KiChow's model must pass G0-G4 with equal hashes (flat, hierarchical,
     multi-instance, old file format)."""
     cases = [(_board("c3-devboard", "noop"), None), (_demo("pic_programmer", "noop_pic"), "pic_sockets.kicad_sch"),
              (_demo("complex_hierarchy", "noop_cx"), "ampli_ht.kicad_sch"), (_demo("ecc83", "noop_ecc"), None)]

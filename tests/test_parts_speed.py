@@ -119,7 +119,7 @@ class FakeNet:
 
 
 def fresh():
-    """A clean cache, breaker and rate-limit state for one test (never the real ~/.copper)."""
+    """A clean cache, breaker and rate-limit state for one test (never the real ~/.kichow)."""
     os.environ["COPPER_HOME"] = tempfile.mkdtemp(prefix="copper-test-home-")
     assert ".copper" not in os.environ["COPPER_HOME"].replace("copper-test", "")
     C.breaker_reset()

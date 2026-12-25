@@ -1,4 +1,4 @@
-"""MCP resources + prompts for Copper.
+"""MCP resources + prompts for KiChow.
 
 copper://help/<tool> serves the long examples tool modules register with
 ``tool(..., help=…)`` / ``registry.add_help`` (see mcp/registry.py) so they
@@ -17,9 +17,9 @@ from . import DISPLAY_NAME, __version__
 from . import project as P
 from .mcp.registry import ToolError
 
-GUIDE = f"""# {DISPLAY_NAME} {__version__} — how to drive KiCad with Copper
+GUIDE = f"""# {DISPLAY_NAME} {__version__} — how to drive KiCad with KiChow
 
-Copper is an MCP server: it exposes tools, it never calls a language model, and it works the same with any
+KiChow is an MCP server: it exposes tools, it never calls a language model, and it works the same with any
 MCP client and any model. Nothing below assumes a parts vendor or a PCB fab either: both are configuration.
 
 ## The loop
@@ -42,7 +42,7 @@ MCP client and any model. Nothing below assumes a parts vendor or a PCB fab eith
    without a part number); waive=[…] only for things the user has consciously accepted.
 
 ## Parts providers and fab profiles
-* `parts.providers` in the Copper config is an ordered list. Built in: `lcsc` (LCSC parts for JLCPCB assembly: offline Basic-parts
+* `parts.providers` in the KiChow config is an ordered list. Built in: `lcsc` (LCSC parts for JLCPCB assembly: offline Basic-parts
   table, live stock, EasyEDA symbol/footprint/3D import — the default), `local` (the user's own catalogue file, CSV or JSON, fully
   offline), `kicad` (generic library parts: value + footprint only). Third-party providers load from Python entry points or a path
   in the config. Every tool takes `provider=` to ask one directly.
@@ -62,20 +62,20 @@ MCP client and any model. Nothing below assumes a parts vendor or a PCB fab eith
 * Decoupling: 100 nF per IC power pin + 10 µF bulk per rail; I²C 4.7k pull-ups; USB-C sink: 5.1k on CC1 and CC2 separately; ESD on USB D+/D-.
 * Mutating tools snapshot first — `checkpoint(action='diff'|'restore')` undoes anything.
 * Direct edits to .kicad_sch/.kicad_pcb text are allowed for anything the tools don't cover — run `verify` afterwards.
-* If the schematic is open in KiCad, close it (KiCad 9/10 have no live schematic API) or use File ▸ Revert after Copper edits.
+* If the schematic is open in KiCad, close it (KiCad 9/10 have no live schematic API) or use File ▸ Revert after KiChow edits.
 """
 
 RESOURCES = [
-    {"uri": "copper://status", "name": "status", "title": "Copper status",
+    {"uri": "copper://status", "name": "status", "title": "KiChow status",
      "description": "KiCad installs, capabilities, active project, parts providers + fab profile and next step (JSON)",
      "mimeType": "application/json"},
-    {"uri": "copper://guide", "name": "guide", "title": "How to use Copper",
-     "description": "Workflow, conventions, parts providers and fab profiles for driving KiCad through Copper", "mimeType": "text/markdown"},
+    {"uri": "copper://guide", "name": "guide", "title": "How to use KiChow",
+     "description": "Workflow, conventions, parts providers and fab profiles for driving KiCad through KiChow", "mimeType": "text/markdown"},
     {"uri": "copper://help", "name": "help", "title": "Tool help index",
      "description": "Every tool with a one-line summary; read copper://help/<tool> for its long examples (JSON)",
      "mimeType": "application/json"},
     {"uri": "copper://session/credits", "name": "session-credits", "title": "Session credit meter",
-     "description": "What this session's Copper calls cost: calls, result bytes, images and estimated tokens per tool (JSON)",
+     "description": "What this session's KiChow calls cost: calls, result bytes, images and estimated tokens per tool (JSON)",
      "mimeType": "application/json"},
     {"uri": "copper://project/summary", "name": "project-summary", "title": "Active project summary",
      "description": "Sheets, components, nets, rails, sourced %, board, config, last ERC/DRC (JSON)", "mimeType": "application/json"},
@@ -157,7 +157,7 @@ def _prompt_text(name: str, args: dict) -> str:
     if name == "design_board":
         req = args.get("requirements") or "(ask the user for requirements first)"
         nm = args.get("name") or "a short kebab-case name derived from the requirements"
-        return f"""Design a manufacturable KiCad board with Copper and get it ready to order from {c['fab']} (fab profile '{c['profile']}').
+        return f"""Design a manufacturable KiCad board with KiChow and get it ready to order from {c['fab']} (fab profile '{c['profile']}').
 
 REQUIREMENTS:
 {req}

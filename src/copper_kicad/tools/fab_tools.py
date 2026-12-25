@@ -11,7 +11,7 @@ PROJECT = {"type": "string", "description": "Project folder or .kicad_pro/.kicad
 
 @tool("fab_export", """Produce the order pack for a PCB fab: Gerbers + Excellon drill zipped, a BOM CSV and a placement (centroid/CPL) CSV,
 all in the format of a fab PROFILE. Writes to <project>/copper-out/fab/.
-profile: omit to use the project's configured profile (fab.profile in the Copper config; 'jlcpcb' out of the box). Built in:
+profile: omit to use the project's configured profile (fab.profile in the KiChow config; 'jlcpcb' out of the box). Built in:
 'jlcpcb' (Protel gerbers; BOM 'Comment, Designator, Footprint, LCSC Part #'; CPL 'Designator, Mid X, Mid Y, Layer, Rotation' with
 JLC rotation corrections), 'pcbway', 'oshpark' (bare boards) and 'generic' (Gerber X2 + Excellon + KiCad position file + plain BOM
 with MPN/Manufacturer — for any other fab). Users add their own as JSON in $COPPER_HOME/fabs/ or <project>/.copper/fabs/.

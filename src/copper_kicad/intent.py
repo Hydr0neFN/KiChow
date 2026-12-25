@@ -126,7 +126,7 @@ def infer(nl: dict, sheets: list) -> list[dict]:
     wired: dict = {}
     from .sch.pro.engine import sheet_state
     for sch in sheets:
-        if sheet_state(sch) == "engine":      # Copper drew these wires: its own guess is no evidence of the designer's intent
+        if sheet_state(sch) == "engine":      # KiChow drew these wires: its own guess is no evidence of the designer's intent
             continue
         group = _wire_groups(sch)
         members: dict = {}

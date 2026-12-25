@@ -104,7 +104,7 @@
   }
   function refresh() {
     return api("GET", "/api/state").then(function (s) { S = s; banner(""); render(); })
-      .catch(function (e) { if (!closed) { banner("Copper setup stopped answering. Run “copper setup” again to reopen it."); if (window.console) console.warn("copper setup:", e); } });
+      .catch(function (e) { if (!closed) { banner("KiChow setup stopped answering. Run “kichow setup” again to reopen it."); if (window.console) console.warn("kichow setup:", e); } });
   }
 
   // ── step status (for the rail) ─────────────────────────────────────────
@@ -144,7 +144,7 @@
     var k = S.kicad || {}, out = [];
     if (!k.found) {
       out.push(h("div", { class: "panel bad" }, h("h3", {}, "KiCad isn't installed yet"),
-        h("p", {}, k.error ? k.error : "Copper needs KiCad 10 to design boards. It's free and takes a few minutes to install."),
+        h("p", {}, k.error ? k.error : "KiChow needs KiCad 10 to design boards. It's free and takes a few minutes to install."),
         h("div", { class: "actions" },
           h("a", { class: "button", href: "https://www.kicad.org/download/", target: "_blank", rel: "noopener noreferrer" }, "Get KiCad 10"),
           btn("Check again", refresh, { k: "kicad-again" }))));
@@ -155,7 +155,7 @@
     }
     var a = k.active || {}, many = (k.installs || []).length > 1, ten = kicadMajor() >= 10;
     if (many) {
-      out.push(h("p", { class: "muted" }, "More than one KiCad is installed. Pick the one Copper should use."));
+      out.push(h("p", { class: "muted" }, "More than one KiCad is installed. Pick the one KiChow should use."));
       out.push(h("div", { class: "list", role: "radiogroup", "aria-label": "KiCad version" }, k.installs.map(function (i) {
         var on = a.root === i.root;
         return h("label", { class: "row" },
@@ -171,12 +171,12 @@
             a.root ? h("div", { class: "path" }, a.root) : null), h("div", { class: "right" })),
         h("div", { class: "row" }, dot(a.kicad_cli ? "ok" : "warn", "!"),
           h("div", {}, h("div", { class: "title" }, "Command-line tools"),
-            h("div", { class: "sub" }, a.kicad_cli ? "kicad-cli is there, so Copper can run KiCad's own checks and exports." : "kicad-cli is missing. Reinstalling KiCad usually brings it back.")),
+            h("div", { class: "sub" }, a.kicad_cli ? "kicad-cli is there, so KiChow can run KiCad's own checks and exports." : "kicad-cli is missing. Reinstalling KiCad usually brings it back.")),
           h("div", { class: "right" }))));
     }
     if (kicadMajor() && kicadMajor() < 10) {
       out.push(h("div", { class: "note warn" }, h("span", { class: "t" }, "KiCad " + a.version + " can view and check designs, but not edit them"),
-        "Copper needs KiCad 10 to change schematics and boards. Install KiCad 10 next to it (KiCad " + a.version + " stays as it is), then press Check again. Your current settings can come along in the next step. ",
+        "KiChow needs KiCad 10 to change schematics and boards. Install KiCad 10 next to it (KiCad " + a.version + " stays as it is), then press Check again. Your current settings can come along in the next step. ",
         h("a", { href: "https://www.kicad.org/download/", target: "_blank", rel: "noopener noreferrer" }, "kicad.org/download")));
     }
     if ((k.running || []).length) out.push(h("div", { class: "note warn" }, h("span", { class: "t" }, "KiCad is open"),
@@ -198,9 +198,9 @@
     var items = p.items || [], can = items.filter(function (i) { return i.state === "importable"; });
     can.forEach(function (it) { if (!(it.id in picks)) picks[it.id] = !!(p.defaults || {})[it.id]; });
     if (p.same_version || !p.source || p.source === p.target) {
-      $("import-lede").textContent = "Copper found your KiCad " + p.target + " settings and uses them as they are. A few extras can still be set up below.";
+      $("import-lede").textContent = "KiChow found your KiCad " + p.target + " settings and uses them as they are. A few extras can still be set up below.";
     } else {
-      $("import-lede").textContent = "Copper found your KiCad " + p.source + " settings. Tick what you want in KiCad " + p.target +
+      $("import-lede").textContent = "KiChow found your KiCad " + p.source + " settings. Tick what you want in KiCad " + p.target +
         ". Every file is backed up first and one click puts it all back. Your KiCad " + p.source + " files are only read.";
     }
     if ((p.sources || []).length > 1) {
@@ -218,11 +218,11 @@
         h("div", { class: "sub" }, (it.id === "design_defaults" ? it.found : cap(it.found)) + (it.state === "in-use" ? ". Already in use." : "")),
         it.state === "blocked" ? h("div", { class: "act" }, cap(it.blocked))
           : (c && it.action ? h("div", { class: "act" }, cap(it.action),
-              h("span", { class: "kind" }, it.modifies_kicad ? " · changes KiCad's settings" : " · kept in Copper's folder")) : null));
+              h("span", { class: "kind" }, it.modifies_kicad ? " · changes KiCad's settings" : " · kept in KiChow's folder")) : null));
       return h(c ? "label" : "div", { class: "row" }, lead, body, h("div", { class: "right" }));
     });
     if (rows.length) out.push(h("div", { class: "list" }, rows));
-    else out.push(h("p", { class: "muted" }, "No KiCad settings were found to bring along. That's fine: Copper sets up what it needs as it goes."));
+    else out.push(h("p", { class: "muted" }, "No KiCad settings were found to bring along. That's fine: KiChow sets up what it needs as it goes."));
     (p.warnings || []).forEach(function (w) { out.push(h("div", { class: "note" }, rich(w))); });
     if (busy["import"]) out.push(working("Copying and backing up…", "import"));
     out.push(noteEl(notes["import"]));
@@ -277,7 +277,7 @@
     var running = !!busy.apps;
     if (!apps.some(function (a) { return a.state !== "not-found"; })) {
       out.push(h("div", { class: "panel warn" }, h("h3", {}, "No AI app found on this computer"),
-        h("p", {}, "Copper works with Claude Desktop, Claude Code, OpenAI Codex, Cursor, VS Code, Windsurf, Zed, Gemini CLI and GitHub Copilot CLI. Install one, then press Check again. Or tick one below to prepare its settings now."),
+        h("p", {}, "KiChow works with Claude Desktop, Claude Code, OpenAI Codex, Cursor, VS Code, Windsurf, Zed, Gemini CLI and GitHub Copilot CLI. Install one, then press Check again. Or tick one below to prepare its settings now."),
         h("div", { class: "actions" }, btn("Check again", function () { appPicks = null; refresh(); }, { k: "apps-again" }))));
     }
     if (shown.length) out.push(h("div", { class: "list" }, shown.map(function (a) {
@@ -297,7 +297,7 @@
         h("div", { class: "right" },
           con && !a.via_plugin && !running ? btn("Disconnect", function () { disconnect(a.id); }, { cls: "link", k: "dis-" + a.id }) : null));
     })));
-    if (running) out.push(working(typeof busy.apps === "string" ? busy.apps : "Connecting, then starting Copper the way each app will…", "apps"));
+    if (running) out.push(working(typeof busy.apps === "string" ? busy.apps : "Connecting, then starting KiChow the way each app will…", "apps"));
     out.push(noteEl(notes.apps));
     if (missing.length) {
       var none = missing.length === apps.length;
@@ -330,19 +330,19 @@
         var bad = (res.verify || []).filter(function (v) { return !v.ok; }), errs = (res.changes || []).filter(function (c) { return c.action === "error"; });
         appPicks = null;
         (res.verify || []).forEach(function (v) { if (v.ok) tested[v.client] = v.detail; else delete tested[v.client]; });
-        if (errs.length) notes.apps = { cls: "bad", title: "Some settings files could not be written", text: errs.map(function (c) { return c.client + ": " + (c.detail || c.path); }).join(" · "), fix: "copper doctor" };
-        else if (bad.length) notes.apps = { cls: "bad", title: "Registered, but Copper does not start for " + bad.map(function (v) { return v.name; }).join(", "),
-                                            text: bad.map(function (v) { return v.stage + ": " + v.detail; }).join(" · "), fix: "copper doctor" };
+        if (errs.length) notes.apps = { cls: "bad", title: "Some settings files could not be written", text: errs.map(function (c) { return c.client + ": " + (c.detail || c.path); }).join(" · "), fix: "kichow doctor" };
+        else if (bad.length) notes.apps = { cls: "bad", title: "Registered, but KiChow does not start for " + bad.map(function (v) { return v.name; }).join(", "),
+                                            text: bad.map(function (v) { return v.stage + ": " + v.detail; }).join(" · "), fix: "kichow doctor" };
         else {
           var names = (res.verify || []).map(function (v) { return v.name; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
-          notes.apps = { cls: "ok", title: "Connected and tested: " + names.join(", ") + ".", text: "Each app picks Copper up the next time it starts." };
+          notes.apps = { cls: "ok", title: "Connected and tested: " + names.join(", ") + ".", text: "Each app picks KiChow up the next time it starts." };
         }
       });
     }).catch(fail("apps"));
   }
   function disconnect(id) {
     api("POST", "/api/apps/disconnect", { ids: [id] }).then(function (r) { S = r.state; appPicks = null; delete tested[id];
-      notes.apps = { cls: "", text: "Disconnected. The backup of the original settings file (*.copper-backup) is kept." }; render(); }).catch(fail("apps"));
+      notes.apps = { cls: "", text: "Disconnected. The backup of the original settings file (*.kichow-backup) is kept." }; render(); }).catch(fail("apps"));
   }
   function verifyApps() {
     notes.apps = null;
@@ -353,8 +353,8 @@
         rows.forEach(function (a) { if (a.checked && a.state === "connected") tested[a.id] = a.detail; });
         var bad = rows.filter(function (a) { return a.state === "broken"; });
         notes.apps = !rows.length ? { cls: "", text: "No app is connected yet." }
-          : bad.length ? { cls: "bad", title: "Not working yet", text: bad.map(function (a) { return a.name + ": " + a.detail; }).join(" · "), fix: "copper doctor" }
-          : { cls: "ok", title: "All connected apps start Copper correctly." };
+          : bad.length ? { cls: "bad", title: "Not working yet", text: bad.map(function (a) { return a.name + ": " + a.detail; }).join(" · "), fix: "kichow doctor" }
+          : { cls: "ok", title: "All connected apps start KiChow correctly." };
       });
     }).catch(fail("apps"));
   }
@@ -364,7 +364,7 @@
     var g = S.github || {}, out = [];
     out.push(h("div", { class: "list" }, h("div", { class: "row" }, dot(g.linked ? "ok" : "", g.linked ? "✓" : "–"),
       h("div", {}, h("div", { class: "title" }, g.linked ? "Linked" + (g.user ? " as " + g.user : "") : "Not linked"),
-        h("div", { class: "sub" }, g.linked ? rich(g.detail) : g.how === "gh" ? "Your GitHub CLI is signed in. Copper can use that login."
+        h("div", { class: "sub" }, g.linked ? rich(g.detail) : g.how === "gh" ? "Your GitHub CLI is signed in. KiChow can use that login."
           : g.how === "none" ? ["Install the ", h("a", { href: "https://cli.github.com/", target: "_blank", rel: "noopener noreferrer" }, "GitHub CLI"),
                                  ", run ", h("code", {}, "gh auth login"), " in a terminal, then press Check again."]
           : rich(g.explain || ""))),
@@ -372,13 +372,13 @@
         api("POST", "/api/github/unlink", {}).then(function (r) { S = r.state; notes.github = { cls: "", text: r.result.note || "Unlinked." }; render(); }).catch(fail("github")); }, { cls: "link", k: "gh-unlink" }) : null))));
     if (ghCode && busy.github) {
       out.push(h("div", { class: "panel" }, h("h3", {}, "Type this code on GitHub"), h("div", { class: "code-big", "aria-label": "Sign-in code" }, ghCode.user_code),
-        h("p", {}, h("a", { href: ghCode.verification_uri, target: "_blank", rel: "noopener noreferrer" }, ghCode.verification_uri), " · Copper never sees your GitHub password."),
+        h("p", {}, h("a", { href: ghCode.verification_uri, target: "_blank", rel: "noopener noreferrer" }, ghCode.verification_uri), " · KiChow never sees your GitHub password."),
         h("div", { class: "actions" }, btn("Cancel", function () { api("POST", "/api/github/cancel", {}); }, { k: "gh-cancel" }))));
     } else if (busy.github) out.push(working("Contacting GitHub…", "github"));
     if (!g.linked && g.how === "none") out.push(h("details", { open: !!document.querySelector("#github-body details[open]") },
       h("summary", {}, "Signing in without the GitHub CLI"),
-      h("div", { class: "inner" }, h("p", { class: "muted" }, "That needs a GitHub OAuth app id, which this build of Copper doesn't include. If your organisation has one, set ",
-        h("code", {}, "COPPER_GITHUB_CLIENT_ID"), " and run ", h("code", {}, "copper setup"), " again."))));
+      h("div", { class: "inner" }, h("p", { class: "muted" }, "That needs a GitHub OAuth app id, which this build of KiChow doesn't include. If your organisation has one, set ",
+        h("code", {}, "COPPER_GITHUB_CLIENT_ID"), " and run ", h("code", {}, "kichow setup"), " again."))));
     if (!g.linked && g.how === "gh-login") out.push(h("div", { class: "note" }, "Run ", h("code", {}, "gh auth login"), " in a terminal (it signs you in on github.com), then press Check again."));
     out.push(noteEl(notes.github));
     fill("github-body", out);
@@ -404,7 +404,7 @@
       h("div", { class: "right" }))));
     if (busy.router) out.push(working(typeof busy.router === "string" ? busy.router : "Downloading…", "router"));
     out.push(noteEl(notes.router));
-    if (!f.ok && !busy.router && !notes.router) out.push(h("p", { class: "muted legend" }, "Skipping is fine. Nothing else in Copper needs it."));
+    if (!f.ok && !busy.router && !notes.router) out.push(h("p", { class: "muted legend" }, "Skipping is fine. Nothing else in KiChow needs it."));
     fill("router-body", out);
     var later = btn(f.ok ? "Continue" : "Later", next, { cls: f.ok ? "primary" : "", k: "router-next", disabled: !!busy.router });
     var dl = f.ok ? null : btn("Download now", function () {
@@ -417,9 +417,9 @@
   // ── 06 test ────────────────────────────────────────────────────────────
   function renderTest() {
     var out = [];
-    if (busy.test) out.push(working(typeof busy.test === "string" ? busy.test : "Starting Copper…", "test"));
+    if (busy.test) out.push(working(typeof busy.test === "string" ? busy.test : "Starting KiChow…", "test"));
     if (testResult) {
-      out.push(h("div", { class: "term", role: "group", "aria-label": "Copper's answer" },
+      out.push(h("div", { class: "term", role: "group", "aria-label": "KiChow's answer" },
         h("div", {}, h("span", { class: "p" }, "$ "), "copper_status"),
         h("div", { class: "ok" }, testResult.detail),
         testResult.reply ? h("div", { class: "dim" }, testResult.reply) : null));
@@ -436,7 +436,7 @@
     api("POST", "/api/test", {}).then(function (r) {
       job("test", r.job, function (res) {
         var reply = (res.reply || "").split(/\r?\n/).filter(function (l) { l = l.trim(); return l && l[0] !== "{" && l[0] !== "["; }).slice(0, 2).join("  ");
-        testResult = { detail: "Copper " + res.detail, reply: reply.length > 220 ? reply.slice(0, 217) + "…" : reply };
+        testResult = { detail: "KiChow " + res.detail, reply: reply.length > 220 ? reply.slice(0, 217) + "…" : reply };
       });
     }).catch(fail("test"));
   }
@@ -452,9 +452,9 @@
         notes.done && !copied ? noteEl(notes.done) : null)));
     var items = [];
     if (S.kicad && S.kicad.found && S.kicad.active) items.push(["ok", "KiCad " + S.kicad.active.version, kicadMajor() >= 10 ? "Ready." : "View and check only. Install KiCad 10 to edit."]);
-    con.forEach(function (a) { items.push(["ok", a.name, a.restart || "Restart it to load Copper."]); });
-    if (!con.length) items.push(["warn", "No AI app connected", "Run `copper link` when you have one."]);
-    if (testResult) items.push(["ok", "Test call", cap(testResult.detail.replace(/^Copper /, "")) + "."]);
+    con.forEach(function (a) { items.push(["ok", a.name, a.restart || "Restart it to load KiChow."]); });
+    if (!con.length) items.push(["warn", "No AI app connected", "Run `kichow link` when you have one."]);
+    if (testResult) items.push(["ok", "Test call", cap(testResult.detail.replace(/^KiChow /, "")) + "."]);
     items.push([S.freerouting && S.freerouting.ok ? "ok" : "", "Autorouter", S.freerouting && S.freerouting.ok ? "Installed." : "Downloads the first time it's needed."]);
     out.push(h("ul", { class: "checks", "aria-label": "Summary" }, items.map(function (it) {
       return h("li", {}, dot(it[0], it[0] === "warn" ? "!" : "–"), h("span", {}, h("b", {}, it[1]), " ", h("span", { class: "d" }, rich(it[2]))));
@@ -468,7 +468,7 @@
       var m = $("main"); m.textContent = "";
       m.appendChild(h("section", { class: "step closed" },
         h("h2", { tabindex: "-1" }, "You can close this tab"),
-        h("p", { class: "lede" }, "Copper keeps running inside your AI apps. Open this page again any time with ", h("code", {}, "copper setup"), ".")));
+        h("p", { class: "lede" }, "KiChow keeps running inside your AI apps. Open this page again any time with ", h("code", {}, "kichow setup"), ".")));
       $("bar").style.setProperty("width", "100%"); $("where").textContent = "";
       document.querySelector(".steps").style.visibility = "hidden";   // nothing left to go back to
       var hd = m.querySelector("h2"); if (hd) hd.focus({ preventScroll: true });

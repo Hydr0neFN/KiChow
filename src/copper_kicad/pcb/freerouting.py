@@ -1,19 +1,19 @@
 """On-demand Freerouting + Java runtime management.
 
-The tools folder is ``$COPPER_HOME/tools`` (default ``~/.copper/tools``). When COPPER_HOME points
-somewhere else and has no install yet, an install already in the shared ``~/.copper/tools`` is used
-as it is (read-only) instead of downloading ~120 MB again.
+The tools folder is ``$COPPER_HOME/tools`` (default ``~/.kichow/tools``). When it has no install yet, an
+install in a shared folder is used as it is (read-only) instead of downloading ~120 MB again: the default
+folder when COPPER_HOME points somewhere else, then ``~/.copper/tools`` of the original program (old name).
 
 Freerouting 2.2.x needs Java 25+. We use, in order:
   1. ``COPPER_JAVA`` (path to a java executable),
   2. a Temurin JRE previously downloaded into ``$COPPER_HOME/tools/jre-<major>``,
-  3. the same in the shared ``~/.copper/tools``,
+  3. the same in a shared folder,
   4. a ``java`` on PATH if new enough,
   5. otherwise download Temurin JRE from the Adoptium API (sha256 verified).
 
 The Freerouting jar is pinned (``FREEROUTING_VERSION``, override with
 ``COPPER_FREEROUTING_VERSION`` or point ``COPPER_FREEROUTING_JAR`` at a jar)
-and downloaded from GitHub releases into ``$COPPER_HOME/tools`` (the shared folder's jar is used
+and downloaded from GitHub releases into ``$COPPER_HOME/tools`` (a shared folder's jar is used
 when it is already there).
 """
 from __future__ import annotations
@@ -30,6 +30,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -39,19 +40,21 @@ from ..mcp.registry import ToolError
 # (2.1.0 had CLI bugs, 2.4.x is much slower).
 FREEROUTING_VERSION = os.environ.get("COPPER_FREEROUTING_VERSION", "2.2.3")
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
-UA = {"User-Agent": "copper-kicad (+https://github.com/claynicholson/copper-kicad-mcp)"}
+UA = {"User-Agent": "kichow (+https://github.com/Hydr0neFN/KiChow)"}
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 def tools_dir() -> Path:
-    d = Path(os.environ.get("COPPER_HOME", Path.home() / ".copper")) / "tools"
+    d = Path(os.environ.get("COPPER_HOME", Path.home() / ".kichow")) / "tools"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def _shared_tools() -> Path:
-    """The default tools folder, used as a read-only fallback when COPPER_HOME points elsewhere."""
-    return Path.home() / ".copper" / "tools"
+def shared_tools() -> list[Path]:
+    """Folders that are only read, for an install that is already there: the default one (COPPER_HOME can
+    point elsewhere) and the one of the original program, which uses the same router and Java."""
+    home = Path.home()
+    return [home / ".kichow" / "tools", home / ".copper" / "tools"]  # old name: Copper for KiCad
 
 
 def _os_arch() -> tuple[str, str]:
@@ -83,7 +86,15 @@ def _find_java_in(d: Path) -> Path | None:
 
 
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
-    tmp = dest.with_suffix(dest.suffix + ".part")
+    # a temporary file of its own: two processes (two AI apps, or one app and the shell) can download the same file
+    tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:12]}.part")
+    for old in dest.parent.glob(f"{dest.name}*.part"):
+        # left behind by a process that was killed: a running download writes at least once per timeout (60 s)
+        try:
+            if time.time() - old.stat().st_mtime > 300:
+                old.unlink()
+        except OSError:
+            pass
     req = urllib.request.Request(url, headers=UA)
     h = hashlib.sha256()
     try:
@@ -100,14 +111,21 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
                 if progress and total and time.time() - last > 1:
                     last = time.time()
                     progress(got / total, f"downloading {label} {got >> 20}/{total >> 20} MB")
+        if got < total:
+            raise OSError(f"the connection closed after {got} of {total} bytes")
+        if sha256 and h.hexdigest().lower() != sha256.lower():
+            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
+        try:
+            os.replace(tmp, dest)
+        except OSError:
+            # Windows: another process was first and its Java has the file open. It is the same file.
+            if not (dest.is_file() and dest.stat().st_size == got):
+                raise
     except OSError as e:
-        tmp.unlink(missing_ok=True)
         raise ToolError(f"download failed for {label or url}: {e}", code="DOWNLOAD_FAILED",
                         fix="check the network connection (or set COPPER_JAVA / COPPER_FREEROUTING_JAR to local files) and retry")
-    if sha256 and h.hexdigest().lower() != sha256.lower():
+    finally:
         tmp.unlink(missing_ok=True)
-        raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
-    os.replace(tmp, dest)
 
 
 def _get_json(url: str):
@@ -120,14 +138,9 @@ def find_java() -> Path | None:
     env = os.environ.get("COPPER_JAVA")
     if env and Path(env).exists():
         return Path(env)
-    local = tools_dir() / f"jre-{JAVA_MAJOR}"
-    if local.is_dir():
-        j = _find_java_in(local)
-        if j:
-            return j
-    shared = _shared_tools() / f"jre-{JAVA_MAJOR}"
-    if shared.is_dir() and shared != local:
-        j = _find_java_in(shared)
+    for d in (tools_dir(), *shared_tools()):
+        jre = d / f"jre-{JAVA_MAJOR}"
+        j = _find_java_in(jre) if jre.is_dir() else None
         if j:
             return j
     w = shutil.which("java")
@@ -162,9 +175,14 @@ def ensure_java(progress=None) -> Path:
             with tarfile.open(arc) as t:
                 t.extractall(out)  # trusted source (Adoptium, sha256-checked)
         dest = tools_dir() / f"jre-{JAVA_MAJOR}"
-        if dest.exists():
+        # another process can have finished first: its runtime stays, a router may already run on it
+        if not (dest.is_dir() and _find_java_in(dest)):
             shutil.rmtree(dest, ignore_errors=True)
-        os.replace(out, dest)
+            try:
+                os.replace(out, dest)
+            except OSError:
+                if not (dest.is_dir() and _find_java_in(dest)):
+                    raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
     j = _find_java_in(dest)
@@ -181,8 +199,7 @@ def jar_path() -> Path:
     if env:
         return Path(env)
     p = tools_dir() / f"freerouting-{FREEROUTING_VERSION}.jar"
-    alt = _shared_tools() / p.name
-    return alt if not _jar_ok(p) and _jar_ok(alt) else p
+    return next((j for j in (p, *(d / p.name for d in shared_tools())) if _jar_ok(j)), p)
 
 
 def _jar_ok(p: Path) -> bool:

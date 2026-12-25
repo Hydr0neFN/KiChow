@@ -1,4 +1,4 @@
-kicad-intent-mcp
+KiChow
 Copyright 2026 Hydr0neFN (https://github.com/Hydr0neFN)
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -10,7 +10,8 @@ its text is in LICENSES/MIT-copper-kicad-mcp.txt and stays in force for it.
 
 The additions and changes by Hydr0neFN are the design intent layer, the second
 look, and the readability and silkscreen rules listed in CHANGELOG.md under
-"kicad-intent-mcp". The git history shows every changed line.
+"KiChow 1.2.0". The git history shows every changed line. Until version 1.1.1
+this project had the name kicad-intent-mcp.
 
 Third-party data in this repository (the Apache License above does not relabel
 it):

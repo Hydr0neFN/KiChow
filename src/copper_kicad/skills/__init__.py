@@ -1,4 +1,4 @@
-"""Copper's agent skills (``<name>/SKILL.md``, plain markdown), shipped three ways: as
+"""KiChow's agent skills (``<name>/SKILL.md``, plain markdown), shipped three ways: as
 plugin skills for the clients that support them (copied into ``plugin/skills`` at build
 time), as MCP prompts, and readable here for any other consumer.
 

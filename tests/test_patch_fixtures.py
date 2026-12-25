@@ -42,7 +42,7 @@ if _BASE:
 TMP = Path(tempfile.mkdtemp(prefix="copper-test-patch-", dir=_BASE))
 for _k, _d in (("COPPER_HOME", "home"), ("COPPER_CONFIG_HOME_OVERRIDE", "cfg"), ("KICAD_CONFIG_HOME", "kicad-config")):
     (TMP / _d).mkdir()
-    os.environ[_k] = str(TMP / _d)             # no real ~/.copper, credential store or KiCad config
+    os.environ[_k] = str(TMP / _d)             # no real ~/.kichow, credential store or KiCad config
 os.environ["COPPER_HOME"] = str(TMP / "home")        # spelled out: test_install.py checks every module for it
 
 from copper_kicad import project as P  # noqa: E402

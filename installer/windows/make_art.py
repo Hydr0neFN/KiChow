@@ -1,4 +1,4 @@
-"""Draw the Windows installer's side panel and header from a real Copper board.
+"""Draw the Windows installer's side panel and header from a real KiChow board.
 
     python installer/windows/make_art.py                        # draw from the committed geometry
     python installer/windows/make_art.py --board macropad-rp2040.kicad_pcb   # re-extract the geometry first
@@ -7,7 +7,7 @@
 Writes installer/windows/assets/welcome.bmp (164 x 314, MUI2 welcome/finish panel) and header.bmp (150 x 57,
 MUI2 page header), both 24-bit BMP. Deterministic: Pillow only, no design tools.
 
-The art is the RP2040 Macropad (one of the boards made with Copper, see the README) drawn flat from its own
+The art is the RP2040 Macropad (one of the boards made with KiChow, see the README) drawn flat from its own
 .kicad_pcb: board outline, front and back copper tracks, pads, vias and holes, in copper lines on light paper.
 There is no text, logo or numbering in either image; NSIS draws the page text next to them.
 The geometry is kept in assets/board-art.json so the art can be redrawn without the board file.

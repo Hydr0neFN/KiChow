@@ -46,7 +46,7 @@ function copy(from, to) {
 fs.rmSync(path.join(here, 'py'), { recursive: true, force: true });
 copy(src, dst);
 fs.writeFileSync(path.join(here, 'py', 'VERSION'), pkg.version + '\n');
-// Copper's MIT text must travel with the code (NOTICE says where it is), not only our own LICENSE.
+// KiChow's MIT text must travel with the code (NOTICE says where it is), not only our own LICENSE.
 for (const f of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(repo, f), path.join(here, f));
 fs.rmSync(path.join(here, 'LICENSES'), { recursive: true, force: true });
 fs.mkdirSync(path.join(here, 'LICENSES'));

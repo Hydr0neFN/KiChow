@@ -1,6 +1,6 @@
 """parts_search · parts_get · parts_import · parts_source_bom · parts_alternatives
 
-Parts come from *providers* (parts/providers): the project's Copper config lists which ones are active
+Parts come from *providers* (parts/providers): the project's KiChow config lists which ones are active
 and in what order (``parts.providers``), and every tool takes an optional ``provider=`` to ask one
 directly. Out of the box the only active provider is ``lcsc`` — LCSC parts for JLCPCB assembly, JLC
 *Basic* parts first (no setup fee), then *Preferred*, then *Extended* (~$3 feeder setup per unique part).

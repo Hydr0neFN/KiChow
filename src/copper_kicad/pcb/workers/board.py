@@ -32,7 +32,7 @@ except Exception as _e:  # noqa: BLE001
 
 # Before any board is loaded: never show wx dialogs (pcbnew reports e.g. a missing font through wxLog, which
 # pops up a MODAL dialog in a headless worker and blocks LoadBoard until the server kills the worker), and
-# refuse to run when this pcbnew belongs to another KiCad series than the kicad-cli Copper uses.
+# refuse to run when this pcbnew belongs to another KiCad series than the kicad-cli KiChow uses.
 try:
     import _kiguard
     _kiguard.start(P, MARK)
@@ -2677,14 +2677,13 @@ def neck_widths(b, clearance):
 def op_export_dsn(b, a, ctx):
     path = a["path"]
     # (near) zero-length segments (healing stubs, SES artefacts) become repeated path points in the DSN,
-    # which crash Freerouting 2.2 (NullPointerException in the autorouter) and stop it after pass 1
-    zero = 0
-    for t in list(b.GetTracks()):
-        if t.GetClass() == "PCB_TRACK" and (t.GetEnd() - t.GetStart()).EuclideanNorm() < 5000:   # < 5 µm
-            b.Delete(t)
-            zero += 1
-    if zero:
-        ctx["modified"] = True
+    # which crash Freerouting 2.2 (NullPointerException in the autorouter) and stop it after pass 1. They are off
+    # the board for the export only: what was there before this call stays
+    tiny = [t for t in b.GetTracks()
+            if t.GetClass() == "PCB_TRACK" and (t.GetEnd() - t.GetStart()).EuclideanNorm() < 5000]   # < 5 µm
+    for t in tiny:
+        b.Remove(t)
+        t.thisown = False     # Python must never delete a removed item (see copper_ext._take_off)
     # existing tracks/vias go out as (type fix): Freerouting routes around them and its session holds
     # only the NEW wiring, so an import never duplicates (or re-sizes) what is already on the board
     relock = []
@@ -2698,6 +2697,8 @@ def op_export_dsn(b, a, ctx):
     finally:
         for t in relock:
             t.SetLocked(False)
+        for t in tiny:
+            b.Add(t)
     if not ok or not os.path.exists(path):
         raise WorkerError("Specctra DSN export failed (does the board have a closed Edge.Cuts outline?)",
                           "DSN_EXPORT_FAILED", "pcb_setup(width=..., height=...) to draw a closed outline, then retry")

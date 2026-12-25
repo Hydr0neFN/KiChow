@@ -126,7 +126,7 @@ def current(pr, source: str = "auto", wait: float = 0.0, progress=None) -> tuple
             if progress and n % 10 == 0:
                 try:
                     progress(min(0.99, (time.time() - t0) / wait),
-                             "waiting for the user to point (Copper Canvas or a KiCad selection)…")
+                             "waiting for the user to point (KiChow Canvas or a KiCad selection)…")
                 except Exception:  # noqa: BLE001
                     pass
             n += 1

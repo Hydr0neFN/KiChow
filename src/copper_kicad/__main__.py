@@ -1,4 +1,4 @@
-"""``python -m copper_kicad`` → the ``copper`` CLI (MCP server when stdin is a pipe).
+"""``python -m copper_kicad`` → the ``kichow`` CLI (MCP server when stdin is a pipe).
 
 Also runnable as a plain script (``python src/copper_kicad/__main__.py``), which
 is how an MCPB host may launch the bundle's ``entry_point`` when it does not use

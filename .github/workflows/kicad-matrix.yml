@@ -1,4 +1,4 @@
-# KiCad compatibility matrix for Copper.
+# KiCad compatibility matrix for KiChow.
 #
 # STATUS: runs on GitHub Actions since the repository went public. The first runs found Linux-only bugs (a
 # read-only file was replaced anyway, Claude Desktop seeded in the wrong place in demo mode) and that KiCad 10.0.8
@@ -16,7 +16,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "17 5 * * 1"   # weekly: KiCad point releases land without a Copper commit
+    - cron: "17 5 * * 1"   # weekly: KiCad point releases land without a KiChow commit
 
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
         tag: ["10.0", "10.0.6"]
         shard: ["1/4", "2/4", "3/4", "4/4"]
         include:
-          - tag: "9.0"         # view/verify only: `copper doctor` must say so and every edit must be refused
+          - tag: "9.0"         # view/verify only: `kichow doctor` must say so and every edit must be refused
             shard: "compat"
     continue-on-error: ${{ matrix.tag == '9.0' }}
     container:
@@ -83,7 +83,7 @@ jobs:
           install -d -o kicad -g kicad /tmp/kicad-config /tmp/copper-home /tmp/home
       - run: runuser -u kicad -- env HOME=/tmp/home kicad-cli version
       - name: Java for the router tests
-        # Copper downloads its Java from the Adoptium API. The shards do not: that API went offline on 2026-12-24
+        # KiChow downloads its Java from the Adoptium API. The shards do not: that API went offline on 2026-12-24
         # after a security incident, and eight downloads per run were a needless load on it anyway.
         # The job java-download checks the real download once a week.
         if: ${{ matrix.tag != '9.0' }}

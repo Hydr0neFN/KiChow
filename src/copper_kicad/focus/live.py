@@ -6,7 +6,7 @@ box: whatever it selected (footprints, pads, tracks, vias, zones) becomes
 refs / pins / nets, and the union of their positions becomes ``box_mm``.
 
 KiCad 9/10 expose **no schematic IPC**: a schematic selection cannot be read —
-use the Copper Canvas for schematics.
+use the KiChow Canvas for schematics.
 
     available() -> {'available': bool, 'hint': str | None, ...}
     selection(pr) -> focus dict | None      (None = nothing selected)   raises ToolError when the API is off
@@ -21,10 +21,10 @@ from . import resolver as R
 from . import scene as S
 from . import store
 
-FIX = ("1) KiCad ▸ Preferences ▸ Plugins ▸ tick 'Enable KiCad API' (or run `copper kicad-api enable` while KiCad is "
-       "closed) and open the board in the PCB editor; 2) install the optional package into Copper's Python: "
-       "`pip install kicad-python`. Without it use the Copper Canvas: focus(action='open').")
-NO_SCH = "KiCad 9/10 have no schematic IPC API — a schematic selection cannot be read; point on the Copper Canvas instead"
+FIX = ("1) KiCad ▸ Preferences ▸ Plugins ▸ tick 'Enable KiCad API' (or run `kichow kicad-api enable` while KiCad is "
+       "closed) and open the board in the PCB editor; 2) install the optional package into KiChow's Python: "
+       "`pip install kicad-python`. Without it use the KiChow Canvas: focus(action='open').")
+NO_SCH = "KiCad 9/10 have no schematic IPC API — a schematic selection cannot be read; point on the KiChow Canvas instead"
 
 
 def available() -> dict:
@@ -133,7 +133,7 @@ def focus_from_selection(pr, sel: dict, board_name: str | None = None) -> dict |
     if res.get("missing"):
         f["missing"] = res["missing"]
     if board_name and board_name.lower() != pr.pcb.name.lower():
-        f["warning"] = (f"KiCad has '{board_name}' open but the active Copper project is '{pr.pcb.name}' — "
+        f["warning"] = (f"KiCad has '{board_name}' open but the active KiChow project is '{pr.pcb.name}' — "
                         f"project_open(path=…) the project that is open in KiCad")
     return f
 
@@ -153,5 +153,5 @@ def selection(pr) -> dict | None:
     except Exception as e:  # noqa: BLE001
         raise ToolError(f"could not read the KiCad selection: {type(e).__name__}: {e}", code="NO_LIVE_KICAD",
                         fix="open the board in KiCad's PCB editor (the API only answers while it is open), "
-                            "or point on the Copper Canvas: focus(action='open')")
+                            "or point on the KiChow Canvas: focus(action='open')")
     return focus_from_selection(pr, sel, name)

@@ -1,4 +1,4 @@
-"""Per-session credit meter: what Copper's own traffic costs the agent that drives it.
+"""Per-session credit meter: what KiChow's own traffic costs the agent that drives it.
 
 One :class:`Ledger` lives for the life of the server process. ``Server._call`` records every tool call
 AFTER the result was shaped for the wire, so the byte counts are what the client actually receives:
@@ -30,7 +30,7 @@ IMAGE_PX_PER_TOKEN = 750
 IMAGE_LONG_EDGE = 1568
 FLUSH_EVERY = 10
 KEEP_SESSIONS = 50
-HEADER = ("Copper tool traffic only (estimated tokens). Your AI bill also includes the assistant's own prompt, "
+HEADER = ("KiChow tool traffic only (estimated tokens). Your AI bill also includes the assistant's own prompt, "
           "its reasoning, and re-reading the conversation on every turn.")
 
 
@@ -162,7 +162,7 @@ class Ledger:
                 "est_tokens": est,
                 "reread_per_turn": est["catalogue"] + est["results"] + est["images"],
                 "top": [f"{k} {v.est_tokens()}" for k, v in top],
-                "note": "estimated tokens of Copper traffic only; copper_status(detail='credits') lists every tool"}
+                "note": "estimated tokens of KiChow traffic only; copper_status(detail='credits') lists every tool"}
 
     def table(self) -> dict:
         """Per-tool table, most expensive first."""
@@ -214,7 +214,7 @@ UNKNOWN = "(unknown tool)"
 
 def sessions_dir() -> Path:
     home = os.environ.get("COPPER_HOME")
-    return (Path(home) if home else Path.home() / ".copper") / "sessions"
+    return (Path(home) if home else Path.home() / ".kichow") / "sessions"
 
 
 def prune(d: Path, keep: int = KEEP_SESSIONS) -> None:
@@ -240,7 +240,7 @@ def reset() -> Ledger:
     return CURRENT
 
 
-# ── `python -m copper_kicad.mcp.ledger` / `copper credits` ─────────────────────
+# ── `python -m copper_kicad.mcp.ledger` / `kichow credits` ─────────────────────
 def report(last: int = 5) -> str:
     d = sessions_dir()
     files = sorted(d.glob("*.json"))[-max(1, last):] if d.is_dir() else []
@@ -270,7 +270,7 @@ def report(last: int = 5) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="copper credits", description="Estimated cost of Copper's tool traffic per session.")
+    ap = argparse.ArgumentParser(prog="kichow credits", description="Estimated cost of KiChow's tool traffic per session.")
     ap.add_argument("--last", type=int, default=5, help="how many recent sessions to print (default 5)")
     a = ap.parse_args(argv)
     print(report(a.last))

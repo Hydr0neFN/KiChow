@@ -134,5 +134,5 @@ def make(settings: dict):
         raise ValueError("second_look.key_env is missing: the NAME of the environment variable that holds the API key")
     key = (os.environ.get(env) or "").strip() if env else ""
     if env and not key:
-        raise ValueError(f"the environment variable {env} (second_look.key_env) is empty or not set for the Copper server")
+        raise ValueError(f"the environment variable {env} (second_look.key_env) is empty or not set for the KiChow server")
     return cls(url, settings.get("model"), key)

@@ -1,4 +1,4 @@
-"""Provenance stamp: every project Copper edits carries the text variable COPPER_MCP = <Copper version> in its
+"""Provenance stamp: every project KiChow edits carries the text variable COPPER_MCP = <KiChow version> in its
 .kicad_pro (project.stamp, called from registry.call_tool after a non-read-only tool changed a design file).
 
 Run:  "C:/Program Files/KiCad/10.0/bin/python.exe" tests/test_provenance.py

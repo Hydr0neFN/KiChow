@@ -1,9 +1,9 @@
 ---
 name: parts-sourcing
-description: Choose and lock real, orderable parts for a KiCad design with Copper — search the project's parts providers (LCSC/JLCPCB by default, a local catalogue file, generic KiCad parts, or third-party providers), check stock and price, find alternatives, import symbols/footprints, and make the BOM 100% sourced. Use when the user asks to pick parts, find a part number, reduce assembly cost, replace an unavailable part, or "make the BOM orderable".
+description: Choose and lock real, orderable parts for a KiCad design with KiChow — search the project's parts providers (LCSC/JLCPCB by default, a local catalogue file, generic KiCad parts, or third-party providers), check stock and price, find alternatives, import symbols/footprints, and make the BOM 100% sourced. Use when the user asks to pick parts, find a part number, reduce assembly cost, replace an unavailable part, or "make the BOM orderable".
 ---
 
-# Parts sourcing with Copper
+# Parts sourcing with KiChow
 
 Where parts come from is **configuration**. `copper_status` shows the active parts providers (in order) under
 `config`; every `parts_*` result says which `provider` answered, and every tool takes `provider=` to ask one directly.
@@ -13,11 +13,11 @@ Where parts come from is **configuration**. `copper_status` shows the active par
 | `lcsc` (default) | LCSC parts for JLCPCB assembly: offline Basic-parts table, live JLC stock, EasyEDA symbol/footprint/3D import |
 | `local` | the user's own catalogue file (CSV/JSON: MPN, value, package, KiCad symbol + footprint, any supplier numbers) — fully offline |
 | `kicad` | generic KiCad library parts: value + footprint only, no supplier lock |
-| third-party | loaded from a Python entry point or a path in the Copper config |
+| third-party | loaded from a Python entry point or a path in the KiChow config |
 
 Goal: every component carries the project's part-number field (shown as `part_field`; `LCSC` with the default
 provider) pointing at a part that can be bought or assembled **today** — plus the vendor-neutral `MPN` and
-`Manufacturer`, which Copper stamps whenever the provider knows them so the design can be re-sourced elsewhere.
+`Manufacturer`, which KiChow stamps whenever the provider knows them so the design can be re-sourced elsewhere.
 
 ## Workflow
 
@@ -37,7 +37,7 @@ provider) pointing at a part that can be bought or assembled **today** — plus 
 
 JLCPCB keeps a set of **Basic** parts permanently loaded on its pick-and-place feeders. They have no setup fee.
 Each *unique* **Extended** part adds a loading fee (about $3) per order; **Preferred** parts waive it on economic
-PCBA. Copper ranks Basic > Preferred > Extended, then by stock, then by price, and `parts_search(basic_only=true)`
+PCBA. KiChow ranks Basic > Preferred > Extended, then by stock, then by price, and `parts_search(basic_only=true)`
 restricts to Basic. JLC *assembly* stock and LCSC *retail* stock are different pools: `parts_get` labels both.
 `parts_alternatives(target="C…")` finds a Basic substitute for an Extended part.
 

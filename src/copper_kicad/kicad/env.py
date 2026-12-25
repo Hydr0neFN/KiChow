@@ -71,13 +71,13 @@ def _ver_key(v: str):
 def _cli_version(cli: Path) -> str:
     """Raw first line of ``kicad-cli version`` ("10.0.6", "10.99.0-3904-gabcdef12"); "" when it cannot run."""
     # Every kicad-cli run writes <config>/<major.minor>/kicad.json + kicad_common.json. Asking for the
-    # version must not do that to the user's settings: a config folder that Copper's probe created makes
+    # version must not do that to the user's settings: a config folder that KiChow's probe created makes
     # KiCad skip its own "import settings from a previous version" offer on first start, and re-saves a
     # kicad_common.json the user already has. So the probe gets a throw-away config root.
     import tempfile
     tmp = None
     try:
-        tmp = tempfile.mkdtemp(prefix="copper-kicad-probe-")
+        tmp = tempfile.mkdtemp(prefix="kichow-probe-")
         out = subprocess.run([str(cli), "version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
                              creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=tmp)).stdout.strip()
         return out.splitlines()[0].strip() if out else ""
@@ -211,7 +211,7 @@ def kicad() -> Install:
     lst = [i for i in installs() if i.cli]
     if not lst:
         raise ToolError("KiCad was not found on this computer.", code="KICAD_NOT_FOUND",
-                        fix="Install KiCad 10 from https://www.kicad.org/download/ (or set COPPER_KICAD_CLI to kicad-cli's path), then run `copper doctor`.")
+                        fix="Install KiCad 10 from https://www.kicad.org/download/ (or set COPPER_KICAD_CLI to kicad-cli's path), then run `kichow doctor`.")
     pin_cli = os.environ.get("COPPER_KICAD_CLI") or os.environ.get("KICAD_CLI") or ""
     pin = os.environ.get("COPPER_KICAD_VERSION") or ""
     allow = _truthy("COPPER_KICAD_ALLOW_PRERELEASE")
@@ -300,7 +300,7 @@ def documents_dir() -> Path:
     if os.environ.get("KICAD_DOCUMENTS_HOME"):
         return Path(os.environ["KICAD_DOCUMENTS_HOME"])
     if os.environ.get("COPPER_CONFIG_HOME_OVERRIDE"):
-        # the sandbox (tests, `copper setup --demo`): SHGetFolderPathW below ignores USERPROFILE and would
+        # the sandbox (tests, `kichow setup --demo`): SHGetFolderPathW below ignores USERPROFILE and would
         # name the real Documents folder
         return Path(os.environ["COPPER_CONFIG_HOME_OVERRIDE"]) / "Documents"
     if IS_WIN:
@@ -473,7 +473,7 @@ def _english_config() -> str | None:
         if cfg["system"].get("language") == "English":
             return None
         cfg["system"]["language"] = "English"
-        root = Path(tempfile.mkdtemp(prefix="copper-kicad-en-"))
+        root = Path(tempfile.mkdtemp(prefix="kichow-en-"))
     except OSError:
         return None
     try:
@@ -551,9 +551,9 @@ def summary() -> dict:
     try:
         act = kicad()
         d["active"] = act.to_dict()
-        # warnings only: informational notes stay in `copper doctor` so the status payload stays small
+        # warnings only: informational notes stay in `kichow doctor` so the status payload stays small
         adv = [{k: a[k] for k in ("id", "severity", "text")} for a in compat.advisories(act.ver) if a["severity"] == "warn"]
-        try:    # no network here: only what `copper doctor` already cached
+        try:    # no network here: only what `kichow doctor` already cached
             lat = compat.latest_release(cached_only=True)
             if lat and act.ver and not act.ver.prerelease and lat.t > act.ver.t:
                 adv.insert(0, {"id": "update-available", "severity": "info",

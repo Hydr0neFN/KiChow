@@ -1,6 +1,6 @@
-"""First-run onboarding in the browser: ``copper setup`` / ``copper setup --web``.
+"""First-run onboarding in the browser: ``kichow setup`` / ``kichow setup --web``.
 
-A local page in Copper's colours that walks through: KiCad found → what to bring along from it →
+A local page in KiChow's colours that walks through: KiCad found → what to bring along from it →
 AI clients to connect → GitHub (optional) → autorouter download → a real test call.
 
     serve(open_browser=True, port=0, idle_exit_s=600) -> int       blocking; returns an exit code
@@ -8,7 +8,7 @@ AI clients to connect → GitHub (optional) → autorouter download → a real t
 
 Lifetime: the server stops on **Done**, 5 s after the tab is closed (``/api/bye`` via ``sendBeacon``,
 cancelled by any later request, e.g. a reload), after ``idle_exit_s`` without any request, or after
-60 minutes. A second ``copper setup --web`` re-opens the browser on the running instance.
+60 minutes. A second ``kichow setup --web`` re-opens the browser on the running instance.
 
 Nothing here returns a secret: the GitHub routes return states, the account name and (during device
 sign-in) the short user code the user must type on github.com, never a token.
@@ -31,7 +31,7 @@ from . import clients
 STATIC = Path(__file__).with_name("static")
 HARD_CAP_S = 3600
 BYE_GRACE_S = 5
-EXAMPLE_PROMPT = "Use Copper to design a USB-C powered ESP32-C3 board with a status LED."
+EXAMPLE_PROMPT = "Use KiChow to design a USB-C powered ESP32-C3 board with a status LED."
 
 
 def page_html(nonce: str) -> bytes:
@@ -41,7 +41,7 @@ def page_html(nonce: str) -> bytes:
     page = (html.replace("/*__CSS__*/", css).replace("/*__JS__*/", js).replace("__NONCE__", nonce)
             .replace("__VERSION__", __version__).replace("__NAME__", DISPLAY_NAME)
             .replace("__ACCENT__", BRAND_ACCENT).replace("__BG__", BRAND_BG))
-    return invocation.cmds(page).encode("utf-8")      # through npx, hints read `npx -y copper-kicad setup`
+    return invocation.cmds(page).encode("utf-8")      # through npx, hints read `npx -y kichow setup`
 
 
 # ── single instance ───────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ def router_summary(fr: dict) -> str:
         return f"Freerouting {fr.get('version') or ''}{java} is ready.".replace("  ", " ")
     if fr.get("available"):
         mb = download_mb(fr)
-        return ("Not downloaded yet. Copper fetches it" + (f" (about {mb} MB)" if mb else "") +
+        return ("Not downloaded yet. KiChow fetches it" + (f" (about {mb} MB)" if mb else "") +
                 " the first time your AI routes a board.")
     return (fr.get("problem") or "Not installed") + "."
 
@@ -249,7 +249,7 @@ class Onboard:
         from ..link import apps
 
         def fn(job):
-            job.say("Starting Copper the way your AI app does…")
+            job.say("Starting KiChow the way your AI app does…")
             r = apps.test_call(self.launcher)
             if not r["ok"]:
                 raise RuntimeError(f"the test call failed at {r['stage']}: {r['detail']}")
@@ -403,18 +403,18 @@ def _message_box(text: str, title: str = DISPLAY_NAME):
 
 def serve(open_browser_: bool = True, port: int = 0, idle_exit_s: int = 600, launcher: str | None = None,
           out=None, windowless: bool = False) -> int:
-    """`copper setup --web`. Blocks until the page is done; prints (or shows) the URL."""
+    """`kichow setup --web`. Blocks until the page is done; prints (or shows) the URL."""
     out = out or sys.stdout
     live = running()
     if live:
-        print(f"Copper setup is already open:\n  {live['url']}", file=out, flush=True)
+        print(f"KiChow setup is already open:\n  {live['url']}", file=out, flush=True)
         if open_browser_:
             open_browser(live["url"])
         return 0
     try:
         app = Onboard(port, idle_exit_s, launcher)
     except OSError as e:
-        print(invocation.cmds(f"Copper setup could not open a local port ({e}). Use `copper setup --tty` instead."),
+        print(invocation.cmds(f"KiChow setup could not open a local port ({e}). Use `kichow setup --tty` instead."),
               file=sys.stderr)
         return 1
     app.start()
@@ -424,13 +424,13 @@ def serve(open_browser_: bool = True, port: int = 0, idle_exit_s: int = 600, lau
           "  (this window can stay in the background; it closes when you press Close setup on the page)",
           file=out, flush=True)
     if open_browser_ and not opened and windowless:
-        _message_box(f"Open this address in your browser to finish setting up Copper:\n\n{app.url}")
+        _message_box(f"Open this address in your browser to finish setting up KiChow:\n\n{app.url}")
     try:
         reason = app.wait()
     except KeyboardInterrupt:
         reason = "interrupted"
     finally:
         app.close()
-    print(invocation.cmds(f"Copper setup closed ({reason}). Run `copper setup` any time to open it again."),
+    print(invocation.cmds(f"KiChow setup closed ({reason}). Run `kichow setup` any time to open it again."),
           file=out, flush=True)
     return 0

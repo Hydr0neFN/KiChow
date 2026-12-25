@@ -5,7 +5,7 @@
     apply(choices, source=None)        do the chosen items; every changed file is backed up and journalled
     undo(run_id=None)                  put everything from the last (or a named) run back
     history()                          the journal
-    design_defaults()                  rules / net classes the user chose to adopt for new Copper projects
+    design_defaults()                  rules / net classes the user chose to adopt for new KiChow projects
 
 Items
     sym_libs, fp_libs   symbol / footprint library tables, including the user's own libraries
@@ -14,15 +14,15 @@ Items
     hotkeys             custom hotkeys (user.hotkeys)
     plugins             scripting / IPC plugins in Documents/KiCad/<version>
     other_settings      editor preferences (only while the new KiCad has no settings yet)
-    recent              recent projects → Copper's own recent list
-    design_defaults     design rules + net classes of a recent project → defaults for new Copper projects
+    recent              recent projects → KiChow's own recent list
+    design_defaults     design rules + net classes of a recent project → defaults for new KiChow projects
     api                 enable KiCad's IPC API
 
 Guarantees
-    * Nothing is done that was not chosen. ``defaults(plan, yes=True)`` (what ``copper setup --yes`` uses)
+    * Nothing is done that was not chosen. ``defaults(plan, yes=True)`` (what ``kichow setup --yes`` uses)
       selects only items that do not modify KiCad's own files.
     * A file that already exists is copied to ``$COPPER_HOME/kicad-import/backups/<run>/`` before it is
-      changed; a file Copper creates is recorded as created. ``undo`` restores the former and deletes the
+      changed; a file KiChow creates is recorded as created. ``undo`` restores the former and deletes the
       latter, and refuses to touch a file that was changed again afterwards (unless ``force``).
     * The source (the older KiCad version's settings) is only ever read.
     * KiCad rewrites its settings on exit, so items that change KiCad files are refused while KiCad runs.
@@ -101,7 +101,7 @@ def _table_ok(text: str, kind: str | None = None) -> bool:
 
 
 def _unreadable(table: Path) -> bool:
-    """The file is there and holds something, but it is not a library table Copper can read."""
+    """The file is there and holds something, but it is not a library table KiChow can read."""
     try:
         text = table.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -168,7 +168,7 @@ def scan(cfg: Path) -> dict:
     except OSError:
         files = []
     recent = _recent(cfg)
-    # `kicad-cli` (which Copper runs to find KiCad's version) creates <config>/<ver>/kicad.json and
+    # `kicad-cli` (which KiChow runs to find KiCad's version) creates <config>/<ver>/kicad.json and
     # kicad_common.json with defaults. Such a folder holds no settings of the user's yet: "fresh".
     fresh = not cfg.is_dir() or (set(files) <= _CLI_DEFAULTS and not themes)
     return {"version": cfg.name, "dir": str(cfg), "exists": cfg.is_dir(), "fresh": fresh,
@@ -222,7 +222,7 @@ def default_source(cfgs: list[dict], target: Path) -> str | None:
 
 
 def choose_install(version: str | None) -> dict:
-    """Remember which KiCad Copper should drive when several are installed (None = newest)."""
+    """Remember which KiCad KiChow should drive when several are installed (None = newest)."""
     if version:
         if not any((i.full_version or i.version).startswith(version) for i in env.installs()):
             raise ValueError(f"no installed KiCad matches '{version}'")
@@ -288,7 +288,7 @@ def plan(source: str | None = None) -> dict:
         items.append(it)
 
     if src is None:
-        # no KiCad settings anywhere: only the pieces Copper can create make sense
+        # no KiCad settings anywhere: only the pieces KiChow can create make sense
         for kind, label in (("sym", "Symbol libraries"), ("fp", "Footprint libraries")):
             add(Item(f"{kind}_libs", label, "importable" if env.installs() else "nothing",
                      "KiCad has no global library table yet", "create it from KiCad's defaults", True, True))
@@ -321,11 +321,11 @@ def plan(source: str | None = None) -> dict:
         found = _n(s["libs"], "library", "libraries") + (f", {len(s['custom'])} of your own ({_some(s['custom'])})" if s["custom"] else "")
         if s.get("unreadable") or t.get("unreadable"):
             bad = Path(src["dir"] if s.get("unreadable") else target) / f"{kind}-lib-table"
-            add(Item(f"{kind}_libs", label, "nothing", f"{bad} is not a library table Copper can read (damaged?)",
+            add(Item(f"{kind}_libs", label, "nothing", f"{bad} is not a library table KiChow can read (damaged?)",
                      "left alone; open KiCad's Manage Libraries dialog to repair it", False, True))
         elif same:
             if t["exists"] and t["libs"]:
-                add(Item(f"{kind}_libs", label, "in-use", found, "Copper reads KiCad's library tables directly",
+                add(Item(f"{kind}_libs", label, "in-use", found, "KiChow reads KiCad's library tables directly",
                          True, False, count=s["libs"], names=s["custom"]))
             else:
                 add(Item(f"{kind}_libs", label, "importable", "KiCad has no global library table yet",
@@ -366,7 +366,7 @@ def plan(source: str | None = None) -> dict:
                  "" if same or not new else f"copy {len(new)} to Documents/KiCad/{target.name}", True, True,
                  count=len(new), names=new))
 
-    # recent projects → Copper
+    # recent projects → KiChow
     rec = src["recent_existing"]
     try:
         from .. import project as P
@@ -377,8 +377,8 @@ def plan(source: str | None = None) -> dict:
     if src["recent"]:
         add(Item("recent", "Recent projects", "importable" if new else ("in-use" if rec else "nothing"),
                  f"{_n(len(src['recent']), 'recent project', 'recent projects')}, {len(rec)} still on disk",
-                 f"add {len(new)} to Copper's recent projects ({_some([Path(p).stem for p in new])})" if new else
-                 ("already in Copper's list" if rec else "none of them exists any more"), True, False,
+                 f"add {len(new)} to KiChow's recent projects ({_some([Path(p).stem for p in new])})" if new else
+                 ("already in KiChow's list" if rec else "none of them exists any more"), True, False,
                  count=len(new), names=new))
 
     # design rules / net classes
@@ -391,8 +391,8 @@ def plan(source: str | None = None) -> dict:
         add(Item("design_defaults", "Design rules and net classes", "in-use" if same_ds else "importable",
                  f"{Path(ds['project']).stem}: {_n(len(ncls), 'net class', 'net classes')} ({_some(ncls)})" +
                  (f", min clearance {ds['rules'].get('min_clearance')} mm" if "min_clearance" in ds["rules"] else ""),
-                 "already Copper's defaults" if same_ds else
-                 "use them as the defaults for new Copper projects",
+                 "already KiChow's defaults" if same_ds else
+                 "use them as the defaults for new KiChow projects",
                  False, False, count=len(ncls), names=[ds["project"]]))
 
     add(_api_item(tgt))
@@ -424,7 +424,7 @@ def _left_behind(cfgs: list[dict], target: Path, tgt: dict) -> list[dict]:
             bits.append(_n(len(new), "path variable", "path variables"))
         if bits:
             out.append({"version": c["version"], "summary": ", ".join(bits),
-                        "how": f"copper setup --from {c['version']}"})
+                        "how": f"kichow setup --from {c['version']}"})
     return out
 
 
@@ -432,7 +432,7 @@ def _api_item(tgt: dict) -> Item:
     if tgt["api"]:
         return Item("api", "KiCad IPC API", "in-use", "enabled", "", True, True)
     return Item("api", "KiCad IPC API", "importable", "disabled",
-                "enable it (lets Copper edit a board while it is open in KiCad)", True, True)
+                "enable it (lets KiChow edit a board while it is open in KiCad)", True, True)
 
 
 def _plan_dict(src, target, tgt, items, cfgs, also=None) -> dict:
@@ -446,7 +446,7 @@ def _plan_dict(src, target, tgt, items, cfgs, also=None) -> dict:
             "also": list(also or []),
             "warnings": [f"KiCad {a['version']} also has {a['summary']} that KiCad {target.name} does not have. "
                          f"Choose the KiCad {a['version']} settings (`{a['how']}`) to bring them along."
-                         for a in (also or [])] + ([f"KiCad {target.name} has no settings of its own yet. Once Copper imports anything, KiCad "
+                         for a in (also or [])] + ([f"KiCad {target.name} has no settings of its own yet. Once KiChow imports anything, KiCad "
                           "will not show its own 'Import settings from a previous version' dialog on first start, so "
                           "choose 'Editor preferences' as well to bring everything across."]
                          if src and tgt["fresh"] and src["version"] != target.name else [])}
@@ -687,7 +687,7 @@ def _merge_table(run: _Run, kind: str, src_dir: Path | None, target: Path, same:
         text = ""
     created = False
     if text.strip() and not _table_ok(text):
-        return {"error": f"{dst} is not a library table Copper can read; left alone "
+        return {"error": f"{dst} is not a library table KiChow can read; left alone "
                          "(open KiCad's Manage Libraries dialog to repair it)"}
     if not _libs_text(text):
         # no table yet, or one without a single library: start from KiCad's own default table
@@ -759,7 +759,7 @@ def _lib_spans(text: str) -> list[tuple[int, int, str, str]]:
 
 
 def _remove_libs(text: str, libs: list[dict]) -> tuple[str, int]:
-    """``text`` without the entries Copper added (same name *and* same uri: an entry the user has
+    """``text`` without the entries KiChow added (same name *and* same uri: an entry the user has
     re-pointed since is theirs now). Returns (new text, entries removed)."""
     want = {(x.get("name"), x.get("uri")) for x in libs}
     removed = 0
@@ -808,7 +808,7 @@ def apply(choices: dict[str, bool], source: str | None = None, dry_run: bool = F
     changed = [op["path"] for op in run.ops]
     return {"run": run.id if run.ops else None, "dry_run": dry_run, "source": pl["source"], "target": pl["target"],
             "results": results, "changed": changed,
-            "undo": "copper setup --undo" if run.ops and not dry_run else None}
+            "undo": "kichow setup --undo" if run.ops and not dry_run else None}
 
 
 def _do(run: _Run, iid: str, it: dict, src_dir: Path | None, target: Path, same: bool) -> dict:
@@ -890,7 +890,7 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
     touches_kicad = any(op.get("item") in KICAD_ITEMS for op in r["ops"])
     if running and touches_kicad and not force:
         return {"run": r["id"], "restored": [], "removed": [], "kept": [], "refused":
-                f"KiCad is running ({', '.join(running)}); close it first, then run `copper setup --undo` again"}
+                f"KiCad is running ({', '.join(running)}); close it first, then run `kichow setup --undo` again"}
     restored, removed, kept, notes = [], [], [], []
     virt: dict[str, str | None] = {}
     vjson: dict[str, dict] = {}        # what a JSON file holds after the key-level reverts so far (dry runs)
@@ -908,7 +908,7 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
                 st = P._state()
                 st["recent"] = [x for x in st.get("recent") or [] if x not in set(op.get("added") or [])]
                 P._save_state(st)
-            removed.append(f"{_n(len(op.get('added') or []), 'recent project', 'recent projects')} from Copper's list")
+            removed.append(f"{_n(len(op.get('added') or []), 'recent project', 'recent projects')} from KiChow's list")
             done(op)
             continue
         if op["kind"] == "json":
@@ -938,7 +938,7 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
                 else:
                     node.pop(leaf, None)
             if op.get("created") and not stale and not _leaves(d):
-                # Copper created this file and nothing but its own keys was ever in it: take the file away
+                # KiChow created this file and nothing but its own keys was ever in it: take the file away
                 # again (an empty settings folder left behind would make KiCad skip its first-start import)
                 if not dry_run:
                     p.unlink()
@@ -989,7 +989,7 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
             done(op)
             continue
         if op.get("sha") and cur != op["sha"] and not force and op.get("added_libs") and str(p) not in virt:
-            # KiCad or the user saved the table again: take out exactly the entries Copper added
+            # KiCad or the user saved the table again: take out exactly the entries KiChow added
             text = _raw(p)
             new, n = _remove_libs(text, op["added_libs"]) if _table_ok(text) else (text, 0)
             if n and _table_ok(new):
@@ -997,13 +997,13 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
                     _replace(p, new.encode("utf-8"))
                 restored.append(str(p))
                 left = len(op["added_libs"]) - n
-                notes.append(f"{p.name}: removed the {n} librar{'y' if n == 1 else 'ies'} Copper added and kept "
+                notes.append(f"{p.name}: removed the {n} librar{'y' if n == 1 else 'ies'} KiChow added and kept "
                              "your later changes" + (f"; {left} had been changed since and stay" if left else ""))
                 done(op)
                 continue
         if op.get("sha") and cur != op["sha"] and not force and not _resaved(p, op, vjson.get(str(p))):
             kept.append({"path": str(p), "why": "changed since the import (KiCad or you edited it); "
-                                               f"your original is at {op.get('backup') or 'n/a (Copper created the file)'}"})
+                                               f"your original is at {op.get('backup') or 'n/a (KiChow created the file)'}"})
             continue
         if op.get("created"):
             if not dry_run:
@@ -1050,8 +1050,8 @@ def _raw(p: Path) -> str:
 
 
 def _resaved(p: Path, op: dict, current: dict | None = None) -> bool:
-    """True when a JSON settings file differs from what Copper wrote only because KiCad saved it again:
-    every value Copper wrote is still there unchanged (KiCad adds its default keys on each save)."""
+    """True when a JSON settings file differs from what KiChow wrote only because KiCad saved it again:
+    every value KiChow wrote is still there unchanged (KiCad adds its default keys on each save)."""
     w = op.get("written")
     if not w or not Path(w).exists():
         return False

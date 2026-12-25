@@ -2,7 +2,7 @@
 
 **The model writes the heuristics, a deterministic algorithm routes, KiCad judges.**
 
-Copper never calls a language model. Whatever model drives Copper (any vendor, any size, or none)
+KiChow never calls a language model. Whatever model drives KiChow (any vendor, any size, or none)
 hands the router a *plan* — plain JSON: which nets go first, how wide, on which layers, along
 which corridor, which areas to stay out of. A pure-Python rip-up-and-reroute engine turns the plan
 into tracks and vias. Then KiCad's own DRC and ratsnest decide what counts as routed. With no plan

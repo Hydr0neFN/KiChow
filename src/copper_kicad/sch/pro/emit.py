@@ -222,7 +222,9 @@ def put_power(sch: Schematic, src, ref: str, value: str, q, orient: str):
 NOTE_SIZE = 1.27
 NOTES_ID = "~notes"                              # block id of the group that holds the sheet's design notes
 MACHINE_SLOT = 9
-MACHINE_LINE = "Layout: Copper sch_tidy - comments 1-2 and the frame notes are generated"
+MACHINE_LINE = "Layout: KiChow sch_tidy - comments 1-2 and the frame notes are generated"
+OLD_MACHINE_LINE = "Layout: Copper sch_tidy - comments 1-2 and the frame notes are generated"  # old name
+_MACHINE_LINES = (MACHINE_LINE, OLD_MACHINE_LINE)
 
 
 def add_note_lines(sch: Schematic, lines: list, at, pitch: float = 2.2) -> list:
@@ -360,12 +362,12 @@ def fill_title_block_v2(sch: Schematic, project_name: str, extra: dict | None, f
     # the engine's own line lives in comment 9, which the standard drawing sheet does not print (a title block
     # carries what the sheet is, not which tool arranged it); a sheet of an earlier version has it in comment 4
     old4 = get(4)
-    if old4 is not None and str(old4[2]) == MACHINE_LINE:
+    if old4 is not None and str(old4[2]) in _MACHINE_LINES:
         tb.remove(old4)
         if get(MACHINE_SLOT) is None:
             tb.append([Sym("comment"), MACHINE_SLOT, MACHINE_LINE])
     c4 = get(MACHINE_SLOT)
-    ours = c4 is not None and str(c4[2]) == MACHINE_LINE
+    ours = c4 is not None and str(c4[2]) in _MACHINE_LINES
     wrote = False
     for n, text in ((1, function), (2, rails)):
         cur = get(n)

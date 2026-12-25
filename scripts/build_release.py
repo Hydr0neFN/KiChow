@@ -1,17 +1,15 @@
-"""Build every Copper release artifact from one source tree.
+"""Build every KiChow release artifact from one source tree.
 
-    python scripts/build_release.py [--skip-installer] [--skip-mcpb] [--skip-npm] [--skip-video] [--validate-mcpb]
+    python scripts/build_release.py [--skip-installer] [--skip-mcpb] [--skip-npm] [--validate-mcpb]
     python scripts/build_release.py --check      # exit 1 if dist/ is stale vs src/ (CI gate)
     python scripts/build_release.py --after-signing   # re-record Setup.exe's digest after Authenticode signing
 
 Outputs (dist/):
-  copper_kicad-<v>-py3-none-any.whl, copper_kicad-<v>.tar.gz   GitHub release (one-line installers, Homebrew, AppImage)
-  copper-<v>.mcpb                                             Claude Desktop extension (manifest 0.4, server.type uv)
-  copper-kicad-<v>.tgz                                        npm launcher (`npm publish` this file; npx -y copper-kicad)
-  Copper-for-KiCad-<v>-Setup.exe                               Windows installer (NSIS, per-user)
-  Copper-for-KiCad-<v>-portable-win64.zip                      unzip + install.cmd (no installer)
-  copper-release.mp4                                          the release video the README links to (copied, not built;
-                                                              --release-video PATH, default ../copper-media/release-video/readme/)
+  kichow-<v>-py3-none-any.whl, kichow-<v>.tar.gz              GitHub release (plugin, one-line installers, Homebrew, AppImage)
+  kichow-<v>.mcpb                                             Claude Desktop extension (manifest 0.4, server.type uv)
+  kichow-<v>.tgz                                              npm launcher (`npm publish` this file; npx -y kichow)
+  KiChow-<v>-Setup.exe                                        Windows installer (NSIS, per-user)
+  KiChow-<v>-portable-win64.zip                               unzip + install.cmd (no installer)
   SHA256SUMS.txt
   BUILD-INFO.json    version + sha256 of the source tree each artifact was built from
 
@@ -53,8 +51,8 @@ TOOLS = BUILD / "tools"
 NSIS_VERSION = os.environ.get("COPPER_NSIS_VERSION", "3.11")
 UV_VERSION = os.environ.get("COPPER_UV_VERSION", "0.13.6")
 PILLOW_PYTHONS = ["cp311", "cp312"]       # 3.12 = bundled Python; 3.11 = KiCad's python (offline fallback)
-UA = "copper-kicad-build"
-REPO = "claynicholson/copper-kicad-mcp"
+UA = "kichow-build"
+REPO = "Hydr0neFN/KiChow"
 IS_WIN = sys.platform == "win32"
 
 
@@ -160,9 +158,6 @@ def check(dist: Path = DIST, root: Path | None = None) -> list[str]:
         probs.append("src/ changed after dist/ was built — rebuild (and bump the version if "
                      f"{info.get('version')} was already published)")
     arts = info.get("artifacts") or {}
-    if "release-video" in (info.get("skipped") or []):
-        probs.append(f"built with --skip-video: {RELEASE_VIDEO} is not in dist/, but the README links to it "
-                     "as a release asset — rebuild with the video")
     for name, digest in arts.items():
         f = dist / name
         if not f.exists():
@@ -222,33 +217,10 @@ def sync_skills():
 
 def brand_assets():
     need = [ROOT / "installer/windows/assets/welcome.bmp", ROOT / "installer/windows/assets/header.bmp",
-            ROOT / "installer/windows/assets/copper.ico", ROOT / "mcpb/icon.png", ROOT / "plugin/assets/logo.png"]
+            ROOT / "installer/windows/assets/kichow.ico", ROOT / "mcpb/icon.png", ROOT / "plugin/assets/logo.png"]
     if all(p.exists() for p in need):
         return
     run([sys.executable, ROOT / "scripts" / "make_brand_assets.py"])
-
-
-RELEASE_VIDEO = "copper-release.mp4"     # README: releases/download/v<v>/copper-release.mp4
-
-
-def find_release_video(src: str | None) -> Path:
-    """The release video, a release asset made in copper-media (not built from src/). The README's hero GIF
-    links to it on the GitHub release, so a build without it is refused (--skip-video for a local test build;
-    --check then reports the dist/ as unfit to publish)."""
-    cands = [Path(src)] if src else [ROOT.parent / "copper-media" / "release-video" / "readme" / RELEASE_VIDEO]
-    for c in cands:
-        if c.is_file():
-            return c
-    raise SystemExit(f"{RELEASE_VIDEO} not found at {cands[0]} — pass --release-video PATH "
-                     "(the README links to it as a release asset), or --skip-video for a build you will not publish")
-
-
-def release_video(src: Path) -> Path:
-    """Copy the release video into dist/ as a release asset."""
-    out = DIST / RELEASE_VIDEO
-    shutil.copyfile(src, out)
-    log(f"release video {out.name} ({out.stat().st_size / 1e6:.1f} MB) from {src.name}")
-    return out
 
 
 def check_compiles():
@@ -266,15 +238,17 @@ def check_compiles():
 
 def build_python(v: str) -> tuple[Path, Path]:
     DIST.mkdir(exist_ok=True)
-    for old in DIST.glob("copper_kicad-*"):
+    for old in DIST.glob("kichow-*.whl"):
+        old.unlink()
+    for old in DIST.glob("kichow-*.tar.gz"):
         old.unlink()
     uv = shutil.which("uv")
     if uv:
         run([uv, "build", "--out-dir", DIST], cwd=ROOT)
     else:
         run([sys.executable, "-m", "build", "--outdir", DIST], cwd=ROOT)
-    whl = next(DIST.glob(f"copper_kicad-{v}-*.whl"))
-    sdist = next(DIST.glob(f"copper_kicad-{v}.tar.gz"))
+    whl = next(DIST.glob(f"kichow-{v}-*.whl"))
+    sdist = next(DIST.glob(f"kichow-{v}.tar.gz"))
     with zipfile.ZipFile(whl) as z:
         names = z.namelist()
     for must in ("copper_kicad/cli.py", "copper_kicad/__main__.py", "copper_kicad/skills/kicad-design/SKILL.md"):
@@ -305,7 +279,7 @@ def build_mcpb(v: str, validate=False) -> Path:
             run([npx, "-y", "@anthropic-ai/mcpb@2", "validate", stage / "manifest.json"])
         else:
             log("npx not found; skipping mcpb validate")
-    out = DIST / f"copper-{v}.mcpb"
+    out = DIST / f"kichow-{v}.mcpb"
     out.unlink(missing_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p in sorted(stage.rglob("*")):
@@ -390,14 +364,14 @@ def python_dist(uv: Path) -> tuple[str, Path, str]:
 
 
 DOCTOR_CMD = """@echo off
-rem Copper doctor - checks KiCad, Copper and your AI apps.
-title Copper doctor
-"%~dp0bin\\copper.exe" doctor --pause
+rem KiChow doctor - checks KiCad, KiChow and your AI apps.
+title KiChow doctor
+"%~dp0bin\\kichow.exe" doctor --pause
 """
 
 PORTABLE_INSTALL = r"""@echo off
-rem Copper for KiCad - portable install (no installer, no admin).
-rem Creates a private Python environment next to this file and registers Copper with your AI apps.
+rem KiChow - portable install (no installer, no admin).
+rem Creates a private Python environment next to this file and registers KiChow with your AI apps.
 setlocal
 set "HERE=%~dp0"
 if not exist "%HERE%uv.exe" (
@@ -406,9 +380,9 @@ if not exist "%HERE%uv.exe" (
   pause
   exit /b 1
 )
-rem A Copper server started by an AI app locks this folder; upgrading it then leaves a broken environment.
+rem A KiChow server started by an AI app locks this folder; upgrading it then leaves a broken environment.
 set "COPPER_DIR=%HERE%"
-powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d=(Get-Item -LiteralPath $env:COPPER_DIR).FullName.TrimEnd('\')+'\'; $p=@(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); if ($p.Count) { Write-Host ('Stopping ' + $p.Count + ' running Copper process(es) - restart your AI apps afterwards.'); $p | Stop-Process -Force; Start-Sleep 1 }"
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d=(Get-Item -LiteralPath $env:COPPER_DIR).FullName.TrimEnd('\')+'\'; $p=@(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); if ($p.Count) { Write-Host ('Stopping ' + $p.Count + ' running KiChow process(es) - restart your AI apps afterwards.'); $p | Stop-Process -Force; Start-Sleep 1 }"
 set "UV_TOOL_DIR=%HERE%tools"
 set "UV_TOOL_BIN_DIR=%HERE%bin"
 set "UV_PYTHON_INSTALL_DIR=%HERE%python"
@@ -417,20 +391,20 @@ set "UV_PYTHON_INSTALL_MIRROR=file:///%HERE%python-dist"
 "%HERE%uv.exe" python install {pyver} --offline --no-bin --no-registry
 "%HERE%uv.exe" tool install --force --offline --managed-python --python {pyver} --find-links "%HERE%wheels" "%HERE%wheels\{wheel}"
 if errorlevel 1 "%HERE%uv.exe" tool install --force --python 3.12 --find-links "%HERE%wheels" "%HERE%wheels\{wheel}"
-"%HERE%bin\copper.exe" version >nul 2>&1
+"%HERE%bin\kichow.exe" version >nul 2>&1
 if errorlevel 1 (
   echo.
-  echo Copper could not be installed. Quit your AI apps, check your internet connection and try again.
+  echo KiChow could not be installed. Quit your AI apps, check your internet connection and try again.
   pause
   exit /b 1
 )
-"%HERE%bin\copper.exe" setup %*
+"%HERE%bin\kichow.exe" setup %*
 pause
 """
 
 PORTABLE_UNINSTALL = r"""@echo off
-rem Removes Copper from your AI apps' configs. Delete this folder afterwards.
-"%~dp0bin\copper.exe" uninstall --client all
+rem Removes KiChow from your AI apps' configs. Delete this folder afterwards.
+"%~dp0bin\kichow.exe" uninstall --client all
 pause
 """
 
@@ -454,16 +428,16 @@ def stage_installer(v: str, whl: Path, uv: Path, wheels: list[Path], pyarchive: 
         lic = src.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\n", "\r\n")
         (stage / name).write_bytes(lic.encode("utf-8"))
     shutil.copy2(ROOT / "installer" / "windows" / "QUICKSTART.html", stage / "QUICKSTART.html")
-    (stage / "copper-doctor.cmd").write_bytes(DOCTOR_CMD.replace("\n", "\r\n").encode("ascii"))
+    (stage / "kichow-doctor.cmd").write_bytes(DOCTOR_CMD.replace("\n", "\r\n").encode("ascii"))
     return stage
 
 
 def build_installer(v: str, stage: Path, whl: Path, pyver: str) -> Path:
     mk = nsis()
-    out = DIST / f"Copper-for-KiCad-{v}-Setup.exe"
+    out = DIST / f"KiChow-{v}-Setup.exe"
     out.unlink(missing_ok=True)
     run([mk, "/V3", "/INPUTCHARSET", "UTF8", f"/DVERSION={v}", f"/DSTAGE={stage}", f"/DWHEEL={whl.name}",
-         f"/DPYVER={pyver}", f"/DOUTFILE={out}", ROOT / "installer" / "windows" / "copper.nsi"], cwd=ROOT / "installer" / "windows")
+         f"/DPYVER={pyver}", f"/DOUTFILE={out}", ROOT / "installer" / "windows" / "kichow.nsi"], cwd=ROOT / "installer" / "windows")
     if not out.exists():
         raise SystemExit("makensis reported success but the installer is missing")
     log(f"installer: {out.name} ({out.stat().st_size / 1e6:.1f} MB)")
@@ -471,9 +445,9 @@ def build_installer(v: str, stage: Path, whl: Path, pyver: str) -> Path:
 
 
 def build_portable(v: str, stage: Path, whl: Path, pyver: str) -> Path:
-    out = DIST / f"Copper-for-KiCad-{v}-portable-win64.zip"
+    out = DIST / f"KiChow-{v}-portable-win64.zip"
     out.unlink(missing_ok=True)
-    top = f"Copper-for-KiCad-{v}"
+    top = f"KiChow-{v}"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
@@ -481,10 +455,10 @@ def build_portable(v: str, stage: Path, whl: Path, pyver: str) -> Path:
         z.writestr(f"{top}/install.cmd", PORTABLE_INSTALL.replace("{wheel}", whl.name).replace("{pyver}", pyver).replace("\n", "\r\n"))
         z.writestr(f"{top}/uninstall.cmd", PORTABLE_UNINSTALL.replace("\n", "\r\n"))
         z.writestr(f"{top}/README.txt", (
-            f"Copper for KiCad {v} - portable\r\n\r\n"
-            "1. Unzip this folder somewhere permanent (e.g. %LOCALAPPDATA%\\Programs\\Copper).\r\n"
-            "2. Double-click install.cmd. It creates a private Python environment and registers Copper with your AI apps.\r\n"
-            "3. Restart your AI app. Run copper-doctor.cmd if anything looks wrong.\r\n"))
+            f"KiChow {v} - portable\r\n\r\n"
+            "1. Unzip this folder somewhere permanent (e.g. %LOCALAPPDATA%\\Programs\\KiChow).\r\n"
+            "2. Double-click install.cmd. It creates a private Python environment and registers KiChow with your AI apps.\r\n"
+            "3. Restart your AI app. Run kichow-doctor.cmd if anything looks wrong.\r\n"))
     log(f"portable: {out.name} ({out.stat().st_size / 1e6:.1f} MB)")
     return out
 
@@ -501,10 +475,15 @@ def stamp_versions(v: str):
     mj = ROOT / "plugin" / ".mcp.json"
     if mj.exists():
         t = mj.read_text(encoding="utf-8")
-        nt = re.sub(r'"copper-kicad@[^"]*"', f'"copper-kicad@{v}"', t)
+        url = f"https://github.com/{REPO}/releases/download/v{v}/kichow-{v}-py3-none-any.whl"
+        nt = re.sub(
+            rf"https://github\.com/{re.escape(REPO)}/releases/download/v[^/\"]+/kichow-[^\"]+\.whl",
+            url,
+            t,
+        )
         if nt != t:
             mj.write_text(nt, encoding="utf-8")
-            log(f"plugin/.mcp.json -> copper-kicad@{v}")
+            log(f"plugin/.mcp.json -> {url}")
 
 
 def build_npm(v: str) -> Path | None:
@@ -513,7 +492,7 @@ def build_npm(v: str) -> Path | None:
     if not npm:
         log("npm not found; skipping the npm package")
         return None
-    out = DIST / f"copper-kicad-{v}.tgz"
+    out = DIST / f"kichow-{v}.tgz"
     out.unlink(missing_ok=True)
     run([npm, "pack", "--pack-destination", DIST], cwd=ROOT / "npm")
     if not out.exists():
@@ -521,7 +500,7 @@ def build_npm(v: str) -> Path | None:
     import tarfile
     with tarfile.open(out) as tf:
         names = set(tf.getnames())
-    for must in ("package/bin/copper-kicad.js", "package/py/copper_kicad/cli.py", "package/package.json",
+    for must in ("package/bin/kichow.js", "package/py/copper_kicad/cli.py", "package/package.json",
                  "package/LICENSE", "package/NOTICE", "package/LICENSES/MIT-copper-kicad-mcp.txt"):
         if must not in names:
             raise SystemExit(f"{out.name} is missing {must}")
@@ -541,7 +520,7 @@ def stamp_server_json(v: str, mcpb: Path | None):
     for pkg in d.get("packages", []):
         pkg["version"] = v
         if pkg.get("registryType") == "mcpb":
-            pkg["identifier"] = f"https://github.com/{REPO}/releases/download/v{v}/copper-{v}.mcpb"
+            pkg["identifier"] = f"https://github.com/{REPO}/releases/download/v{v}/kichow-{v}.mcpb"
             if mcpb:
                 pkg["fileSha256"] = sha256(mcpb)
     p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
@@ -556,9 +535,6 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="only verify dist/ matches src/ (exit 1 if stale)")
     ap.add_argument("--after-signing", action="store_true",
                     help="after signing Setup.exe: re-record its sha256 in BUILD-INFO.json and SHA256SUMS.txt")
-    ap.add_argument("--release-video", help=f"path to {RELEASE_VIDEO} (default: ../copper-media/release-video/readme/)")
-    ap.add_argument("--skip-video", action="store_true",
-                    help=f"build without {RELEASE_VIDEO} (local tests only: --check then fails)")
     a = ap.parse_args(argv)
     if a.after_signing:
         return after_signing()
@@ -569,9 +545,8 @@ def main(argv=None):
         log("dist/ is up to date" if not probs else f"{len(probs)} problem(s)")
         return 1 if probs else 0
     v = version()
-    log(f"Copper for KiCad {v}")
+    log(f"KiChow {v}")
     check_compiles()                   # before touching dist/
-    video_src = None if a.skip_video else find_release_video(a.release_video)
     old = DIST / "BUILD-INFO.json"
     if old.exists():
         try:
@@ -605,13 +580,11 @@ def main(argv=None):
         stage = stage_installer(v, whl, uv, wheels, pyarchive, pyrel)
         arts.append(build_installer(v, stage, whl, pyver))
         arts.append(build_portable(v, stage, whl, pyver))
-    if video_src:
-        arts.append(release_video(video_src))
     stamp_server_json(v, mcpb)
     sums = "".join(f"{sha256(p)}  {p.name}\n" for p in arts)
     # LF line endings on every OS: `sha256sum -c` and install.sh's grep run on Linux/macOS
     (DIST / "SHA256SUMS.txt").write_bytes(sums.encode("utf-8"))
-    write_build_info(v, arts, None if video_src else ["release-video"])
+    write_build_info(v, arts)
     log("done:\n" + sums)
     return 0
 

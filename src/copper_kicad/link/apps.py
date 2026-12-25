@@ -1,8 +1,8 @@
 """AI clients: detect, connect, and check that the connection really works.
 
     status(verify=False)            one row per client: connected / broken / found / not found
-    connect(ids='all')              register Copper in each client's config, then verify by launching it
-    disconnect(ids)                 remove Copper from the client's config
+    connect(ids='all')              register KiChow in each client's config, then verify by launching it
+    disconnect(ids)                 remove KiChow from the client's config
     verify(client_id=None)          launch handshake for every registered target
     verify_entry(entry)             the handshake itself
 
@@ -12,7 +12,7 @@ stored in the client's config are launched, and the child must answer MCP ``init
 does not prove the client has loaded it yet (most clients read their config at start), so the restart hint
 is still shown.
 
-Only entries that Copper recognises as its own are launched: a config file is user-editable and
+Only entries that KiChow recognises as its own are launched: a config file is user-editable and
 ``--verify`` must not become a way to run whatever command it holds.
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ def _cmd_args_env(entry: dict) -> tuple[str | None, list[str], dict]:
 
 
 def is_copper_entry(entry: dict | None) -> tuple[bool, str]:
-    """(True, '') when ``entry`` is a launch line Copper itself would write."""
+    """(True, '') when ``entry`` is a launch line KiChow itself would write."""
     if not isinstance(entry, dict):
         return False, "no entry"
     cmd, args, _env = _cmd_args_env(entry)
@@ -57,18 +57,22 @@ def is_copper_entry(entry: dict | None) -> tuple[bool, str]:
         return False, "entry has no command"
     stem = PureWindowsPath(cmd).stem.lower()     # splits on / and \: a Windows launch line reads right on any OS
     joined = " ".join(args)
-    if stem.startswith("copper") and args[-1:] == ["serve"]:      # copper, copper-kicad, an AppImage named Copper-…
+    if stem.startswith("kichow") and args[-1:] == ["serve"]:
         return True, ""
     if stem.startswith("python") and (args[:3] == ["-m", "copper_kicad", "serve"] or (
             args[:1] == ["-c"] and "from copper_kicad.cli import main" in joined and "main(['serve'])" in joined)):
         return True, ""
-    if stem in ("uvx", "uv") and "copper-kicad" in args and args[-2:] == ["copper", "serve"]:
-        return True, ""
-    # the npm launcher (README / server.json / plugin): npx -y copper-kicad[@x.y.z] [serve]
-    pkg = [a for a in args if a == "copper-kicad" or a.startswith("copper-kicad@")]
+    if stem in ("uvx", "uv") and "--from" in args:
+        idx = args.index("--from")
+        src = args[idx + 1].lower() if idx + 1 < len(args) else ""
+        is_ours = src == "kichow" or "github.com/hydr0nefn/kichow" in src or ("kichow-" in src and src.endswith(".whl"))
+        if is_ours and args[-2:] == ["kichow", "serve"]:
+            return True, ""
+    # the npm launcher (README / server.json / plugin): npx -y kichow[@x.y.z] [serve]
+    pkg = [a for a in args if a == "kichow" or a.startswith("kichow@")]
     if stem == "npx" and pkg and args[-1] in ("serve", pkg[-1]):
         return True, ""
-    return False, "not a command Copper wrote (edited by hand?); run `copper link` to rewrite it"
+    return False, "not a command KiChow wrote (edited by hand?); run `kichow link` to rewrite it"
 
 
 # ── the handshake ─────────────────────────────────────────────────────────
@@ -148,7 +152,7 @@ def verify_entry(entry: dict, timeout: float = 20.0, call_tool: str | None = Non
     try:
         send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
               "params": {"protocolVersion": PROTOCOL, "capabilities": {},
-                         "clientInfo": {"name": "copper-link-check", "version": __version__}}})
+                         "clientInfo": {"name": "kichow-link-check", "version": __version__}}})
         init = reply(1, "initialize")
         out["initialize_ms"] = int((time.perf_counter() - t0) * 1000)
         out["server"] = (init.get("serverInfo") or {}).get("version")
@@ -203,7 +207,7 @@ class _Fail(Exception):
 
 
 def test_call(launcher: str | None = None, tool: str = "copper_status", timeout: float = 60.0) -> dict:
-    """Start Copper exactly as a client would and make one real tool call."""
+    """Start KiChow exactly as a client would and make one real tool call."""
     return verify_entry(clients.server_spec(launcher).entry(), timeout, call_tool=tool)
 
 
@@ -231,7 +235,7 @@ def verify(client_id: str | list[str] | None = None, timeout: float = 20.0) -> l
 
 # ── status ────────────────────────────────────────────────────────────────
 def plugin_installed() -> str | None:
-    """Name of the Copper plugin when Claude Code already loads Copper through it."""
+    """Name of the KiChow plugin when Claude Code already loads KiChow through it."""
     f = clients.home() / ".claude" / "plugins" / "installed_plugins.json"
     try:
         d = json.loads(f.read_text(encoding="utf-8"))
@@ -239,7 +243,7 @@ def plugin_installed() -> str | None:
         return None
     plugins = d.get("plugins", d) if isinstance(d, dict) else {}
     for k in (plugins if isinstance(plugins, dict) else {}):
-        if str(k).split("@")[0] == "copper":
+        if str(k).split("@")[0] == SERVER_NAME:
             return str(k)
     return None
 
@@ -248,7 +252,7 @@ def status(verify_launch: bool = False, timeout: float = 20.0) -> list[dict]:
     """One row per client.
 
     ``state``: ``connected`` (registered and, with ``verify_launch``, the handshake passed) ·
-    ``broken`` (registered but the entry is wrong or does not start) · ``found`` (client installed, Copper
+    ``broken`` (registered but the entry is wrong or does not start) · ``found`` (client installed, KiChow
     not registered) · ``not-found``. Without ``verify_launch`` a registered entry whose command exists is
     reported as ``connected`` with ``checked: False``."""
     by: dict[str, list[dict]] = {}
@@ -272,14 +276,14 @@ def status(verify_launch: bool = False, timeout: float = 20.0) -> list[dict]:
             if row.get("via_plugin"):
                 row.update(state="connected", detail=f"connected through the {plug} plugin")
             elif detected:
-                row.update(state="found", detail="found, not connected", fix=f"copper link {c.id}")
+                row.update(state="found", detail="found, not connected", fix=f"kichow link {c.id}")
             else:
                 row.update(state="not-found", detail="not found on this computer")
             rows.append(row)
             continue
         bad = [e for e in reg if e["status"] == "fail"]
         if bad:
-            row.update(state="broken", detail=bad[0]["detail"], fix=f"copper link {c.id}")
+            row.update(state="broken", detail=bad[0]["detail"], fix=f"kichow link {c.id}")
         else:
             row.update(state="connected", detail="registered")
             warn = [e for e in reg if e["status"] == "warn"]
@@ -291,7 +295,7 @@ def status(verify_launch: bool = False, timeout: float = 20.0) -> list[dict]:
             failed = [r for r in rs if not r["ok"]]
             if failed:
                 row.update(state="broken", detail=f"does not start ({failed[0]['stage']}): {failed[0]['detail']}",
-                           fix=f"copper link {c.id}")
+                           fix=f"kichow link {c.id}")
             elif rs:
                 row["detail"] = rs[0]["detail"]
                 row["tools"] = rs[0]["tools"]
@@ -303,12 +307,12 @@ def status(verify_launch: bool = False, timeout: float = 20.0) -> list[dict]:
 # ── connect / disconnect ──────────────────────────────────────────────────
 def connect(ids="all", launcher: str | None = None, verify_launch: bool = True, timeout: float = 20.0,
             dry_run: bool = False) -> dict:
-    """Register Copper with ``ids`` ('all' = every detected client) in one action, then verify each."""
+    """Register KiChow with ``ids`` ('all' = every detected client) in one action, then verify each."""
     chosen = clients.resolve_names(ids)
     plug = plugin_installed()
     skipped = []
     if plug and (ids in ("all", ["all"], None)):
-        # Claude Code already loads Copper through the plugin: a second registration lists every tool twice
+        # Claude Code already loads KiChow through the plugin: a second registration lists every tool twice
         skipped = [c.id for c in chosen if c.id == "claude-code"]
         chosen = [c for c in chosen if c.id != "claude-code"]
     res = clients.install([c.id for c in chosen], dry_run=dry_run, launcher=launcher) if chosen else {

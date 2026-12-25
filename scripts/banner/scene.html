@@ -1,0 +1,206 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>KiChow banner</title>
+<style>html, body { margin: 0; background: #000 } canvas { display: block }</style>
+<canvas id="view"></canvas>
+<script>
+// The banner of the README: a race car in the dark, its headlight lights up, and the light cleans the copper of a board.
+// render(t) draws the moment t (seconds, 0 to LOOP). scripts/banner/render.mjs calls it once for each frame.
+const W = 1680, H = 720, LOOP = 4.4;
+const GROUND = 604, CAR = { x: 34, k: 1.36 };             // the car stands on GROUND; k = pixels for one centimetre
+const LAMP = [CAR.x + 449 * CAR.k, GROUND - 57 * CAR.k];
+
+function layer(draw) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); draw(g); return c;
+}
+
+// ── the board: strokes with 45-degree corners ────────────────────────────
+const X0 = 814, Y0 = 258, S = 2.02;                        // place and size of the name; the letters use a box of 100 high
+const LETTERS = [
+  [0, [[[0, 0], [0, 100]], [[52, 0], [6, 46]], [[14, 54], [54, 94], [54, 100]]]],
+  [80, [[[0, 36], [0, 100]]]],
+  [106, [[[56, 14], [42, 0], [14, 0], [0, 14], [0, 86], [14, 100], [42, 100], [56, 86]]]],
+  [188, [[[0, 0], [0, 100]], [[0, 50], [14, 36], [34, 36], [46, 48], [46, 100]]]],
+  [260, [[[12, 36], [38, 36], [50, 48], [50, 88], [38, 100], [12, 100], [0, 88], [0, 48], [12, 36]]]],
+  [334, [[[0, 36], [0, 86], [14, 100], [26, 100], [34, 90], [34, 52]], [[34, 90], [42, 100], [54, 100], [68, 86], [68, 36]]]],
+];
+const PADS = [[0, 0], [0, 100], [52, 0], [54, 100], [80, 14], [80, 100], [162, 14], [162, 86], [188, 0], [188, 100], [234, 100], [334, 36], [368, 52], [402, 36]];
+const name = (x, y) => [X0 + x * S, Y0 + y * S];
+const THIN = [];                                           // the traces around the name
+for (let i = 0; i < 5; i++) {
+  const y = 92 + i * 17, b = 1010 + i * 17;
+  THIN.push([[560 - i * 40, y], [b, y], [b + 38, y + 38], [1420 - i * 17, y + 38], [1458 - i * 17, y], [1700, y]]);
+}
+for (let i = 0; i < 6; i++) {
+  const y = 520 + i * 17;
+  THIN.push([[700 + i * 26, 720], [700 + i * 26, y + 60 - i * 6], [760 + i * 20, y + i * 0], [1250 + i * 17, y], [1290 + i * 17, y + 40], [1700, y + 40]]);
+}
+THIN.push([[1666, 120], [1666, 560]]);
+const VIAS = [[1420, 100], [1010, 74], [752, 214], [758, 452], [1180, 212], [1536, 204], [1500, 502], [968, 500], [1236, 500], [1600, 502], [690, 60], [1330, 60]];
+const CHIP = []; for (let i = 0; i < 9; i++) for (const y of [16, 58]) CHIP.push([1130 + i * 21, y, 11, 24]);
+
+function path(g, pts) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); }
+function board(g) {                                        // red = height (a round back), green = bare copper, blue = copper below the mask
+  g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
+  const N = 14;
+  for (let i = 0; i < N; i++) {
+    const r = 1 - i / N, h = Math.round(255 * Math.sqrt(1 - r * r) * 0.98) + 4;
+    for (const pts of THIN) { path(g, pts); g.lineWidth = 7 * r; g.strokeStyle = `rgb(${h * 0.35 | 0},0,${i === 0 ? 255 : 0})`; g.stroke(); }
+    for (const [dx, strokes] of LETTERS) for (const s of strokes) {
+      path(g, s.map(([x, y]) => name(dx + x, y))); g.lineWidth = 23 * r; g.strokeStyle = `rgb(${h},${i === 0 ? 255 : 0},0)`; g.stroke();
+    }
+    for (const [x, y] of PADS) { g.beginPath(); g.arc(...name(x, y), 19 * r, 0, 7); g.fillStyle = `rgb(${h},${i === 0 ? 255 : 0},0)`; g.fill(); }
+    for (const [x, y] of VIAS) { g.beginPath(); g.arc(x, y, 11 * r, 0, 7); g.fillStyle = `rgb(${h * 0.7 | 0},${i === 0 ? 255 : 0},0)`; g.fill(); }
+    for (const [x, y, w, q] of CHIP) { g.fillStyle = `rgb(${h * 0.7 | 0},${i === 0 ? 255 : 0},0)`; g.fillRect(x + w / 2 * (1 - r), y + q / 2 * (1 - r), w * r, q * r); }
+  }
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000';     // drilled holes
+  for (const [x, y] of PADS) { g.beginPath(); g.arc(...name(x, y), 7.4, 0, 7); g.fill(); }
+  for (const [x, y] of VIAS) { g.beginPath(); g.arc(x, y, 4.6, 0, 7); g.fill(); }
+}
+
+// ── the car: an own design, seen from the side ───────────────────────────
+const at = (x, y) => [CAR.x + x * CAR.k, GROUND - y * CAR.k];
+function body(g) {
+  const m = (x, y) => g.moveTo(...at(x, y)), l = (x, y) => g.lineTo(...at(x, y)), c = (a, b, d, e, x, y) => g.bezierCurveTo(...at(a, b), ...at(d, e), ...at(x, y));
+  g.beginPath(); m(4, 20); c(-3, 34, -2, 60, 6, 80); l(-7, 104); l(0, 106); l(14, 87);
+  c(34, 90, 52, 92, 70, 93); c(98, 112, 122, 124, 150, 127); c(178, 130, 200, 129, 218, 125); c(244, 117, 268, 104, 288, 90);
+  c(330, 87, 384, 80, 420, 70); c(440, 64, 452, 57, 457, 47); c(461, 36, 460, 26, 459, 20); l(468, 13); l(468, 9); l(408, 9); l(404, 20); l(332, 20); l(326, 10); l(130, 10); l(124, 20); l(52, 20); l(46, 14); l(8, 14); g.closePath();
+}
+const WHEELS = [[88, 33], [368, 33]];
+function carMask(g) {
+  g.fillStyle = '#fff'; body(g); g.fill();
+  for (const w of WHEELS) { g.beginPath(); g.arc(...at(...w), 33.5 * CAR.k, 0, 7); g.fill(); }
+}
+function carLines(g) {                                     // details that catch a little light: windows, wheel arches, wheels, door
+  g.strokeStyle = '#fff'; g.lineJoin = g.lineCap = 'round';
+  const line = (w, a, f) => { g.lineWidth = w; g.globalAlpha = a; g.beginPath(); f(); g.stroke(); };
+  const m = (x, y) => g.moveTo(...at(x, y)), l = (x, y) => g.lineTo(...at(x, y)), c = (a, b, d, e, x, y) => g.bezierCurveTo(...at(a, b), ...at(d, e), ...at(x, y));
+  line(2.4, 0.85, () => { m(92, 94); c(112, 108, 134, 118, 152, 120); l(168, 121); l(166, 93); l(92, 94); });
+  line(2.4, 0.85, () => { m(178, 121); c(196, 122, 206, 121, 215, 118); c(236, 110, 254, 101, 266, 91); l(176, 93); l(178, 121); });
+  line(2, 0.45, () => { m(20, 60); c(120, 66, 300, 66, 446, 52); });
+  line(2, 0.4, () => { m(172, 92); c(166, 60, 168, 36, 176, 22); m(270, 88); c(276, 60, 274, 40, 264, 22); });
+  line(2.2, 0.5, () => { m(300, 88); c(340, 84, 384, 77, 414, 69); });
+  for (const [x, y] of WHEELS) {
+    line(3, 0.75, () => g.arc(...at(x, y), 40 * CAR.k, Math.PI * 1.02, Math.PI * 1.98));
+    line(3, 0.8, () => g.arc(...at(x, y), 21 * CAR.k, 0, 7));
+    line(2, 0.35, () => g.arc(...at(x, y), 32 * CAR.k, 0, 7));
+    for (let i = 0; i < 5; i++) line(4, 0.6, () => { const a = i * 2 * Math.PI / 5 - 0.6; g.moveTo(...at(x + 5 * Math.cos(a), y + 5 * Math.sin(a))); g.lineTo(...at(x + 19 * Math.cos(a), y + 19 * Math.sin(a))); });
+  }
+  g.globalAlpha = 1;
+}
+
+const FRAG = `precision highp float;
+uniform sampler2D uBoard, uCar, uSoft, uLines; uniform vec2 uLamp; uniform float uOn, uFlash, uSweep, uGlide, uEnd, uSeed;
+const vec2 R = vec2(${W}.0, ${H}.0);
+float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float star(vec2 d, float size, float turn) {
+  float c = cos(turn), s = sin(turn); d = mat2(c, -s, s, c) * d / size;
+  float r = length(d), cross4 = 1.0 / (1.0 + 900.0 * abs(d.x * d.y) + 9.0 * r * r);
+  vec2 e = mat2(0.7071, -0.7071, 0.7071, 0.7071) * d * 2.1;
+  float small4 = 1.0 / (1.0 + 1500.0 * abs(e.x * e.y) + 26.0 * r * r);
+  return (pow(cross4, 1.35) + 0.45 * pow(small4, 1.4)) * smoothstep(1.7, 0.1, r) + 0.9 * exp(-r * r * 90.0);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, R.y - gl_FragCoord.y), uv = p / R;
+  vec2 e = 1.0 / R;
+  vec4 b = texture2D(uBoard, uv);
+  float gx = texture2D(uBoard, uv + vec2(e.x, 0.0)).r - texture2D(uBoard, uv - vec2(e.x, 0.0)).r;
+  float gy = texture2D(uBoard, uv + vec2(0.0, e.y)).r - texture2D(uBoard, uv - vec2(0.0, e.y)).r;
+  vec3 n = normalize(vec3(-gx * 4.2, -gy * 4.2, 1.0));
+
+  // the headlight as a spot in front of the board
+  vec3 lamp = vec3(uLamp, 150.0), to = lamp - vec3(p, 0.0);
+  float far = length(to); vec3 l = to / far;
+  vec2 q = p - uLamp; float ang = atan(q.y, q.x) + 0.26;
+  float cone = smoothstep(1.30, 0.28, -ang) * smoothstep(0.56, 0.20, ang) * smoothstep(-20.0, 60.0, q.x);   // on the board the light spreads upwards
+  float reach = 1.0 / (1.0 + pow(far / 760.0, 2.0));
+  float light = uOn * cone * reach * 1.55;
+
+  // copper: dull before the shine has passed, clean after it
+  float pass = p.x + (p.y - 360.0) * 0.42;
+  float clean = smoothstep(uSweep + 30.0, uSweep - 90.0, pass);
+  float band = exp(-pow((pass - uSweep) / 62.0, 2.0)), wide = exp(-pow((pass - uSweep) / 190.0, 2.0));
+  vec3 half_ = normalize(l + vec3(0.0, 0.0, 1.0));
+  float dif = max(dot(n, l), 0.0), spec = pow(max(dot(n, half_), 0.0), 26.0);
+  float sky = smoothstep(0.1, 0.75, -n.y * 0.8 - n.x * 0.35 + 0.18);
+  vec3 dull = vec3(0.17, 0.105, 0.07) * (0.25 + dif * 1.2);
+  vec3 gold = vec3(1.0, 0.60, 0.29) * (0.34 + 0.75 * dif) + vec3(1.0, 0.80, 0.52) * (sky * 0.75 + spec * 1.5);
+  vec3 metal = mix(dull, gold, clean) + vec3(1.0, 0.93, 0.80) * (band * (1.25 + 1.4 * sky) + wide * 0.35) * uOn;
+  vec3 mask = vec3(0.012, 0.062, 0.050) * (0.6 + dif * 1.1) + vec3(0.05, 0.19, 0.15) * wide * 0.5 * uOn;
+  vec3 under = mask * 1.6 + mix(vec3(0.015, 0.05, 0.04), vec3(0.07, 0.23, 0.165) * (0.45 + 0.8 * dif + sky * 0.9), clean) + vec3(0.20, 0.42, 0.33) * band * uOn;
+  vec3 wall = mix(mix(mask, under, b.b), metal, b.g);
+  vec3 col = wall * (light * 1.35 + 0.012);
+
+  // the light in the air
+  float air = uOn * smoothstep(0.50, 0.0, abs(ang)) * step(0.0, q.x) * (0.9 / (1.0 + length(q) / 105.0));
+  col += vec3(0.80, 0.90, 1.0) * air * 0.32;
+  float glow = exp(-length(q) / 120.0) * (0.35 * uOn + 0.55 * uFlash);
+  col += vec3(0.86, 0.93, 1.0) * glow * 0.55;
+
+  // the floor
+  float floor_ = smoothstep(${GROUND}.0, ${GROUND + 5}.0, p.y);
+  float pool = exp(-pow((p.x - uLamp.x - 170.0) / 230.0, 2.0)) * exp(-(p.y - ${GROUND}.0) / 34.0);
+  col = mix(col, col * 0.10 + vec3(0.80, 0.90, 1.0) * pool * 0.17 * uOn, floor_);
+
+  // the car is a shadow: only its edges take light
+  float inside = texture2D(uCar, uv).r, soft = texture2D(uSoft, uv).r, softUp = texture2D(uSoft, uv - vec2(0.0, 7.0 * e.y)).r;
+  float line = texture2D(uLines, uv).r;
+  float top = smoothstep(0.05, 0.62, soft - softUp + 0.02) * inside;
+  float edge = smoothstep(1.0, 0.45, soft) * inside;
+  float near = exp(-abs(p.x - uLamp.x) / 210.0);
+  float run = exp(-pow((p.x - uGlide) / 44.0, 2.0));
+  float rim = top * (0.16 + 0.55 * near * uOn) + edge * 0.05 + (top * 1.9 + edge * 0.28) * run;
+  float det = line * (0.035 + 0.10 * near * uOn + 0.42 * run);
+  vec3 car = vec3(0.004, 0.005, 0.008) + vec3(0.62, 0.74, 0.95) * (rim + det);
+  col = mix(col, car, inside);
+
+  // the glint
+  float g = star(q, 250.0 * (0.30 * uOn + 1.0 * uFlash) + 1.0, 0.10 + 0.25 * uFlash) * (0.55 * uOn + 0.9 * uFlash);
+  col += vec3(1.0, 0.98, 0.94) * g;
+  float s2 = star(p - vec2(${(X0 + 402 * S).toFixed(1)}, ${(Y0 + 36 * S).toFixed(1)}), 150.0 * uEnd + 1.0, -0.15) * uEnd;
+  col += vec3(1.0, 0.95, 0.86) * s2;
+
+  col = col / (1.0 + 0.28 * col); col = pow(max(col, 0.0), vec3(0.86));
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const view = document.getElementById('view'); view.width = W; view.height = H;
+const gl = view.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }'));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(prog, 'a'), 2, gl.FLOAT, false, 0, 0);
+[['uBoard', layer(board)], ['uCar', layer(carMask)], ['uSoft', layer(g => { g.filter = 'blur(5px)'; carMask(g); })], ['uLines', layer(carLines)]].forEach(([id, src], i) => {
+  gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.uniform1i(gl.getUniformLocation(prog, id), i);
+});
+const u = id => gl.getUniformLocation(prog, id), clamp = x => Math.min(1, Math.max(0, x)), ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
+// The first moment is the lit name, because a page that does not play the picture shows only that.
+// 0 to 0.9 lit, to 1.5 the light goes out, 1.75 to 2.45 a gleam runs along the car, 2.45 the headlight, to 3.9 the shine crosses the board
+function state(t) {
+  const off = 1 - ease((t - 0.9) / 0.55), T = 2.45, on = t < T ? off : ease((t - T) / 0.10);
+  const flash = t < T ? 0 : t < T + 0.12 ? ease((t - T) / 0.12) : Math.exp(-(t - T - 0.12) / 0.20);
+  const sweep = t < T ? 2300 : 560 + 1400 * Math.pow(clamp((t - T - 0.10) / 1.25), 0.92);
+  const glide = -200 + (LAMP[0] + 200) * Math.pow(clamp((t - 1.72) / 0.74), 1.25);
+  const E = T + 1.12, end = t < E ? 0 : t < E + 0.10 ? ease((t - E) / 0.10) : Math.exp(-(t - E - 0.10) / 0.16);
+  return { uOn: on, uFlash: flash, uSweep: sweep, uGlide: t < 1.6 || t > T + 0.05 ? -900 : glide, uEnd: end };
+}
+function render(t) {
+  gl.viewport(0, 0, W, H); gl.uniform2f(u('uLamp'), ...LAMP);
+  for (const [k, v] of Object.entries(state(t))) gl.uniform1f(u(k), v);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish();
+}
+function shot(t, w) {                                      // the moment t as a PNG that is w pixels wide
+  render(t);
+  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * H / W);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(view, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png').split(',')[1];
+}
+if (!location.hash) { const start = performance.now(); (function loop() { render((performance.now() - start) / 1000 % LOOP); requestAnimationFrame(loop); })(); }
+</script>

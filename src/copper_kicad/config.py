@@ -1,4 +1,4 @@
-"""Copper settings: one layered loader for everything that used to be an assumption.
+"""KiChow settings: one layered loader for everything that used to be an assumption.
 
 Layers, later wins (dicts merge key by key, lists and scalars replace):
 
@@ -98,7 +98,7 @@ _PATH_KEYS = ("parts.catalogue", "parts.provider_paths")
 
 
 def home() -> Path:
-    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".copper")
+    return Path(os.environ.get("COPPER_HOME") or Path.home() / ".kichow")
 
 
 def user_file() -> Path:
@@ -116,7 +116,7 @@ def _line_of(text: str, key: str) -> int | None:
 
 def _bad(path: Path, message: str, fix: str, line: int | None = None, col: int | None = None) -> ToolError:
     where = str(path) + (f", line {line}" if line else "") + (f", column {col}" if col else "")
-    return ToolError(f"bad Copper config {where}: {message}", code="BAD_CONFIG", fix=fix,
+    return ToolError(f"bad KiChow config {where}: {message}", code="BAD_CONFIG", fix=fix,
                      data={"file": str(path), **({"line": line} if line else {}), **({"column": col} if col else {})})
 
 

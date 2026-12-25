@@ -332,7 +332,7 @@ def ensure_lib_tables(pr: Project) -> list[str]:
         else:
             tree = [Sym(head), [Sym("version"), 7]]
         tree.append([Sym("lib"), [Sym("name"), LIB], [Sym("type"), "KiCad"], [Sym("uri"), uri], [Sym("options"), ""],
-                     [Sym("descr"), "LCSC/JLCPCB parts imported by Copper (source: JLCEDA/EasyEDA Official Library)"]])
+                     [Sym("descr"), "LCSC/JLCPCB parts imported by KiChow (source: JLCEDA/EasyEDA Official Library)"]])
         atomic_write(f, _dump_table(tree))
         changed.append(fname)
     return changed

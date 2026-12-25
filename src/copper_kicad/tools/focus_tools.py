@@ -1,4 +1,4 @@
-"""focus — what the human is pointing at (Copper Canvas, KiCad selection, or explicit mm arguments).
+"""focus — what the human is pointing at (KiChow Canvas, KiCad selection, or explicit mm arguments).
 
 Never changes the design. `open` starts a loopback-only viewer; `clear` forgets the stored focus.
 """
@@ -10,7 +10,7 @@ from ..mcp.registry import Result, ToolError, tool
 
 PROJECT = {"type": "string", "description": "Project folder or .kicad_pro/.kicad_pcb path. Omit to use the active project."}
 
-HOW_TO_POINT = ("in the Copper Canvas: click a part or pin = point at it, drag = box, shift = add, Esc = clear "
+HOW_TO_POINT = ("in the KiChow Canvas: click a part or pin = point at it, drag = box, shift = add, Esc = clear "
                 "(with KiCad's API enabled, selecting in the PCB editor works too)")
 
 
@@ -25,9 +25,9 @@ def _canvas_hint(pr) -> dict:
       """What the user is pointing at. Call this whenever they say "this part", "these", "here", "that corner", "the cap next to U2" — instead of guessing.
 
 action:
- get (default) — the latest focus: what the user clicked / box-dragged in the Copper Canvas, or selected in KiCad's PCB editor. wait=N waits up to N s for their NEXT click or box (say "point at it", then focus(wait=60)).
+ get (default) — the latest focus: what the user clicked / box-dragged in the KiChow Canvas, or selected in KiCad's PCB editor. wait=N waits up to N s for their NEXT click or box (say "point at it", then focus(wait=60)).
  resolve — no human needed: what is inside box=[x0,y0,x1,y1] or nearest near=[x,y] (mm, document coordinates) on document='schematic' (sheet=…) or 'pcb'.
- open — start the Copper Canvas (local viewer of the schematic sheets + board, reloads live as you edit) and return its URL; opens the user's browser unless launch=false.
+ open — start the KiChow Canvas (local viewer of the schematic sheets + board, reloads live as you edit) and return its URL; opens the user's browser unless launch=false.
  clear — forget the focus.
 
 Returns {focus:{document, sheet?, mode:'box'|'point'|'selection', box_mm|point_mm, refs:[…], pins?:['U2.EN'], nets:[…], age_s, source}, chip:'R3, C5, U2.EN', items:[{ref, value, footprint, at:[x,y], rot?, side|unit?, nets, pins?}], stale?, missing?} plus a cropped PNG with the focus outlined in orange.
@@ -67,8 +67,8 @@ def focus(action=None, wait=0, source="auto", document=None, sheet=None, box=Non
         if not info["launched"]:
             out["tell_user"] = f"Open this link in your browser: {info['url']}"
         if not info["reused"]:
-            out["lifetime"] = "runs inside this MCP server (loopback only) until the server exits; `copper canvas` keeps one open independently"
-        return Result(out, summary=f"Copper Canvas for {pr.name}: {info['url']}"
+            out["lifetime"] = "runs inside this MCP server (loopback only) until the server exits; `kichow canvas` keeps one open independently"
+        return Result(out, summary=f"KiChow Canvas for {pr.name}: {info['url']}"
                                    + (" (opened in the browser)" if info["launched"] else " — give this link to the user"))
 
     if action == "clear":

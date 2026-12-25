@@ -2,19 +2,19 @@
 
 Order of preference:
 
-1. **The GitHub CLI.** When ``gh`` is installed and logged in, Copper uses that login as-is. Copper
+1. **The GitHub CLI.** When ``gh`` is installed and logged in, KiChow uses that login as-is. KiChow
    stores no token at all and never asks ``gh`` for one; ``links.json`` records only "linked through gh"
-   and the account name. When ``gh`` is installed but logged out, ``copper link github`` runs
+   and the account name. When ``gh`` is installed but logged out, ``kichow link github`` runs
    ``gh auth login --web`` (GitHub's own browser sign-in) for the user.
 2. **OAuth device flow**, when ``gh`` is not installed and a client id is configured
-   (``COPPER_GITHUB_CLIENT_ID`` or ``github_client_id`` in ``$COPPER_HOME/prefs.json``). Copper ships no
+   (``COPPER_GITHUB_CLIENT_ID`` or ``github_client_id`` in ``$COPPER_HOME/prefs.json``). KiChow ships no
    client id: the project owner has to register an OAuth app with device flow enabled first. The user
-   types a short code on github.com; Copper never sees a password. The resulting token goes into the OS
+   types a short code on github.com; KiChow never sees a password. The resulting token goes into the OS
    credential store (:mod:`store`) and nowhere else.
 3. Otherwise :func:`link` explains both options.
 
 No function here returns a token to a caller outside this module except :func:`_token`, which exists for
-a future ``copper share`` and is never reachable from an MCP tool.
+a future ``kichow share`` and is never reachable from an MCP tool.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ TOKEN_URL = "https://github.com/login/oauth/access_token"
 VERIFY_PAGE = "https://github.com/login/device"
 API_USER = "https://api.github.com/user"
 DEFAULT_SCOPE = "public_repo"
-UA = "copper-kicad (link)"
+UA = "kichow (link)"
 
 
 class LinkError(Exception):
@@ -122,7 +122,7 @@ def status(live: bool = True, gh: dict | None = None) -> dict:
     for presence only when the index says a device-flow token was stored."""
     rec = (load_links()["links"].get(NAME) or {})
     via = rec.get("via")
-    out = {"linked": False, "via": None, "user": None, "detail": "not linked (optional)", "fix": "copper link github",
+    out = {"linked": False, "via": None, "user": None, "detail": "not linked (optional)", "fix": "kichow link github",
            "linked_at": rec.get("linked_at")}
     if via == "gh":
         if not live:
@@ -133,7 +133,7 @@ def status(live: bool = True, gh: dict | None = None) -> dict:
             return {**out, "linked": True, "via": "gh", "user": g["user"] or rec.get("user"),
                     "detail": f"linked through the GitHub CLI as {g['user'] or rec.get('user') or '?'}", "fix": None}
         return {**out, "via": "gh", "detail": f"was linked through gh, but {g['detail']}",
-                "fix": "gh auth login, then copper link github"}
+                "fix": "gh auth login, then kichow link github"}
     if via == "device":
         try:
             have = storemod.get_store().get(NAME) is not None
@@ -147,7 +147,7 @@ def status(live: bool = True, gh: dict | None = None) -> dict:
 
 
 def available(gh: dict | None = None) -> dict:
-    """What `copper link github` would do on this machine, without doing it."""
+    """What `kichow link github` would do on this machine, without doing it."""
     g = gh or gh_status()
     cid = client_id()
     if g["logged_in"]:
@@ -163,12 +163,12 @@ def available(gh: dict | None = None) -> dict:
 
 def explain(how: str) -> str:
     return {
-        "gh": "Uses your existing GitHub CLI login. Copper stores no token.",
-        "gh-login": "The GitHub CLI is installed but logged out. Copper runs `gh auth login --web`: "
-                    "you sign in on github.com in your browser; Copper never sees your password.",
+        "gh": "Uses your existing GitHub CLI login. KiChow stores no token.",
+        "gh-login": "The GitHub CLI is installed but logged out. KiChow runs `gh auth login --web`: "
+                    "you sign in on github.com in your browser; KiChow never sees your password.",
         "device": "Opens github.com/login/device where you type a short code. The token is kept in your "
                   "operating system's credential store.",
-        "none": "Install the GitHub CLI (https://cli.github.com), run `gh auth login`, then `copper link github`. "
+        "none": "Install the GitHub CLI (https://cli.github.com), run `gh auth login`, then `kichow link github`. "
                 "(Device sign-in without gh needs an OAuth client id that this build does not ship; set "
                 "COPPER_GITHUB_CLIENT_ID if your organisation has one.)",
     }[how]
@@ -189,7 +189,7 @@ def link(interactive: bool = True, on_code=None, open_browser: bool = True, scop
     if g["installed"] and not g["logged_in"]:
         if not interactive:
             raise LinkError("The GitHub CLI is installed but not logged in.", "gh_logged_out",
-                            "run `gh auth login` in a terminal, then `copper link github`")
+                            "run `gh auth login` in a terminal, then `kichow link github`")
         _gh(["auth", "login", "--hostname", HOST, "--web", "--git-protocol", "https"], timeout=600, interactive=True)
         g = gh_status()
         if not g["logged_in"]:
@@ -198,7 +198,7 @@ def link(interactive: bool = True, on_code=None, open_browser: bool = True, scop
         _forget_token()
         rec = _record("gh", g["user"])
         return {"linked": True, "via": "gh", "user": g["user"],
-                "detail": f"linked through the GitHub CLI as {g['user'] or '?'}; Copper stores no token", **rec}
+                "detail": f"linked through the GitHub CLI as {g['user'] or '?'}; KiChow stores no token", **rec}
     cid = client_id()
     if not cid:
         raise LinkError("GitHub cannot be linked yet on this computer.", "no_route", explain("none"))
@@ -248,7 +248,7 @@ def _forget_token() -> bool:
 
 def _token() -> str | None:
     """The device-flow token (None when linked through gh). For in-process use by a future
-    `copper share` only; registered with the redactor on every read."""
+    `kichow share` only; registered with the redactor on every read."""
     try:
         t = storemod.get_store().get(NAME)
     except storemod.StoreError:
@@ -293,7 +293,7 @@ def device_start(cid: str, scope: str = DEFAULT_SCOPE, url: str = DEVICE_CODE_UR
         fix = None
         if d["error"] in ("device_flow_disabled", "unauthorized_client", "incorrect_client_credentials", "not_found"):
             fix = ("the configured client id is not an OAuth app with device flow enabled; use the GitHub CLI "
-                   "instead (`gh auth login`, then `copper link github`)")
+                   "instead (`gh auth login`, then `kichow link github`)")
         raise LinkError(f"GitHub refused to start sign-in: {d.get('error_description') or d['error']}", d["error"], fix)
     if not d.get("device_code") or not d.get("user_code"):
         raise LinkError("GitHub's reply did not contain a sign-in code", "bad_reply")
@@ -327,7 +327,7 @@ def device_poll(cid: str, info: dict, url: str = TOKEN_URL, sleep=time.sleep, sh
         if err == "access_denied":
             raise LinkError("You cancelled the sign-in on GitHub.", "access_denied")
         raise LinkError(f"GitHub sign-in failed: {d.get('error_description') or err or 'unknown reply'}", err or "error")
-    raise LinkError("The sign-in code expired before it was entered.", "expired_token", "run `copper link github` again")
+    raise LinkError("The sign-in code expired before it was entered.", "expired_token", "run `kichow link github` again")
 
 
 def _whoami(token: str, url: str = API_USER) -> str | None:

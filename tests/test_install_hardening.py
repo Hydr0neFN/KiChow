@@ -20,7 +20,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-install-home-"))
 
-import test_install as T  # noqa: E402  (sets COPPER_HOME to a temp dir before importing Copper)
+import test_install as T  # noqa: E402  (sets COPPER_HOME to a temp dir before importing KiChow)
 from test_install import K, Sandbox, _cli, _has_kicad, _tree, apps, env, linkcli  # noqa: E402
 
 ALL = {k: True for k in K.ORDER}
@@ -150,7 +150,7 @@ def test_a_damaged_journal_is_set_aside_not_overwritten():
 
 def test_undo_takes_only_its_own_entries_out_of_a_table_changed_since():
     """After KiCad (or the user) saved the library table again, undo refused the whole file. It now
-    removes exactly the entries Copper added and keeps everything else, including an entry of Copper's
+    removes exactly the entries KiChow added and keeps everything else, including an entry of KiChow's
     that the user has re-pointed."""
     with Sandbox(kicad9=True) as sb:
         k10 = _used10(sb)
@@ -185,7 +185,7 @@ def test_lib_spans_handle_quotes_parens_and_layouts():
 
 
 def test_purge_keeps_the_only_copies_of_replaced_kicad_files():
-    """`copper uninstall --purge` deleted kicad-import/ and with it the user's original KiCad files of
+    """`kichow uninstall --purge` deleted kicad-import/ and with it the user's original KiCad files of
     an import that was never undone."""
     with Sandbox(kicad9=True) as sb:
         k10 = _used10(sb)
@@ -194,9 +194,9 @@ def test_purge_keeps_the_only_copies_of_replaced_kicad_files():
         backup = Path(K.history()[-1]["ops"][0]["backup"])
         d = linkcli.purge()
         assert backup.read_bytes() == original and K.work_dir().is_dir(), "the backup was purged"
-        assert d["held"] and "copper setup --undo" in d["held"][0] and str(K.work_dir()) in d["left"], d
+        assert d["held"] and "kichow setup --undo" in d["held"][0] and str(K.work_dir()) in d["left"], d
         r = _cli("uninstall", "--purge", "--dry-run")
-        assert "copper setup --undo" in r.stdout, r.stdout
+        assert "kichow setup --undo" in r.stdout, r.stdout
         K.undo()
         assert (k10 / "user.hotkeys").read_bytes() == original
         d = linkcli.purge()
@@ -212,7 +212,7 @@ def test_older_versions_own_libraries_are_mentioned_when_the_new_kicad_has_setti
         pl = K.plan()
         assert pl["source"] == pl["target"] and pl["same_version"]
         assert [a["version"] for a in pl["also"]] == ["9.0"], pl["also"]
-        assert "Mine" in pl["also"][0]["summary"] and "copper setup --from 9.0" in pl["warnings"][0], pl
+        assert "Mine" in pl["also"][0]["summary"] and "kichow setup --from 9.0" in pl["warnings"][0], pl
         r = _cli("setup", "--tty", "--yes", "--clients", "none", "--no-doctor")
         assert "KiCad 9.0 also has" in r.stdout and "--from 9.0" in r.stdout, r.stdout
         # once they are brought along the hint goes away
@@ -230,7 +230,7 @@ def test_setup_banner_does_not_claim_safety_when_told_to_change_kicad():
 
 
 def test_link_all_connects_and_never_unlinks():
-    """`copper link --all` fell into the unlink branch: it removed every connection and the GitHub link."""
+    """`kichow link --all` fell into the unlink branch: it removed every connection and the GitHub link."""
     with Sandbox() as sb:
         r = _cli("link", "--yes", "--no-verify")
         assert r.returncode == 0, r.stdout + r.stderr
@@ -265,10 +265,10 @@ def test_freerouting_line_names_the_folder_the_router_is_really_in():
     assert str(Path("C:/shared/tools")) in line and "sandbox" not in line, line
 
 
-# ── KiCad's own first-run import must survive Copper ───────────────────────
+# ── KiCad's own first-run import must survive KiChow ───────────────────────
 def test_probing_kicad_does_not_create_the_users_config_folder():
-    """`kicad-cli version` writes <config>/<ver>/kicad.json + kicad_common.json. Copper's version probe
-    and doctor ran it against the user's real config root, so installing Copper before first starting a
+    """`kicad-cli version` writes <config>/<ver>/kicad.json + kicad_common.json. KiChow's version probe
+    and doctor ran it against the user's real config root, so installing KiChow before first starting a
     new KiCad made KiCad skip its own 'import settings from a previous version' offer."""
     if not _has_kicad():
         print("SKIP no KiCad installed")
@@ -333,7 +333,7 @@ def test_undo_removes_a_settings_file_copper_created_but_keeps_one_kicad_filled(
         assert (sb.k10 / "kicad_common.json").exists() and str(sb.k10 / "kicad_common.json") in d["removed"], d
         K.undo()
         assert not sb.k10.exists(), sorted(_tree(sb.k10))
-        # … but when KiCad has saved its own keys into that file since, only Copper's keys go
+        # … but when KiCad has saved its own keys into that file since, only KiChow's keys go
         K.apply({"api": True}, source="9.0")
         c = json.loads((sb.k10 / "kicad_common.json").read_text(encoding="utf-8"))
         c["appearance"] = {"icon_theme": 1}

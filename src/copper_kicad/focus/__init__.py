@@ -6,7 +6,7 @@ Three channels, one normalised *focus* object::
      'box_mm': [x0,y0,x1,y1] | 'point_mm': [x,y], 'refs': ['C5','R3','U2'], 'nets': ['/EN','GND'],
      'pins': ['U2.EN'], 'age_s': 4.2, 'source': 'canvas'|'kicad'|'args'}
 
-A. Copper Canvas (`canvas`)  — local viewer: hover, click = point, drag = box, shift = add, Esc = clear.
+A. KiChow Canvas (`canvas`)  — local viewer: hover, click = point, drag = box, shift = add, Esc = clear.
 B. KiCad selection (`live`)  — the PCB editor's selection over KiCad's IPC API (optional `kicad-python`).
 C. Explicit arguments        — `resolve(pr, document, box=… | near=…)`: pure, from the files alone.
 

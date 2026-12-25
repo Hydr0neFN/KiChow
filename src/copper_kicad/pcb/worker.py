@@ -33,11 +33,11 @@ def python() -> Path:
         if inst is not None and inst.ver is not None and inst.ver.effective_major >= 11:
             raise ToolError(f"KiCad {inst.ver} has no pcbnew Python (removed in KiCad 11).",
                             code="PCB_ENGINE_UNAVAILABLE",
-                            fix="install KiCad 10.0.x alongside; Copper uses it automatically for 10.0-format projects")
+                            fix="install KiCad 10.0.x alongside; KiChow uses it automatically for 10.0-format projects")
         raise ToolError("KiCad's Python (with pcbnew) was not found — PCB editing needs KiCad 10's.",
                         code="NO_KICAD_PYTHON",
                         fix="install KiCad 10 (the Windows/macOS installers include it; on Linux install the "
-                            "python3-kicad / kicad package) and run `copper doctor`")
+                            "python3-kicad / kicad package) and run `kichow doctor`")
     return py
 
 
@@ -89,7 +89,7 @@ def run(script: str, request: dict, timeout: int = 300) -> dict:
         tail = ((r.stderr or "") + "\n" + (r.stdout or "")).strip()[-1500:]
         raise ToolError(f"pcbnew worker '{script}' crashed (exit {r.returncode}). The board file was not modified. "
                         f"Output: {tail}", code="WORKER_CRASHED",
-                        fix="run `copper doctor`; if the board is corrupt restore it with checkpoint(action='restore')")
+                        fix="run `kichow doctor`; if the board is corrupt restore it with checkpoint(action='restore')")
     if not payload.get("ok"):
         raise ToolError(payload.get("error", "worker failed"), code=payload.get("code", "WORKER_ERROR"),
                         fix=payload.get("fix"), data={"trace": payload.get("trace", [])[-4:]} if payload.get("trace") else None)

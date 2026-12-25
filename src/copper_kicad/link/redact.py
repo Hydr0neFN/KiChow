@@ -1,7 +1,7 @@
 """Second line of defence for secrets: scrub them from anything printed or returned.
 
 The first line is design: no MCP tool takes or returns a secret and nothing in
-Copper puts one in a result object. This module exists so that an exception
+KiChow puts one in a result object. This module exists so that an exception
 message, a debug trace or a log line that happens to carry one is cleaned too.
 
     register(value)        remember a secret (and its URL-quoted / base64 / JSON-escaped forms)
@@ -9,7 +9,7 @@ message, a debug trace or a log line that happens to carry one is cleaned too.
     scrub_obj(obj) -> obj  the same, recursively, for JSON-like data
     ScrubbingStream(f)     file-like wrapper that scrubs on write
     safe_url(url)          the URL with every query value replaced by ``…``
-    alias(real, shown)     display a folder under another name (``copper setup --demo`` shows its throw-away
+    alias(real, shown)     display a folder under another name (``kichow setup --demo`` shows its throw-away
                            home as ``C:\\Users\\you``); applied by scrub() after the secrets
 """
 from __future__ import annotations
