@@ -490,6 +490,24 @@ def test_shutdown_request_exits_cleanly():
 
 
 # ── sessions, accounts, prompt ────────────────────────────────────────────
+def test_the_answer_is_on_disk_when_the_app_hears_that_the_turn_is_done():
+    """The app may start the next turn at once, and that turn reads the history from the file."""
+    from types import SimpleNamespace
+    from copper_kicad.agent.drivers.base import TurnRequest
+    from copper_kicad.agent.turn import Turn
+    store, seen = sessions.Store(workdir("order")), []
+
+    def notify(_method, ev):
+        if ev["type"] == "done":
+            seen.extend(r["kind"] for r in store.load("talk"))
+    server = SimpleNamespace(project_dir=None, sessions=store, host=SimpleNamespace(for_turn=lambda tid: None),
+                             notify=notify, log=lambda *a: None)
+    turn = Turn(server, "t1", TurnRequest("talk", "hello"))
+    turn.text("answer")
+    assert turn.finish("ok") and not turn.finish("ok")
+    assert seen == ["meta", "assistant", "done"], seen
+
+
 def test_conversations_persist_resume_and_feed_history():
     h = shared()
     conv = "talk-1"

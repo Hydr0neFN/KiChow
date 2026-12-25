@@ -71,7 +71,7 @@ KiCad point releases arrive every few weeks and do not wait for a KiChow release
 `python tests/test_compat.py`, regenerate and diff `tests/data/cli-10.0.json`, read the release notes, then update
 `KNOWN_ISSUES` (and `FORMATS` for a new series) in `src/copper_kicad/kicad/compat.py` and the evidence marks in
 `docs/COMPATIBILITY.md`. `.github/workflows/kicad-matrix.yml` runs the suites on the KiCad Docker images,
-four jobs per KiCad version (`tests/run_suites.py`).
+eight jobs per KiCad version (`tests/run_suites.py`).
 
 ## Codex plugin metadata
 

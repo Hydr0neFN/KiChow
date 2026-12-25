@@ -699,6 +699,28 @@ def test_both_workers_start_the_shared_guard_before_loading_a_board():
         sys.path.remove(str(wdir))
 
 
+def test_a_worker_finds_the_modules_beside_it():
+    import subprocess
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import worker
+    seen, run, python = {}, worker.subprocess.run, worker.python
+
+    def fake(args, **kw):
+        seen.update(kw["env"], started=args[-1])
+        raise subprocess.TimeoutExpired(args, 1)
+    worker.subprocess.run, worker.python = fake, lambda: sys.executable
+    os.environ["PYTHONSAFEPATH"] = "1"
+    try:
+        worker.run("board", {"ops": []})
+        raise AssertionError("the worker did not start")
+    except ToolError:
+        pass
+    finally:
+        worker.subprocess.run, worker.python = run, python
+        del os.environ["PYTHONSAFEPATH"]
+    assert seen["started"].endswith("board.py") and "PYTHONSAFEPATH" not in seen, seen.get("PYTHONSAFEPATH")
+
+
 def test_the_outline_note_is_put_back_into_a_saved_board():
     """Since KiCad 10.0.7 each save replaces the properties of a board with the text variables of its project."""
     from copper_kicad.pcb.workers import _note

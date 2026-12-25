@@ -166,12 +166,14 @@ def drc(pr, parity: bool = True, refill: bool = True, limit: int = 12, save_refi
             if save_refill:
                 args.append("--save-board")
         note = _note.of_text(pcb.read_bytes()) if refill and save_refill and pcb.exists() else ""
-        r = env.run(args + [str(pcb)], timeout=600)
-        if note:
-            data = pcb.read_bytes()
-            kept = _note.restore(data, note)
-            if kept is not data:
-                projmod.atomic_write(pcb, kept.decode("utf-8"))
+        try:
+            r = env.run(args + [str(pcb)], timeout=600)
+        finally:
+            if note:
+                data = pcb.read_bytes()
+                kept = _note.restore(data, note)
+                if kept is not data:
+                    projmod.atomic_write(pcb, kept.decode("utf-8"))
         if not rep.exists():
             raise ToolError(f"kicad-cli pcb drc failed: {(r.stderr or r.stdout).strip()[-600:]}", code="DRC_FAILED")
         d = json.loads(rep.read_text(encoding="utf-8"))

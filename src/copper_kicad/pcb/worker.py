@@ -52,6 +52,7 @@ def run(script: str, request: dict, timeout: int = 300) -> dict:
     # KICAD_CONFIG_HOME is deliberately NOT set: KiCad appends "<major.minor>" to it itself, so exporting
     # env.config_dir() made every worker run on (and create) an empty <config>/10.0/10.0.
     environ["PYTHONIOENCODING"] = "utf-8"
+    environ.pop("PYTHONSAFEPATH", None)     # with it, Python 3.11 and later do not find the modules beside the worker
     try:
         inst = env.kicad()
     except ToolError:

@@ -12,7 +12,7 @@ Used by both workers (inside KiCad's Python) and by ``pcb/board.py``. Stdlib onl
 import re
 
 PROP = "COPPER_OUTLINE"
-_LINE = re.compile(rb'^\t\(property "' + PROP.encode() + rb'" "((?:[^"\\]|\\.)*)"\)', re.M)
+_LINE = re.compile(rb'\n(\t\(property "' + PROP.encode() + rb'" "((?:[^"\\]|\\.)*)"\))')
 _SETUP = re.compile(rb'\n\t\(setup\b.*?\n\t\)', re.S)
 _END = re.compile(rb'\r?\n\)\s*\Z')
 _ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r"}         # as KiCad's OUTPUTFORMATTER::Quotes writes them
@@ -35,7 +35,7 @@ def of_text(data):
     if not m:
         return ""
     back = {v[1]: k for k, v in _ESCAPES.items()}
-    return re.sub(r"\\(.)", lambda e: back.get(e.group(1), e.group(1)), m.group(1).decode("utf-8", "replace"))
+    return re.sub(r"\\(.)", lambda e: back.get(e.group(1), e.group(1)), m.group(2).decode("utf-8", "replace"))
 
 
 def restore(data, note):
@@ -47,7 +47,7 @@ def restore(data, note):
     line = b'\t(property "' + PROP.encode() + b'" "' + text.encode("utf-8") + b'")'
     m = _LINE.search(data)
     if m:       # written by KiCad: the same text, or an old one when the project has a text variable of this name
-        return data if m.group(0) == line else data[:m.start()] + line + data[m.end():]
+        return data if m.group(1) == line else data[:m.start(1)] + line + data[m.end(1):]
     m = _SETUP.search(data)
     end = None if m else _END.search(data)
     if not m and not end:
