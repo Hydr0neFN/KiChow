@@ -83,9 +83,8 @@ jobs:
           install -d -o kicad -g kicad /tmp/kicad-config /tmp/copper-home /tmp/home
       - run: runuser -u kicad -- env HOME=/tmp/home kicad-cli version
       - name: Java for the router tests
-        # KiChow downloads its Java from the Adoptium API. The shards do not: that API went offline on 2026-12-24
-        # after a security incident, and eight downloads per run were a needless load on it anyway.
-        # The job java-download checks the real download once a week.
+        # Not the download of KiChow: eight per run are a needless load on the server, and a download that fails would
+        # stop all shards. The job java-download checks the real one once a week.
         if: ${{ matrix.tag != '9.0' }}
         uses: actions/setup-java@v6
         with:
@@ -123,7 +122,7 @@ jobs:
           PY
 
   java-download:
-    # What a user without Java 25 gets on the first autoroute: the Temurin runtime from the Adoptium API.
+    # What a user without Java 25 gets on the first autoroute: the fixed Temurin runtime from GitHub.
     if: ${{ github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     env:

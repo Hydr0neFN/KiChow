@@ -994,26 +994,30 @@ def test_the_java_runtime_of_another_process_stays():
     """Two first routes at the same time: the slower one deleted the runtime the faster one already ran on."""
     import io
     import tarfile
+    import zipfile
     from copper_kicad.pcb import freerouting as fr
 
     exe = "java.exe" if sys.platform == "win32" else "java"
 
     def fake_download(url, arc, *a):
-        with tarfile.open(arc, "w:gz") as t:
-            info = tarfile.TarInfo(f"jdk/bin/{exe}")
-            info.size, info.mode = 4, 0o755
-            t.addfile(info, io.BytesIO(b"mine"))
+        if arc.suffix == ".zip":
+            with zipfile.ZipFile(arc, "w") as z:
+                z.writestr(f"jdk/bin/{exe}", b"mine")
+        else:
+            with tarfile.open(arc, "w:gz") as t:
+                info = tarfile.TarInfo(f"jdk/bin/{exe}")
+                info.size, info.mode = 4, 0o755
+                t.addfile(info, io.BytesIO(b"mine"))
         if first:                          # meanwhile the other process finished
             first.parent.mkdir(parents=True)
             first.write_bytes(b"first")
 
-    orig = fr.find_java, fr._get_json, fr._download, os.environ.get("COPPER_HOME")
+    orig = fr.find_java, fr._download, os.environ.get("COPPER_HOME")
     with Sandbox() as sb:
         jre = sb.dir / "kichow" / "tools" / f"jre-{fr.JAVA_MAJOR}"
         try:
             os.environ["COPPER_HOME"] = str(sb.dir / "kichow")
             fr.find_java = lambda: None
-            fr._get_json = lambda url: [{"binary": {"package": {"link": "x", "checksum": None, "name": "jre.tar.gz"}}}]
             fr._download = fake_download
             first = jre / "jdk" / "bin" / exe
             assert fr.ensure_java().read_bytes() == b"first"
@@ -1023,8 +1027,8 @@ def test_the_java_runtime_of_another_process_stays():
             assert fr.ensure_java().read_bytes() == b"mine" and not (jre / "half").exists()
             assert os.listdir(jre.parent) == [jre.name], os.listdir(jre.parent)
         finally:
-            fr.find_java, fr._get_json, fr._download = orig[:3]
-            os.environ.pop("COPPER_HOME") if orig[3] is None else os.environ.update(COPPER_HOME=orig[3])
+            fr.find_java, fr._download = orig[:2]
+            os.environ.pop("COPPER_HOME") if orig[2] is None else os.environ.update(COPPER_HOME=orig[2])
 
 
 def test_an_install_goes_to_its_place_in_one_step():
@@ -1098,49 +1102,69 @@ def test_leftovers_of_killed_downloads_go_away():
             os.environ.pop("COPPER_HOME") if orig[1] is None else os.environ.update(COPPER_HOME=orig[1])
 
 
-def test_java_comes_from_github_when_the_adoptium_api_is_down():
-    """December 2026: the Adoptium API answered 403 for days, and nobody without Java 25 could route."""
+def test_java_and_the_router_are_known_files():
+    """December 2026: a break-in at Adoptium. Its API went offline, and nobody without Java 25 could route. The newest file
+    with a checksum from the same site would be no better: both can be exchanged."""
     import io
-    import urllib.error
+    import re
     import urllib.request
     from copper_kicad.mcp.registry import ToolError
     from copper_kicad.pcb import freerouting as fr
 
-    repo, tag = "https://github.com/adoptium/temurin25-binaries/releases", "jdk-25.0.5.1+2"
-    # the names of that release on GitHub
-    files = {(osn, arch): f"OpenJDK25U-jre_{arch}_{osn}_hotspot_25.0.5.1_2.{ext}" for osn, arch, ext in (
-        ("windows", "x64", "zip"), ("mac", "aarch64", "tar.gz"), ("mac", "x64", "tar.gz"),
-        ("linux", "aarch64", "tar.gz"), ("linux", "x64", "tar.gz"))}
+    v = fr.JAVA_VERSION.replace("+", "_")
+    names = {("windows", "x64"): f"OpenJDK25U-jre_x64_windows_hotspot_{v}.zip",
+             ("mac", "aarch64"): f"OpenJDK25U-jre_aarch64_mac_hotspot_{v}.tar.gz",
+             ("mac", "x64"): f"OpenJDK25U-jre_x64_mac_hotspot_{v}.tar.gz",
+             ("linux", "x64"): f"OpenJDK25U-jre_x64_linux_hotspot_{v}.tar.gz",
+             ("linux", "aarch64"): f"OpenJDK25U-jre_aarch64_linux_hotspot_{v}.tar.gz"}
+    assert set(names) == set(fr.JAVA_SHA256) and len(set(fr.JAVA_SHA256.values())) == 5
+    assert all(re.fullmatch("[0-9a-f]{64}", h) for h in (*fr.JAVA_SHA256.values(), fr.FREEROUTING_SHA256["2.2.3"]))
+    asked = []
 
     class Answer(io.BytesIO):
-        url = ""
-
-        def geturl(self):
-            return self.url
+        headers = {}
 
     def urlopen(req, timeout=None):
-        url = req.full_url
-        if online and url == f"{repo}/latest":
-            a = Answer(b"<html>")
-            a.url = f"{repo}/tag/{tag}"
-            return a
-        for n in files.values():
-            if online and url == f"{repo}/download/{tag}/{n}.sha256.txt":
-                return Answer(f"{'ab' * 32}  {n}\n".encode())
-        raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)     # the Adoptium API, the API of GitHub
+        asked.append(req.full_url)
+        return Answer(b"another file")
 
-    orig, urllib.request.urlopen, online = urllib.request.urlopen, urlopen, True
-    try:
-        for (osn, arch), n in files.items():
-            assert fr._temurin(osn, arch) == (f"{repo}/download/{tag}/{n}", "ab" * 32, n), (osn, arch)
-        for online, system in ((True, ("windows", "aarch64")), (False, ("linux", "x64"))):   # no such file; no network
-            try:
-                fr._temurin(*system)
-                raise AssertionError(f"no error for {system}")
-            except ToolError as e:
-                assert e.code == "DOWNLOAD_FAILED" and "COPPER_JAVA" in e.fix, e
-    finally:
-        urllib.request.urlopen = orig
+    def refused(call, code):
+        try:
+            call()
+        except ToolError as e:
+            assert e.code == code and "COPPER_JAVA" in e.fix, e
+            return True
+
+    orig = fr.find_java, fr._os_arch, urllib.request.urlopen, fr.FREEROUTING_VERSION, fr.shared_tools
+    home, jar = os.environ.get("COPPER_HOME"), os.environ.pop("COPPER_FREEROUTING_JAR", None)
+    with Sandbox() as sb:
+        try:
+            os.environ["COPPER_HOME"] = str(sb.dir / "kichow")
+            fr.find_java, urllib.request.urlopen, fr.FREEROUTING_VERSION = lambda: None, urlopen, "2.2.3"
+            fr.shared_tools = lambda: []
+            for system, name in names.items():
+                fr._os_arch = lambda: system
+                assert refused(fr.ensure_java, "DOWNLOAD_CORRUPT"), system
+                assert asked.pop().endswith(f"/adoptium/temurin25-binaries/releases/download/jdk-{fr.JAVA_VERSION}/{name}")
+            assert refused(fr.ensure_jar, "DOWNLOAD_CORRUPT") and len(asked) == 1, asked       # and nobody asks an API
+            assert os.listdir(sb.dir / "kichow" / "tools") == [], "a file with a wrong checksum stays"
+            fr._os_arch = lambda: ("windows", "aarch64")
+            assert refused(fr.ensure_java, "JAVA_MISSING") and len(asked) == 1, asked
+        finally:
+            fr.find_java, fr._os_arch, urllib.request.urlopen, fr.FREEROUTING_VERSION, fr.shared_tools = orig
+            os.environ.pop("COPPER_HOME") if home is None else os.environ.update(COPPER_HOME=home)
+            if jar is not None:
+                os.environ["COPPER_FREEROUTING_JAR"] = jar
+
+
+def test_a_failed_download_says_what_to_do():
+    with Sandbox() as sb:
+        home = str(sb.home)
+        r = _cli("freerouting", "--install", env_extra={
+            "HOME": home, "USERPROFILE": home, "PATH": home, "COPPER_HOME": str(sb.dir / "kichow"), "COPPER_JAVA": "",
+            "https_proxy": "http://127.0.0.1:9"})
+        assert r.returncode == 1 and "download failed" in r.stdout and "COPPER_JAVA" in r.stdout, r.stdout + r.stderr
+        assert "Traceback" not in r.stdout + r.stderr and "ToolError" not in r.stdout, r.stdout + r.stderr
 
 
 def test_help_hides_internal_winpath():

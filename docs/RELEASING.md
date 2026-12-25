@@ -31,6 +31,13 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). There is
 7. `python scripts/check_release_urls.py` must report 0 problems: it fetches every address in the README, the install guide
    and the plugin files, and the wheel.
 
+## Java and the router
+
+KiChow downloads one fixed Java and one fixed Freerouting. Their versions and checksums are in
+`src/copper_kicad/pcb/freerouting.py` (`JAVA_VERSION`, `JAVA_SHA256`, `FREEROUTING_SHA256`). For a newer one, take the checksums
+from the release on GitHub and compare them with a second source, such as nixpkgs, Scoop or the Docker image. Then run one autoroute
+with an empty `COPPER_HOME`.
+
 ## Inherited packaging
 
 `installer/`, `mcpb/` and `npm/` come from Copper for KiCad. They carry the KiChow name, but are not released yet. <!-- old name: Copper for KiCad -->

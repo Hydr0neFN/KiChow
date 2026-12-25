@@ -9,8 +9,7 @@ Freerouting 2.2.x needs Java 25+. We use, in order:
   2. a Temurin JRE previously downloaded into ``$COPPER_HOME/tools/jre-<major>``,
   3. the same in a shared folder,
   4. a ``java`` on PATH if new enough,
-  5. otherwise download Temurin JRE (sha256 verified): the Adoptium API names the file. When it does not answer,
-     Adoptium's release on GitHub does.
+  5. otherwise download Temurin JRE ``JAVA_VERSION`` from GitHub.
 
 The Freerouting jar is pinned (``FREEROUTING_VERSION``, override with
 ``COPPER_FREEROUTING_VERSION`` or point ``COPPER_FREEROUTING_JAR`` at a jar)
@@ -33,16 +32,25 @@ import time
 import urllib.request
 import uuid
 import zipfile
-from http.client import HTTPException
 from pathlib import Path
-from urllib.parse import unquote
 
 from ..mcp.registry import ToolError
 
 # 2.2.3 is the release other projects report as deterministic/stable for CLI use
 # (2.1.0 had CLI bugs, 2.4.x is much slower).
 FREEROUTING_VERSION = os.environ.get("COPPER_FREEROUTING_VERSION", "2.2.3")
+# Both downloads are fixed files and their checksums stand here. "The newest one" with a checksum from the same site is no
+# protection: on 24 December 2026 Adoptium had a break-in, and the account that uploads its releases was one of the targets.
+FREEROUTING_SHA256 = {"2.2.3": "9d3e7fc6263b273992e10803578304c6e4e0b4323bff487f68f60c4fd2ce2ddb"}
 JAVA_MAJOR = 25  # freerouting 2.2.x jars are class-file 69 (Java 25)
+JAVA_VERSION = "25.0.5.1+2"
+JAVA_SHA256 = {     # commits of November 2026 in nixpkgs, Scoop, adoptium/containers and joschi/java-metadata name the same
+    ("windows", "x64"): "3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25",
+    ("mac", "aarch64"): "70adbb3ce5cf924c8b60dd84272fdd5fba6d021014aa0c1f5cf66a198bd270c5",
+    ("mac", "x64"): "fac7e81bba96b45cfc3381dbc8bbca6ffd129e3e30aed70493245b61dde7d639",
+    ("linux", "x64"): "2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf",
+    ("linux", "aarch64"): "c6161dcfb365024fbfbcda265343d562d6f821c78dd8e7aeaeaf294893f6ff8b",
+}
 UA = {"User-Agent": "kichow (+https://github.com/Hydr0neFN/KiChow)"}
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -144,7 +152,9 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
         if got < total:
             raise OSError(f"the connection closed after {got} of {total} bytes")
         if sha256 and h.hexdigest().lower() != sha256.lower():
-            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT", fix="retry the call")
+            raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT",
+                            fix="retry once. When it fails again, the file on the server is not the known one: do not use it, "
+                                "set COPPER_JAVA / COPPER_FREEROUTING_JAR to files that you trust")
         # Windows refuses it when another process was first and its Java has the file open. It is the same file.
         put_in_place(tmp, dest, lambda d: d.is_file() and d.stat().st_size == got)
     except OSError as e:
@@ -175,43 +185,18 @@ def find_java() -> Path | None:
     return None
 
 
-def _temurin(osn: str, arch: str) -> tuple[str, str | None, str]:
-    """(address, sha256, file name) of the newest Temurin runtime for this system."""
-    try:
-        pkg = _get_json(f"https://api.adoptium.net/v3/assets/latest/{JAVA_MAJOR}/hotspot?architecture={arch}"
-                        f"&image_type=jre&os={osn}&vendor=eclipse")[0]["binary"]["package"]
-        return pkg["link"], pkg.get("checksum"), pkg["name"]
-    except (OSError, HTTPException, ValueError, LookupError, TypeError):
-        return _temurin_on_github(osn, arch)
-
-
-def _temurin_on_github(osn: str, arch: str) -> tuple[str, str, str]:
-    """The same file without the Adoptium API, which was down for days in December 2026. The API of GitHub is no help:
-    it answers 60 requests per hour and address, and everybody in an office or behind a VPN has the same address."""
-    repo = f"https://github.com/adoptium/temurin{JAVA_MAJOR}-binaries/releases"
-
-    def get(url):
-        return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30)
-
-    try:
-        with get(f"{repo}/latest") as r:
-            tag = r.geturl().rsplit("/", 1)[1]          # GitHub sends us on to .../releases/tag/jdk-25.0.5.1+2
-        version = unquote(tag).removeprefix("jdk-").replace("+", "_")
-        name = f"OpenJDK{JAVA_MAJOR}U-jre_{arch}_{osn}_hotspot_{version}.{'zip' if osn == 'windows' else 'tar.gz'}"
-        link = f"{repo}/download/{tag}/{name}"
-        with get(f"{link}.sha256.txt") as r:
-            return link, r.read(500).split()[0].decode("ascii"), name
-    except (OSError, HTTPException, ValueError, LookupError) as e:
-        raise ToolError(f"found no Java {JAVA_MAJOR} runtime to download: {e}", code="DOWNLOAD_FAILED",
-                        fix=f"check the network connection and retry, or install Java {JAVA_MAJOR}+ and set COPPER_JAVA to its java executable")
-
-
 def ensure_java(progress=None) -> Path:
     _clear_leftovers()
     j = find_java()
     if j:
         return j
-    link, checksum, name = _temurin(*_os_arch())
+    osn, arch = _os_arch()
+    checksum = JAVA_SHA256.get((osn, arch))
+    if not checksum:
+        raise ToolError(f"there is no Java {JAVA_MAJOR} runtime to download for {osn} on {arch}", code="JAVA_MISSING",
+                        fix=f"install Java {JAVA_MAJOR}+ and set COPPER_JAVA to its java executable")
+    name = f"OpenJDK{JAVA_MAJOR}U-jre_{arch}_{osn}_hotspot_{JAVA_VERSION.replace('+', '_')}.{'zip' if osn == 'windows' else 'tar.gz'}"
+    link = f"https://github.com/adoptium/temurin{JAVA_MAJOR}-binaries/releases/download/jdk-{JAVA_VERSION}/{name}"
     work = Path(tempfile.mkdtemp(prefix="copper-jre-", dir=str(tools_dir())))
     try:
         arc = work / name
@@ -223,7 +208,7 @@ def ensure_java(progress=None) -> Path:
                 z.extractall(out)
         else:
             with tarfile.open(arc) as t:
-                t.extractall(out)  # trusted source (Adoptium, sha256-checked)
+                t.extractall(out)  # a known file: its checksum is in JAVA_SHA256
         dest = tools_dir() / f"jre-{JAVA_MAJOR}"
         put_in_place(out, dest, _find_java_in)
     finally:
@@ -260,17 +245,18 @@ def ensure_jar(progress=None) -> Path:
         raise ToolError(f"COPPER_FREEROUTING_JAR points to a missing file: {jp}", code="FREEROUTING_MISSING")
     v = FREEROUTING_VERSION
     url = f"https://github.com/freerouting/freerouting/releases/download/v{v}/freerouting-{v}.jar"
-    sha = None
-    try:
-        rel = _get_json(f"https://api.github.com/repos/freerouting/freerouting/releases/tags/v{v}")
-        for a in rel.get("assets", []):
-            if a.get("name") == f"freerouting-{v}.jar":
-                url = a.get("browser_download_url", url)
-                dg = a.get("digest") or ""
-                if dg.startswith("sha256:"):
-                    sha = dg.split(":", 1)[1]
-    except (OSError, ValueError):
-        pass  # rate-limited API — fall back to the direct URL
+    sha = FREEROUTING_SHA256.get(v)
+    if not sha:     # COPPER_FREEROUTING_VERSION names another one: ask GitHub for its checksum
+        try:
+            rel = _get_json(f"https://api.github.com/repos/freerouting/freerouting/releases/tags/v{v}")
+            for a in rel.get("assets", []):
+                if a.get("name") == f"freerouting-{v}.jar":
+                    url = a.get("browser_download_url", url)
+                    dg = a.get("digest") or ""
+                    if dg.startswith("sha256:"):
+                        sha = dg.split(":", 1)[1]
+        except (OSError, ValueError):
+            pass  # rate-limited API — fall back to the direct URL
     _download(url, jp, sha, progress, f"Freerouting {v}")
     return jp
 
