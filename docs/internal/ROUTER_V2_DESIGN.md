@@ -1,4 +1,4 @@
-# Copper router v2 — final design
+# Router v2 — final design
 
 Status: design; stage 0 (W0: shared types, oracle, differential test, Appendix A1/A2) is implemented and measured. Basis: the "pragmatic-evolution" proposal (best on completion/correctness and
 buildability), restructured as a staged pipeline and extended with grafts from the other three proposals.

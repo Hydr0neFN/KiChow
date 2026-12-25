@@ -17,7 +17,7 @@ A first argument ``@settings.json`` supplies the same variables per install,
 so two fake installs with different versions can exist in one process.
 
 This is a model of other KiCad versions built from release notes and docs,
-not a recording of them: tests that use it prove Copper's gating logic, not
+not a recording of them: tests that use it prove KiChow's gating logic, not
 the behaviour of those KiCad binaries.
 """
 import json

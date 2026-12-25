@@ -10,4 +10,4 @@ the installed copy is no longer a KiCad 9 design. This frozen copy keeps the tes
 
 The files are part of KiCad (https://gitlab.com/kicad/code/kicad), distributed under KiCad's licence
 (GPL-3.0-or-later, see KiCad's LICENSE.README). They are used only as test data and are not part of any
-Copper package.
+KiChow package.

@@ -66,14 +66,6 @@ a box-drag there *is* the bounding box — is the focus. Parts, pads, tracks, vi
 Stock KiCad 9/10 have **no schematic API**, so a schematic selection cannot be read there; use the canvas for
 schematics.
 
-### B2. Inside the Copper app
-
-The Copper app (the KiCad fork) needs neither the canvas nor the API: it builds the focus object itself from
-the live selection, cursor point or dragged box in the schematic and the board editor, and hands it to the
-agent with every message (`focus.changed` and the `focus` of `turn.start`, see
-[HOST_PROTOCOL.md](internal/HOST_PROTOCOL.md) section 4.7). That object has `source: "kicad"` and adds `sheet_path`,
-`items` (uuids), `seq` and `rev` to the fields below. The `focus` tool is not offered to the model there.
-
 ### C. Just say it
 
 Coordinates and references in chat work too — the AI resolves them with `focus(action='resolve', …)`.

@@ -10,7 +10,7 @@
 		(rev "1")
 		(comment 1 "MCU ATmega328P-A, sensor LM75B, RS-485 MAX485E, LDO, power input")
 		(comment 2 "Rails: +12V (J1), +5V (U1 from +12V)")
-		(comment 9 "Layout: Copper sch_tidy - comments 1-2 and the frame notes are generated")
+		(comment 9 "Layout: KiChow sch_tidy - comments 1-2 and the frame notes are generated")
 	)
 	(lib_symbols
 		(symbol "Connector:Screw_Terminal_01x02"
