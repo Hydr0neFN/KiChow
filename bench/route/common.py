@@ -35,8 +35,11 @@ def sandbox() -> dict:
     # The DRC texts are parsed, and without a setting KiCad writes them in the language of the desktop.
     for v in ("10.0", "11.0"):
         (cfg / v).mkdir(exist_ok=True)
-        if not (cfg / v / "kicad_common.json").exists():
-            (cfg / v / "kicad_common.json").write_text('{"system": {"language": "English"}}', encoding="utf-8")
+        f = cfg / v / "kicad_common.json"      # KiCad may have written it already, with the language "Default"
+        c = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        if c.setdefault("system", {}).get("language") != "English":
+            c["system"]["language"] = "English"
+            f.write_text(json.dumps(c), encoding="utf-8")
     # Freerouting 2.2.3 takes a path apart at a space, so KiChow starts it in the folder of the DSN (a temp dir) with plain
     # names. Versions before 1.2.0 needed the 8.3 short form of our temp dir too; it does no harm.
     tmp = _short(tmp)

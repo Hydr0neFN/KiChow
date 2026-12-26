@@ -1344,6 +1344,7 @@ def test_unix_install_paths_exist_and_say_what_is_untested():
     bash = shutil.which("bash") or shutil.which("sh")
     if bash and sys.platform == "win32" and Path(bash).parent.name.lower() in ("system32", "windowsapps"):
         bash = None                          # the starter of WSL, which may have no Linux behind it
+        print("  (skipped: bash -n, only the starter of WSL is on PATH)")
     if bash:
         for f in (ROOT / "installer" / "install.sh", ROOT / "installer" / "linux" / "appimage" / "build-appimage.sh"):
             r = subprocess.run([bash, "-n", str(f)], capture_output=True, text=True)

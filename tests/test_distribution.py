@@ -538,6 +538,7 @@ def test_one_line_installers():
     bash = shutil.which("bash")
     if bash and sys.platform == "win32" and Path(bash).parent.name.lower() in ("system32", "windowsapps"):
         bash = None                          # the starter of WSL, which may have no Linux behind it
+        print("  (skipped: bash -n, only the starter of WSL is on PATH)")
     if bash:
         r = subprocess.run([bash, "-n", str(ROOT / "installer" / "install.sh")], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
