@@ -536,6 +536,8 @@ def test_one_line_installers():
     sh = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
     assert sh.startswith("#!/bin/sh") and "set -eu" in sh and "uv tool install" in sh
     bash = shutil.which("bash")
+    if bash and sys.platform == "win32" and Path(bash).parent.name.lower() in ("system32", "windowsapps"):
+        bash = None                          # the starter of WSL, which may have no Linux behind it
     if bash:
         r = subprocess.run([bash, "-n", str(ROOT / "installer" / "install.sh")], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
