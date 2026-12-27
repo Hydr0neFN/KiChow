@@ -353,6 +353,8 @@ def test_a_folder_that_the_other_program_uses_too():
         st.set(github.NAME, "gho_theirs")
         before = _snap(home)
         assert _purge("--dry-run")["secrets"] == [] == _purge()["secrets"]
+        said = _said("uninstall", "--purge")
+        assert "stays: COPPER_HOME" in said and "was not linked" not in said, said
         dry, out = remove.plan(), remove.run()
         assert not out["failed"] and dry["kept"] == out["kept"] and dry["remove"] == out["remove"], (dry, out)
         assert st.get("agent.claude-1a2b3c") == "sk-theirs" and st.get(github.NAME) == "gho_theirs", out
@@ -361,6 +363,50 @@ def test_a_folder_that_the_other_program_uses_too():
         assert before.pop("clients.json") and after == before, _diff(before, after)
         assert {Path(k["path"]).name for k in out["kept"]} >= {"credentials.bin", "credentials.key", "links.json", "agent"}, out
         assert set(json.loads(cursor.read_text(encoding="utf-8"))["mcpServers"]) == {"other", "copper"}       # old name
+
+
+@contextlib.contextmanager
+def _store(home: Path, st):
+    """The credential store of the system instead of the key file of the sandbox; None = it does not answer."""
+    def get_store(allow_weak=False):
+        if st is None and not allow_weak:
+            raise store.StoreError("no keyring")
+        return st or store.KeyFile(home)
+    real, store.get_store = store.get_store, get_store
+    try:
+        yield st
+    finally:
+        store.get_store = real
+
+
+def test_a_link_record_of_the_other_program_stays():
+    links = json.dumps({"version": 1, "links": {github.NAME: {"via": "device", "user": "me"}}})
+    with Box() as sb, _copper_home(sb.home / "shared") as home, _store(home, store.MemoryStore()) as st:
+        f = sb.write("shared/links.json", links)
+        st.set(github.NAME, "gho_ours")
+        said = _said("uninstall", "--purge", "--dry-run")
+        assert "the GitHub token: would be removed" in said and st.get(github.NAME), said
+        said = _said("uninstall", "--purge")
+        assert "the GitHub token: removed" in said and "stays: COPPER_HOME" in said, said
+        assert st.get(github.NAME) is None and f.read_text(encoding="utf-8") == links
+        said = _said("uninstall", "--accounts")                   # the user asks for it
+        assert "the GitHub link: removed" in said and github.load_links()["links"] == {}, said
+
+
+def test_secrets_are_named_when_the_store_does_not_answer():
+    """Also in a folder that COPPER_HOME names, where no key file was ever written."""
+    accounts = [{"id": "claude-1a2b3c", "kind": "claude", "label": "Mine", "created": 1, "has_secret": True}]
+    for name in ("mydata", ".kichow"):
+        with Box() as sb, _copper_home(sb.home / name) as home, _store(home, None):
+            sb.write(f"{name}/agent/accounts.json", json.dumps(accounts))
+            sb.write(f"{name}/links.json", json.dumps({"version": 1, "links": {github.NAME: {"via": "device"}}}))
+            said = _said("uninstall", "--purge", "--dry-run")
+            assert said.count(remove.NO_STORE) == 2 and "claude-1a2b3c" in said, said
+            dry, out = remove.plan(), remove.run()
+            for res in (dry, out):
+                named = {k["path"] for k in res["kept"] if k["why"] == remove.NO_STORE}
+                assert res["failed"] and named == {"GitHub token", "agent.claude-1a2b3c"}, (name, res)
+                assert not any("token" in x for x in res["remove"]), (name, res)       # it did not go
 
 
 def _link(link: Path, target: Path) -> None:
@@ -489,6 +535,20 @@ def test_the_running_kichow_is_found_and_stopped():
         child.stdout.close()
 
 
+def test_a_router_of_a_running_kichow_is_found():
+    with Box() as sb:
+        real = clients.override_home, kicad_setup.processes
+        rows = [(999999, 1, f"{sb.home / name / 'tools' / 'jre' / 'java'} -jar router.jar") for name in (".kichow", "mine")]
+        clients.override_home, kicad_setup.processes = lambda: None, lambda: rows[:1]
+        try:
+            assert remove._running("uv") == [999999] and remove._running("checkout") == []
+            kicad_setup.processes = lambda: rows[1:]
+            with _copper_home(sb.home / "mine"):         # another program can run its router from there
+                assert remove._running("uv") == []
+        finally:
+            clients.override_home, kicad_setup.processes = real
+
+
 def test_a_running_kicad_stops_it_and_nothing_changes():
     if not T._has_kicad():
         return
@@ -544,6 +604,13 @@ def test_purge_takes_the_agent_secrets_with_the_list_of_accounts():
         assert "'Mine'" in _purge("--dry-run")["secrets"][0] and f.exists() and st.get("agent.claude-1a2b3c")
         assert "'Mine'" in _purge()["secrets"][0] and not f.exists()
         assert st.get("agent.claude-1a2b3c") is None
+
+
+def _said(*args) -> str:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert cli.main(list(args)) == 0
+    return out.getvalue()
 
 
 def _purge(*more) -> dict:

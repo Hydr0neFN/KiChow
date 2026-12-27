@@ -147,10 +147,13 @@ def _running(how: str) -> list[int]:
     while pid and pid not in own:                # this command and what started it
         own.add(pid)
         pid = parent.get(pid)
-    root = os.path.join(sys.prefix, "")
+    roots = [os.path.join(sys.prefix, "")]
+    home = clients.copper_home()
+    if home.name == ".kichow":                   # the router that a server started
+        roots.append(os.path.join(str(home), "tools", ""))
     if clients.IS_WIN:
-        root, rows = root.lower(), [(p, up, c.lower()) for p, up, c in rows]
-    return [p for p, _, c in rows if p not in own and c.startswith(root)]
+        roots, rows = [r.lower() for r in roots], [(p, up, c.lower()) for p, up, c in rows]
+    return [p for p, _, c in rows if p not in own and c.startswith(tuple(roots))]
 
 
 def _stop(how: str) -> list[int]:
@@ -337,6 +340,9 @@ def _kicad_backups(do: bool, out: _Report, pairs: list[tuple], over: dict):
 
 
 # ── secrets ────────────────────────────────────────────────────────────
+NO_STORE = "the credential store does not answer: delete KiChow's entry there by hand"
+
+
 def _records(f: Path) -> list[dict]:
     v = _json(f)
     return [a for a in v if isinstance(a, dict) and a.get("id") not in (None, "none")] if isinstance(v, list) else []
@@ -345,31 +351,48 @@ def _records(f: Path) -> list[dict]:
 def shared_key_file(home: Path) -> bool:
     """The secrets lie in a file in a folder that COPPER_HOME names: the program Copper reads the same file."""  # old name
     from ..link import store
-    return home.name != ".kichow" and isinstance(store.get_store(allow_weak=True), store.KeyFile)
+    try:
+        return home.name != ".kichow" and isinstance(store.get_store(), store.KeyFile)
+    except store.StoreError:         # no store answers, and there is no key file either
+        return False
 
 
-def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
+def github_link(do: bool, home: Path, accounts: bool = False) -> dict:
+    """Take the GitHub link back. In a folder that COPPER_HOME names, another program can use the link too: only KiChow's
+    own token goes, unless the user asks for the link (``accounts``)."""
     from ..link import github, store
-    if shared_key_file(home):
-        return                       # the file stays, and _data names it
-    shared = home.name != ".kichow"
     linked = github.load_links()["links"].get(github.NAME)
+    shared = home.name != ".kichow" and not accounts
+    if shared and shared_key_file(home):
+        return {"removed": "", "failed": False, "kept": bool(linked)}
     try:
         token, silent = store.get_store().get(github.NAME), False
     except Exception:  # noqa: BLE001 - StoreError and backend failures
         token, silent = None, True
-    if token or linked and (silent or not shared):
-        out["remove"].append("the GitHub token" if shared else "the GitHub link and its token")
-        if do:
-            github._forget_token() if shared else github.unlink()       # shared: links.json can be Copper's  # old name
-        if silent and (linked or {}).get("via") != "gh":
-            out.fail("GitHub token", "the credential store does not answer: delete KiChow's entry there by hand")
+    if do and (token or linked):
+        github._forget_token() if shared else github.unlink()
+    if shared:
+        removed = "the GitHub token" if token else ""
+    else:
+        removed = "the GitHub link and its token" if token else "the GitHub link" if linked else ""
+    return {"removed": removed, "failed": bool(silent and linked and linked.get("via") != "gh"),
+            "kept": bool(shared and linked)}
+
+
+def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
+    if shared_key_file(home):
+        return                       # the file stays, and _data names it
+    link = github_link(do, home)
+    if link["removed"]:
+        out["remove"].append(link["removed"])
+    if link["failed"]:
+        out.fail("GitHub token", NO_STORE)
     # the credential store keeps KiChow's secrets under its own name: Copper's are not touched (old name)
     files = [d / "agent" / "accounts.json" for d in (home, legacy) if d]
     gone, failed = agent_secrets({a["id"]: a for f in files for a in _records(f)}.values(), do)
     out["remove"] += gone
     for name in failed:
-        out.fail(name, "the credential store does not answer: delete this entry there by hand")
+        out.fail(name, NO_STORE)
 
 
 def agent_secrets(records, do: bool = True) -> tuple[list[str], list[str]]:

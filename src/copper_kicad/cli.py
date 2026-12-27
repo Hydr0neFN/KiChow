@@ -380,14 +380,13 @@ def cmd_uninstall(args) -> int:
     extra: dict = {}
     if getattr(args, "accounts", False) or getattr(args, "purge", False):
         from .install import remove
-        from .link import github
-        shared = remove.shared_key_file(clients.copper_home())
-        keep = args.dry_run or shared and not args.accounts
-        extra["accounts"] = {"github": {"unlinked": False} if keep else github.unlink()}
+        home = clients.copper_home()
+        shared = remove.shared_key_file(home)
+        extra["accounts"] = {"github": remove.github_link(not args.dry_run, home, args.accounts)}
     if getattr(args, "purge", False):
         from .install import linkcli, remove
         # first the secrets: the list of the accounts lies in the data folder
-        accounts = [] if shared else remove._records(clients.copper_home() / "agent" / "accounts.json")
+        accounts = [] if shared else remove._records(home / "agent" / "accounts.json")
         gone, failed = remove.agent_secrets(accounts, not args.dry_run)
         extra["purge"] = {**linkcli.purge(dry_run=args.dry_run), "secrets": gone, "secrets_failed": failed}
     if args.json:
@@ -400,7 +399,14 @@ def cmd_uninstall(args) -> int:
         _print_changes(ui, res, show_diff=args.dry_run)
     if "accounts" in extra:
         g = extra["accounts"]["github"]
-        ui.line("ok" if g.get("unlinked") else "skip", "GitHub link", "removed" if g.get("unlinked") else "was not linked", width=16)
+        if g["removed"]:
+            ui.line("skip" if args.dry_run else "ok", "GitHub", f"{g['removed']}: {'would be ' if args.dry_run else ''}removed", width=16)
+        if g["failed"]:
+            ui.line("warn", "GitHub token", remove.NO_STORE, width=16)
+        if g["kept"]:
+            ui.line("warn", "GitHub link", "stays: COPPER_HOME names this folder, so it is not only KiChow's (--accounts removes it)", width=16)
+        if not any(g.values()):
+            ui.line("skip", "GitHub link", "was not linked", width=16)
     if "purge" in extra:
         pg = extra["purge"]
         ui.section("KiChow's data folder")
@@ -408,7 +414,7 @@ def cmd_uninstall(args) -> int:
         for x in pg["secrets"]:
             ui.p(f"   {ui.accent('•')} {x}")
         for x in pg["secrets_failed"]:
-            ui.line("warn", "kept", f"{x}: the credential store does not answer, delete this entry there by hand", width=6)
+            ui.line("warn", "kept", f"{x}: {remove.NO_STORE}", width=6)
         kept_why = {h.split(" holds ", 1)[0]: h for h in pg.get("held") or []}
         for left in pg["left"]:
             if left in kept_why:
