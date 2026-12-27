@@ -23,8 +23,8 @@ that was already published under the old version.
 
 Also syncs src/copper_kicad/skills → plugin/skills, regenerates missing brand
 assets, stamps the version into npm/package.json and plugin/.mcp.json and
-the mcpb sha256 into server.json. There is no PyPI package: the release
-assets on GitHub and the npm package are the distribution channels.
+the mcpb sha256 into server.json. The PyPI package does not come from here:
+.github/workflows/publish.yml builds it from the tag of the release.
 
 Tools are downloaded once into build/tools: NSIS (official zip from
 SourceForge) and uv.exe (astral-sh GitHub release), plus Pillow wheels and the

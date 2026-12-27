@@ -26,7 +26,8 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
    python tests/test_compat.py
    ```
 5. Tag `v<version>` and push the tag.
-6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl`.
+6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl`. This also uploads the version
+   to [PyPI](#pypi), where a version can never be replaced: do the checks of step 4 first.
    `plugin/.mcp.json` points directly to that release asset URL:
    `https://github.com/Hydr0neFN/KiChow/releases/download/v<version>/kichow-<version>-py3-none-any.whl`.
 7. `python scripts/check_release_urls.py` must report 0 problems: it fetches every address in the README, the install guide
@@ -35,11 +36,14 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
 ## PyPI
 
 The workflow [`publish.yml`](../.github/workflows/publish.yml) builds the wheel and the source package from the tag and uploads them
-when a release is published. A pre-release is not uploaded. There is no token: PyPI trusts this workflow
+when a release is published. A pre-release is not uploaded, also not when you turn it into a release later: then start the
+workflow by hand (see below). There is no token: PyPI trusts this workflow
 ([Trusted Publishing](https://docs.pypi.org/trusted-publishers/)). The publisher on PyPI has these values: project `kichow`,
-owner `Hydr0neFN`, repository `KiChow`, workflow `publish.yml`, environment `pypi`.
+owner `Hydr0neFN`, repository `KiChow`, workflow `publish.yml`, environment `pypi`. In the settings of the
+GitHub repository, the environment `pypi` accepts only tags `v*`.
 
-- To try an upload again: `gh workflow run publish.yml --ref v<version>`. PyPI never takes the same version twice.
+- To upload by hand or to try again: `gh workflow run publish.yml --ref v<version>`. It uploads any tag, also one of a
+  pre-release. Tags up to v1.2.1 do not have the workflow. PyPI never takes the same version twice.
 - PyPI shows the README of the package. `pyproject.toml` changes its relative links into links to the tag of the version.
 
 ## Java and the router

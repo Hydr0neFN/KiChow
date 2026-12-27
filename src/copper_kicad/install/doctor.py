@@ -73,7 +73,7 @@ def check_python() -> Check:
     ok = v >= (3, 10)
     return Check("python", "Python", "ok" if ok else "fail",
                  f"{platform.python_implementation()} {platform.python_version()} ({sys.executable})",
-                 None if ok else "KiChow needs Python 3.10+; reinstall with `uv tool install --python 3.12 git+https://github.com/Hydr0neFN/KiChow`")
+                 None if ok else "KiChow needs Python 3.10+; reinstall with `uv tool install --python 3.12 kichow`")
 
 
 def check_pillow() -> Check:
@@ -83,7 +83,7 @@ def check_pillow() -> Check:
         return Check("pillow", "Pillow (image rendering)", "ok", f"Pillow {PIL.__version__}")
     except Exception as e:  # noqa: BLE001
         return Check("pillow", "Pillow (image rendering)", "fail", f"{type(e).__name__}: {e}",
-                     "install Pillow into KiChow's environment: `uv tool install --reinstall git+https://github.com/Hydr0neFN/KiChow`")
+                     "install Pillow into KiChow's environment: `uv tool install --reinstall kichow`")
 
 
 def check_copper() -> Check:
@@ -385,12 +385,12 @@ def check_tools() -> Check:
         errs = dict(getattr(tools, "LOAD_ERRORS", {}) or {})
     except Exception as e:  # noqa: BLE001
         return Check("tools", "MCP tool modules", "fail", f"{type(e).__name__}: {e}",
-                     "reinstall KiChow: `uv tool install --reinstall git+https://github.com/Hydr0neFN/KiChow`")
+                     "reinstall KiChow: `uv tool install --reinstall kichow`")
     if errs:
         first = next(iter(errs.items()))
         return Check("tools", "MCP tool modules", "fail" if n == 0 else "warn",
                      f"{n} tools loaded; failed modules: {', '.join(errs)} — {first[0]}: {first[1].splitlines()[0]}",
-                     "run `kichow doctor --json` and report the error; reinstall with `uv tool install --reinstall git+https://github.com/Hydr0neFN/KiChow`")
+                     "run `kichow doctor --json` and report the error; reinstall with `uv tool install --reinstall kichow`")
     return Check("tools", "MCP tool modules", "ok" if n else "fail", f"{n} tools loaded")
 
 

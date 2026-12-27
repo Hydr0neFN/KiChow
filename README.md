@@ -29,11 +29,11 @@ simulates it and helps to debug the real board.
 
 ## Install
 
-You need [KiCad 10](https://www.kicad.org/download/), [uv](https://docs.astral.sh/uv/) and Git. The same two commands work on
+You need [KiCad 10](https://www.kicad.org/download/) and [uv](https://docs.astral.sh/uv/). The same two commands work on
 Windows, macOS and Linux:
 
 ```sh
-uv tool install git+https://github.com/Hydr0neFN/KiChow
+uv tool install kichow
 claude mcp add kichow -s user -- kichow serve
 ```
 
@@ -110,7 +110,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.1](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.1), the latest | repairs: KiCad 10.0.7 and later dropped the board note of KiChow at each save, and the chat in KiCad could lose its last answer |
+| [1.2.2](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.2), the latest | KiChow is on PyPI: `uv tool install kichow`, without Git. The tools are those of 1.2.1 |
+| [1.2.1](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.1) | repairs: KiCad 10.0.7 and later dropped the board note of KiChow at each save, and the chat in KiCad could lose its last answer |
 | [1.2.0](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.0), the first of KiChow | everything in the list above, the advice on EMC (`design_review`), and each tool as a command (`kichow tool`) |
 | 1.1.1 and older | Copper for KiCad, the base of KiChow <!-- old name --> |
 
@@ -173,7 +174,7 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 - sign in to GitHub, if you link it without the GitHub CLI
 
 Every project KiChow creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the KiChow
-version, e.g. `1.2.1`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
+version, e.g. `1.2.2`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
 the sheet or board unless you put `${COPPER_MCP}` in a text item, and you can delete it in KiCad's
 Schematic Setup ▸ Text Variables (KiChow writes it again the next time it edits the project). While the project
 is open in KiCad it is left alone, because the editor's next save would overwrite it; the next

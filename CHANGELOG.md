@@ -5,6 +5,19 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.2] - 2026-12-27
+
+### Added
+
+- KiChow is on [PyPI](https://pypi.org/project/kichow/): `uv tool install kichow`. Git is no longer needed. GitHub uploads each
+  release there by itself.
+
+### Changed
+
+- The repair hints of `kichow doctor` and the one-click links for Cursor and VS Code use the package on PyPI. Entries that load
+  KiChow from GitHub still count as entries of KiChow.
+- The tools are those of 1.2.1.
+
 ## [KiChow 1.2.1] - 2026-12-25
 
 ### Fixed
