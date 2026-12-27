@@ -1,12 +1,12 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.25", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "kichow"
 version = "1.2.1"
 description = "KiChow — lets an AI draw readable KiCad schematics and lay out the board from the same design intent."
-readme = "README.md"
+dynamic = ["readme"]
 license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 requires-python = ">=3.10"
@@ -44,8 +44,29 @@ Upstream = "https://github.com/claynicholson/copper-kicad-mcp"  # old name
 [tool.uv]
 environments = ["python_full_version >= '3.11'"]
 
+# PyPI shows the README without the repository around it: point each relative link at the tag of this version
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '!\[([^\]]*)\]\((?!https?://)([^)\s]+)\)'
+replacement = '![\1](https://raw.githubusercontent.com/Hydr0neFN/KiChow/v$HFPR_VERSION/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="(?!https?://)([^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/Hydr0neFN/KiChow/v$HFPR_VERSION/\1"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(#([^)\s]+)\)'
+replacement = '](https://github.com/Hydr0neFN/KiChow/tree/v$HFPR_VERSION#\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://)([^)\s]+)\)'
+replacement = '](https://github.com/Hydr0neFN/KiChow/tree/v$HFPR_VERSION/\1)'
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/copper_kicad"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/copper_kicad", "README.md", "LICENSE", "LICENSES", "NOTICE", "pyproject.toml"]
+include = ["/src/copper_kicad", "/README.md", "/LICENSE", "/LICENSES", "/NOTICE", "/pyproject.toml"]

@@ -1,6 +1,7 @@
 # Releasing KiChow
 
-KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). There is no PyPI or npm package yet.
+KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The release also goes to
+[PyPI](https://pypi.org/project/kichow/) (see [PyPI](#pypi)). There is no npm package yet.
 
 ## Steps
 
@@ -30,6 +31,16 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). There is
    `https://github.com/Hydr0neFN/KiChow/releases/download/v<version>/kichow-<version>-py3-none-any.whl`.
 7. `python scripts/check_release_urls.py` must report 0 problems: it fetches every address in the README, the install guide
    and the plugin files, and the wheel.
+
+## PyPI
+
+The workflow [`publish.yml`](../.github/workflows/publish.yml) builds the wheel and the source package from the tag and uploads them
+when a release is published. A pre-release is not uploaded. There is no token: PyPI trusts this workflow
+([Trusted Publishing](https://docs.pypi.org/trusted-publishers/)). The publisher on PyPI has these values: project `kichow`,
+owner `Hydr0neFN`, repository `KiChow`, workflow `publish.yml`, environment `pypi`.
+
+- To try an upload again: `gh workflow run publish.yml --ref v<version>`. PyPI never takes the same version twice.
+- PyPI shows the README of the package. `pyproject.toml` changes its relative links into links to the tag of the version.
 
 ## Java and the router
 
