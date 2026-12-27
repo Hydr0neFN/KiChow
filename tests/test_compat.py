@@ -1185,7 +1185,7 @@ def test_linux_takes_the_python_that_has_pcbnew():
         p.chmod(0o755)
         return p
 
-    path = os.environ["PATH"]
+    path, ask = os.environ["PATH"], env._has_pcbnew
     try:
         for name, (system_has, first_has) in {"uvx": (True, False), "own build": (False, True)}.items():
             system, first = python3(base / name / "usr/bin", system_has), python3(base / name / "env/bin", first_has)
@@ -1193,7 +1193,11 @@ def test_linux_takes_the_python_that_has_pcbnew():
             env.refresh()
             got = env._mk("system", system.parent.parent, system.parent / "kicad-cli").python
             assert got == (system if system_has else first), (name, got)
+        env._has_pcbnew = lambda py: False
+        got = env._mk("system", system.parent.parent, system.parent / "kicad-cli").python
+        assert got == first, ("no python has pcbnew", got)
     finally:
+        env._has_pcbnew = ask
         os.environ["PATH"] = path
         env.refresh()
 

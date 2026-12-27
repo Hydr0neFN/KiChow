@@ -185,11 +185,12 @@ def _has_pcbnew(py: Path) -> bool:
 
 def _linux_python(root: Path) -> Path | None:
     """The python3 that has pcbnew. The first one on PATH is not enough: in a virtual environment, and always
-    under uvx, that is the python of the environment, which does not see the packages of the system."""
+    under uvx, that is the python of the environment, which does not see the packages of the system.
+    None has it: the first one on PATH, because a PYTHONPATH that the question ignores can still lead it to pcbnew."""
     first = shutil.which("python3")
     found = [p for p in dict.fromkeys([root / "bin" / "python3", *([Path(first)] if first else []), Path("/usr/bin/python3")])
              if p.exists()]
-    return next((p for p in found if _has_pcbnew(p)), found[0] if found else None)
+    return next((p for p in found if _has_pcbnew(p)), Path(first) if first else next(iter(found), None))
 
 
 @functools.lru_cache(maxsize=1)
