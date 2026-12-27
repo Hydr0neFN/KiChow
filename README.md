@@ -110,7 +110,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.2](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.2), the latest | KiChow is on PyPI: `uv tool install kichow`, without Git. The tools are those of 1.2.1 |
+| [1.2.3](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.3), the latest | repair: on Linux, the tools for the board work when KiChow starts through `uvx`, as the plugins do |
+| [1.2.2](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.2) | KiChow is on PyPI: `uv tool install kichow`, without Git. The tools are those of 1.2.1 |
 | [1.2.1](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.1) | repairs: KiCad 10.0.7 and later dropped the board note of KiChow at each save, and the chat in KiCad could lose its last answer |
 | [1.2.0](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.0), the first of KiChow | everything in the list above, the advice on EMC (`design_review`), and each tool as a command (`kichow tool`) |
 | 1.1.1 and older | Copper for KiCad, the base of KiChow <!-- old name --> |

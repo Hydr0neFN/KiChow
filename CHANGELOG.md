@@ -5,6 +5,18 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.3] - 2026-12-27
+
+### Fixed
+
+- Linux: the tools for the board work when KiChow starts through `uvx`, as the plugins for Claude Code and Codex do, or in a
+  virtual environment. KiChow took the first `python3` on the PATH, and that one does not see the `pcbnew` of KiCad
+  (`NO_PCBNEW`). It now takes the `python3` that has it.
+
+### Changed
+
+- `kichow doctor` names the Python that cannot load `pcbnew`.
+
 ## [KiChow 1.2.2] - 2026-12-27
 
 ### Added

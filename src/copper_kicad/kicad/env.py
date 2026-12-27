@@ -167,9 +167,29 @@ def _mk(ver: str, root: Path, cli: Path) -> Install:
             if s.exists():
                 share = s
                 break
-        p = shutil.which("python3")
-        py = Path(p) if p else None
+        py = _linux_python(root)
     return Install(ver, root, cli, py, share)
+
+
+@functools.lru_cache(maxsize=16)
+def _has_pcbnew(py: Path) -> bool:
+    """Whether this python can find pcbnew. It does not load it, so the question takes a few hundredths of a second."""
+    ask = ("import sys; sys.path[:] = [p for p in sys.path if p]; import importlib.util as u; "
+           "sys.exit(u.find_spec('pcbnew') is None)")
+    try:
+        return subprocess.run([str(py), "-c", ask], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+                              env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _linux_python(root: Path) -> Path | None:
+    """The python3 that has pcbnew. The first one on PATH is not enough: in a virtual environment, and always
+    under uvx, that is the python of the environment, which does not see the packages of the system."""
+    first = shutil.which("python3")
+    found = [p for p in dict.fromkeys([root / "bin" / "python3", *([Path(first)] if first else []), Path("/usr/bin/python3")])
+             if p.exists()]
+    return next((p for p in found if _has_pcbnew(p)), found[0] if found else None)
 
 
 @functools.lru_cache(maxsize=1)
@@ -237,6 +257,7 @@ def kicad() -> Install:
 
 def refresh():
     installs.cache_clear()
+    _has_pcbnew.cache_clear()
     _select_memo.clear()
     _config_memo.clear()
 

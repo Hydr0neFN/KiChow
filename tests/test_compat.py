@@ -1172,6 +1172,32 @@ def test_update_check_is_not_reachable_from_the_mcp_request_path():
 
 
 # ── T14 IPC socket discovery ──────────────────────────────────────────────
+def test_linux_takes_the_python_that_has_pcbnew():
+    """uvx and a virtual environment put their own python3 first on PATH: KiChow took it, and no board tool worked."""
+    if env.IS_WIN or env.IS_MAC:
+        raise Skip("Linux only: KiCad brings its own Python on Windows and macOS")
+    base = _TMP / "two-pythons"
+
+    def python3(folder: Path, has_pcbnew: bool) -> Path:
+        folder.mkdir(parents=True, exist_ok=True)
+        p = folder / "python3"
+        p.write_text("#!/bin/sh\nexit %d\n" % (0 if has_pcbnew else 1), encoding="utf-8")
+        p.chmod(0o755)
+        return p
+
+    path = os.environ["PATH"]
+    try:
+        for name, (system_has, first_has) in {"uvx": (True, False), "own build": (False, True)}.items():
+            system, first = python3(base / name / "usr/bin", system_has), python3(base / name / "env/bin", first_has)
+            os.environ["PATH"] = f"{first.parent}{os.pathsep}{path}"
+            env.refresh()
+            got = env._mk("system", system.parent.parent, system.parent / "kicad-cli").python
+            assert got == (system if system_has else first), (name, got)
+    finally:
+        os.environ["PATH"] = path
+        env.refresh()
+
+
 def test_socket_discovery_prefers_api_sock_and_lists_all():
     from copper_kicad.pcb import live
     d = _TMP / "sock" / "kicad"

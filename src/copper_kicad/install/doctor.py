@@ -152,7 +152,7 @@ def check_pcbnew() -> Check:
             lines = r.stdout.strip().splitlines()
             return Check("pcbnew", "KiCad Python + pcbnew", "ok",
                          f"pcbnew {lines[0] if lines else '?'} on Python {lines[1] if len(lines) > 1 else '?'} ({py})", group="pcb")
-        return Check("pcbnew", "KiCad Python + pcbnew", "fail", (r.stderr or r.stdout).strip()[-300:],
+        return Check("pcbnew", "KiCad Python + pcbnew", "fail", f"{py}: " + (r.stderr or r.stdout).strip()[-300:],
                      "repair the KiCad install (pcbnew must import in KiCad's python)", "pcb")
     except subprocess.TimeoutExpired:
         return Check("pcbnew", "KiCad Python + pcbnew", "warn", "import pcbnew timed out (90 s)", None, "pcb")
