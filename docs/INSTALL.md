@@ -155,11 +155,11 @@ kichow config --client generic                     # plain stdio JSON for any ot
 ## Uninstall
 
 ```bash
-kichow uninstall --all    # shows what goes and asks once; --dry-run only shows
+kichow uninstall --all    # shows what goes and asks first; --dry-run only shows
 ```
 
-It puts back what `kichow setup` changed in KiCad, takes KiChow out of your AI apps, deletes its sign-ins and data,
-and removes the program. With Setup.exe, remove KiChow in Windows Settings > Apps; with the portable zip, run its
+It puts back what `kichow setup` changed in KiCad, takes KiChow out of your AI apps, stops the KiChow that they run,
+deletes its sign-ins and data, and removes the program. With Setup.exe, remove KiChow in Windows Settings > Apps; with the portable zip, run its
 uninstall file and delete the folder.
 
 What stays: your projects (`.copper/` in a project holds your checkpoints and chats), your own files in `~/.kichow` <!-- old name -->

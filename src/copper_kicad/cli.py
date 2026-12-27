@@ -300,6 +300,18 @@ def cmd_install(args) -> int:
     return 0 if not any(c["action"] == "error" for c in res["changes"]) else 1
 
 
+def _print_removal(ui: UI, res: dict, would: bool) -> None:
+    if not res["remove"]:
+        ui.p("   There is nothing to remove.")
+    for title, rows in (("Would remove" if would else "Removed", res["remove"]),
+                        ("Would keep" if would else "Kept", [f"{k['path']}: {k['why']}" for k in res["kept"]]),
+                        ("To do by hand", res["todo"])):
+        if rows:
+            ui.section(title)
+        for x in rows:
+            ui.p(f"   {ui.accent('•')} {x}")
+
+
 def cmd_uninstall_all(args) -> int:
     """``kichow uninstall --all``: one step that removes KiChow (install/remove.py does the work)."""
     from . import invocation  # noqa: F401 - loaded now: the last step removes the program this runs from
@@ -315,9 +327,13 @@ def cmd_uninstall_all(args) -> int:
             print(res["refuse"], file=sys.stderr)
             return 2
         if not args.yes:
-            if not _interactive_stdin():
-                print("error: this is not a terminal, so nothing can be asked: add --yes", file=sys.stderr)
+            if args.json or not _interactive_stdin():
+                print("error: " + ("--json asks nothing" if args.json else "this is not a terminal, so nothing can be asked")
+                      + ": add --yes", file=sys.stderr)
                 return 2
+            ui.banner("uninstall --all")
+            _print_removal(ui, res, True)
+            ui.p()
 
             def ask(question: str, default: bool) -> bool:
                 try:
@@ -341,20 +357,7 @@ def cmd_uninstall_all(args) -> int:
     ui.banner("uninstall --all" + (" (dry run)" if args.dry_run else ""))
     if res["refuse"]:
         ui.line("warn", "KiCad", res["refuse"], width=8)
-    if not res["remove"]:
-        ui.p("   There is nothing to remove.")
-    else:
-        ui.section("Would remove" if args.dry_run else "Removed")
-        for x in res["remove"]:
-            ui.p(f"   {ui.accent('•')} {x}")
-    if res["kept"]:
-        ui.section("Would keep" if args.dry_run else "Kept")
-        for k in res["kept"]:
-            ui.p(f"   {ui.accent('•')} {k['path']}: {k['why']}")
-    if res["todo"]:
-        ui.section("To do by hand")
-        for x in res["todo"]:
-            ui.p(f"   {ui.accent('•')} {x}")
+    _print_removal(ui, res, args.dry_run)
     ui.p()
     ui.p(f"   {remove.PROJECTS}")
     for x in res["projects"]:
@@ -894,7 +897,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_install)
 
     s = sub.add_parser("uninstall", help="remove KiChow from AI client configs, or all of it with --all")
-    s.add_argument("--all", action="store_true", help="remove all of KiChow from this computer (asks once)")
+    s.add_argument("--all", action="store_true", help="remove all of KiChow from this computer (shows what goes and asks first)")
     s.add_argument("--client", "-c")
     s.add_argument("--restore-backups", action="store_true", help="put back the *.kichow-backup taken when KiChow first edited each file (DISCARDS any other change made since; preview with --dry-run)")
     s.add_argument("--dry-run", "-n", action="store_true")

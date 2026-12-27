@@ -17,6 +17,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -119,7 +120,17 @@ def prepare() -> None:
                    for i in range(8))
     write(CFG / "10.0/sym-lib-table", '(sym_lib_table\n\t(version 7)\n\t(lib (name "Own10")(type "KiCad")(uri "'
           f'{mylib}")(options "")(descr "mine"))\n{rows})\n')
-    shutil.copy("/usr/share/kicad/template/fp-lib-table", CFG / "10.0/fp-lib-table")
+    # a settings file that is a link into a folder of dotfiles: the link and its target must both be as before
+    (H / "dotfiles").mkdir()
+    shutil.copy("/usr/share/kicad/template/fp-lib-table", H / "dotfiles/fp-lib-table")
+    (CFG / "10.0/fp-lib-table").symlink_to(H / "dotfiles/fp-lib-table")
+    # old name: the folder of the program Copper by another author, with files of the same form as KiChow's
+    for rel, text in {"state.json": '{"theme": "dark"}', "agent/usage.jsonl": "{}\n",
+                      "agent/accounts.json": '[{"id": "cli-abc123", "kind": "cli", "label": "Mine", "created": 1}]',
+                      "conversations/20260101-000000-abcdef.jsonl":
+                          '{"kind": "meta", "v": 1, "conversation": "20260101-000000-abcdef"}\n',
+                      "hosts/0123456789abcdef.json": '{"port": 1, "token": "t", "pid": 999999, "protocol": 1}'}.items():
+        write(H / ".copper" / rel, text)                                                    # old name
     write(H / "Documents/KiCad/9.0/scripting/plugins/myplug/__init__.py", "# my plugin\n")
     other = '"other": {"command": "other-server", "args": ["x"]}'
     write(H / ".cursor/mcp.json", '{\n  // my own comment\n  "mcpServers": {\n    ' + other + '\n  }\n}\n')
@@ -216,7 +227,17 @@ def main(argv: list[str]) -> int:
     before = snap(str(work))
     run("uv", "tool", "install", wheel)
     use("--router" in argv)
+    # an AI app is open: its server runs while KiChow is removed
+    server = subprocess.Popen(["kichow", "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=ENV, cwd=str(PRJ))
+    time.sleep(5)
+    if server.poll() is not None:
+        FAILED.append("the server of the AI app ended by itself")
     run("kichow", "uninstall", "--all", "--yes")
+    try:
+        server.wait(5)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        FAILED.append("the server of the AI app still ran after the uninstall")
     left = differences(before, snap(str(work)))
     print(f"\n{len(left)} path(s) are not as before the install" + (":" if left else "."))
     for line in left:

@@ -980,8 +980,10 @@ def uninstall(names=None, dry_run=False, restore_backups=False) -> dict:
             _save_manifest(m)
         else:                  # nothing is registered any more: no manifest, and no empty data folder
             _manifest_path().unlink(missing_ok=True)
+            from .linkcli import is_link
             try:
-                copper_home().rmdir()
+                if not is_link(copper_home()):         # rmdir() of a Windows junction deletes the link
+                    copper_home().rmdir()
             except OSError:
                 pass
     # a *.kichow-backup that differs from its file is the user's original: kept and listed

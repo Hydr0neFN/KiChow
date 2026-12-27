@@ -10,7 +10,7 @@ version that KiChow started from. The format follows
 ### Added
 
 - `kichow uninstall --all` removes KiChow in one step: its changes in KiCad, its entries in the AI apps, its sign-ins,
-  its data and the program. Your projects and your own files stay. `--dry-run` only shows what would go.
+  its data and the program. It shows what goes and asks first. Your projects and your own files stay.
 
 ### Fixed
 
@@ -27,7 +27,7 @@ version that KiChow started from. The format follows
 - Turning the KiCad API off after KiChow turned it on leaves `kicad_common.json` as it was.
 - The repair of the library tables names the rows that it drops, and a second repair keeps your first `*.kichow-backup`.
 - The accounts, usage, chats and host files of KiChow are in `~/.kichow`. Before, they were in the folder of Copper for KiCad
-  (`~/.copper`); KiChow moves its own files once.
+  (`~/.copper`); KiChow moves its own files once. When Copper uses that folder too, nothing in it changes.
 - Freerouting no longer leaves files in the temporary folder of the system.
 - The one-line installers work: a release now carries `SHA256SUMS.txt`, and they refuse a wheel without it. `install.ps1` deletes
   its temporary folder also when a check fails.

@@ -412,7 +412,8 @@ PURGE_NAMES = ("tools", "cache", "focus", "focus-cache", "logs", "kicad-import",
                "links.json", "prefs.json", "update.json", "onboard.json", "credentials.bin", "credentials.key",
                "sessions", "results", "runtime", "agent", "conversations", "hosts")
 USER_NAMES = ("parts.csv", "parts.json", "fabs", "config.json")     # the user writes these
-COMMON_NAMES = ("tools", "cache", "logs", "sessions", "results", "runtime", "agent", "conversations", "hosts")
+COMMON_NAMES = ("tools", "cache", "logs", "sessions", "results", "runtime", "agent", "conversations", "hosts", "focus",
+                "state.json", "prefs.json")
 
 
 def is_link(p) -> bool:
@@ -453,12 +454,13 @@ def purge(dry_run: bool = False, user_data: bool = False, originals_safe: bool |
     names = PURGE_NAMES + (USER_NAMES if user_data else ())
     if is_link(home):
         removed.append(str(home))              # a link in the place of the folder: the link goes, not its target
+        left.append(str(home.resolve()))
         if not dry_run and not delete(home):
             failed.append(str(home))
     elif home.is_dir():
         entries = sorted(home.iterdir())
         # COPPER_HOME can name a folder that the user uses too: there, a "tools" or "logs" can be the user's own
-        shared = home.name != ".kichow" and any(p.name not in PURGE_NAMES + USER_NAMES for p in entries)
+        shared = home.name != ".kichow"
         for p in entries:
             if shared and p.name in COMMON_NAMES:
                 left.append(str(p))

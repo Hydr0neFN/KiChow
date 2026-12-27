@@ -530,6 +530,11 @@ Section "Uninstall"
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "KiCad is open. KiChow must put your KiCad settings back, and an open KiCad would overwrite them.$\r$\n$\r$\nClose KiCad and click Retry. With Cancel, KiChow stays installed." /SD IDCANCEL IDRETRY again
         Abort "KiCad is open: nothing was removed. Close KiCad and uninstall KiChow again."
       ${EndIf}
+      ${If} $0 == "1"
+        MessageBox MB_YESNO|MB_ICONEXCLAMATION "KiChow could not take back or delete everything. Show details names what stays.$\r$\n$\r$\nRemove the program all the same?" /SD IDYES IDYES goon
+        Abort "KiChow stays installed."
+        goon:
+      ${EndIf}
     ${EndIf}
     ${If} $NoSystem != "1"
       nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _winpath remove "$INSTDIR\bin"'

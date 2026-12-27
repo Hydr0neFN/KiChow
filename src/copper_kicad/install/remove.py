@@ -1,8 +1,8 @@
 """``kichow uninstall --all``: everything KiChow made goes, nothing of the user goes.
 
     plan(keep_kicad=False, delete_data=False) -> dict     what run() would do; writes nothing
-    run(keep_kicad=False, delete_data=False) -> dict      do it, in this order: servers with a note, the journal of
-        KiCad changes, the entries in the AI apps, secrets, the data folder, launcher and temporary files, the program
+    run(keep_kicad=False, delete_data=False) -> dict      do it, in this order: the journal of KiCad changes, the
+        entries in the AI apps, KiChow processes that run, secrets, the data folder, launcher and temporary files, the program
     program() -> dict / remove_program(info, report)      how KiChow is installed, and the last step
 
 Both plan() and run() return {"remove": [str], "kept": [{"path", "why"}], "todo": [str], "projects": [str],
@@ -15,9 +15,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -65,6 +67,10 @@ def _go(do: bool, keep_kicad: bool, delete_data: bool) -> dict:
     home = clients.copper_home()
     legacy = _legacy()
     ours = legacy is not None and _ours(legacy)
+    over: dict = {}                  # a dry run: what the undone files would hold
+    # a step can take away more than its own files: what is here now and gone at the end is listed as removed
+    had = None if is_link(home) or not home.is_dir() else sorted(home.iterdir())
+    pairs = [(name, *pair) for name in KICAD_BACKUPS for pair in _backups(name)]
     out["projects"] = _projects(home)
     runs = [r for r in reversed(K.history()) if not r.get("undone")]      # newest first
     out["import"] = any(map(_is_import, runs))
@@ -82,12 +88,12 @@ def _go(do: bool, keep_kicad: bool, delete_data: bool) -> dict:
         except Exception as e:  # noqa: BLE001
             out.fail(what, f"could not be finished: {type(e).__name__}: {e}")
 
-    step("the running KiChow servers", _servers, home)
-    safe = bool(step("the changes in KiCad", _undo, runs, undo))
+    safe = bool(step("the changes in KiCad", _undo, runs, undo, over))
     step("the AI apps", _apps)
-    step("the backups of KiCad's settings", _kicad_backups, undo)
-    step("the sign-ins", _secrets, home, legacy if ours else None)
-    step(str(home), _data, home, delete_data, safe)
+    step("the running KiChow", _servers, home)
+    step("the backups of KiCad's settings", _kicad_backups, pairs, over)
+    step("the sign-ins", _secrets, home, legacy)
+    step(str(home), _data, home, had, delete_data, safe)
     if legacy is not None:
         step(str(legacy), _legacy_files, legacy, ours)
     step("the launcher and temporary files", _files)
@@ -123,7 +129,43 @@ def _projects(home: Path) -> list[str]:
     return sorted({str(d / ".copper") for d in dirs if (d / ".copper").is_dir()})           # old name
 
 
-# ── 1. servers with a note in the data folder ─────────────────────────────
+# ── the KiChow that runs ──────────────────────────────────────────────────
+def _running(how: str) -> list[int]:
+    """Other processes of the KiChow that this command runs from: the servers of the AI apps, a setup page. Only
+    where the folder holds nothing but KiChow; a venv or a source folder can run programs of the user."""
+    if clients.override_home() or how not in ("uv", "pipx", "uvx", "setup"):
+        return []
+    rows = kicad_setup.processes()
+    parent = {pid: up for pid, up, _ in rows}
+    own, pid = set(), os.getpid()
+    while pid and pid not in own:                # this command and what started it
+        own.add(pid)
+        pid = parent.get(pid)
+    root = os.path.join(sys.prefix, "")
+    if clients.IS_WIN:
+        root, rows = root.lower(), [(p, up, c.lower()) for p, up, c in rows]
+    return [p for p, _, c in rows if p not in own and c.startswith(root)]
+
+
+def _stop(how: str) -> list[int]:
+    """End them; what still runs after that."""
+    for force in (False, True):
+        for pid in _running(how):
+            try:
+                if clients.IS_WIN:
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=15,
+                                   creationflags=0x08000000)
+                else:
+                    os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        for _ in range(20):
+            if not _running(how):
+                return []
+            time.sleep(0.2)
+    return _running(how)
+
+
 def _servers(do: bool, out: _Report, home: Path):
     from ..focus import canvas
     from ..host import rendezvous
@@ -138,17 +180,25 @@ def _servers(do: bool, out: _Report, home: Path):
             out["remove"].append("the running KiChow setup page (stopped)")
         except (OSError, ValueError):
             out["todo"].append(f"close the KiChow setup page (process {info.get('pid')})")
+    how = program()["how"]
+    mine = _running(how)
+    left = _stop(how) if do else []
+    if left:
+        out.fail("the running KiChow", f"could not be stopped (process {', '.join(map(str, left))})")
+    elif mine:
+        out["remove"].append(f"the running KiChow of your AI apps ({len(mine)} process{'es' if len(mine) > 1 else ''}, stopped)")
     for f in home.glob("focus/*.canvas.json"):
         info = _json(f)
-        if isinstance(info, dict) and canvas._alive(info):
+        if isinstance(info, dict) and info.get("pid") not in mine and canvas._alive(info):
             out["todo"].append(f"end the running KiChow canvas (process {info.get('pid')}, port {info.get('port')})")
     for f in home.glob("hosts/*.json"):
         info = _json(f)
-        if isinstance(info, dict) and info.get("pid") != os.getpid() and rendezvous.pid_alive(info.get("pid")):
+        if isinstance(info, dict) and info.get("pid") not in [os.getpid(), *mine] and rendezvous.pid_alive(
+                info.get("pid")):
             out["todo"].append(f"end the running KiChow host (process {info.get('pid')}); an editor or app started it")
 
 
-# ── 2. the journal of KiCad changes ───────────────────────────────────────
+# ── the journal of KiCad changes ───────────────────────────────────────
 def _is_import(run: dict) -> bool:
     """An import of the settings of an older KiCad (not only the API switch or a repaired table)."""
     return bool(re.fullmatch(r"\d+(\.\d+)*", str(run.get("source") or ""))) and any(
@@ -164,12 +214,14 @@ def _documents() -> Path:
     return env.documents_dir()
 
 
-def _undo(do: bool, out: _Report, runs: list[dict], undo: list[dict]) -> bool:
+def _undo(do: bool, out: _Report, runs: list[dict], undo: list[dict], over: dict) -> bool:
     """Undo, then move the originals that are still needed out of the data folder. True when none is left there."""
+    if K._journal_damaged():
+        out.fail(K.journal_path(), "is damaged: what `kichow setup` changed in KiCad stays as it is now")
     restored, safe = {r["id"] for r in K.history() if r.get("undone")}, True
     for r in undo:
         try:
-            res = K.undo(r["id"], dry_run=not do)
+            res = K.undo(r["id"], dry_run=not do, over=over)
         except Exception as e:  # noqa: BLE001
             out.fail(K.journal_path(), f"could not undo the change {r['id']}: {type(e).__name__}: {e}")
             safe = False
@@ -180,7 +232,8 @@ def _undo(do: bool, out: _Report, runs: list[dict], undo: list[dict]) -> bool:
             continue
         if res.get("restored") or res.get("removed") or res.get("notes"):
             out["remove"].append(f"the changes of `kichow setup` run {r['id']} (put back as before)")
-        out["kept"] += [dict(k) for k in res.get("kept") or []]
+        for k in res.get("kept") or []:
+            (out.fail if k["why"] == K.NO_BACKUP else out.keep)(k["path"], k["why"])
         if not res.get("kept"):
             restored.add(r["id"])
     for r in runs:
@@ -210,16 +263,12 @@ def _undo(do: bool, out: _Report, runs: list[dict], undo: list[dict]) -> bool:
     return safe
 
 
-# ── 3. AI apps, and the other backups ─────────────────────────────────────
-def _same(live: Path, bak: Path) -> bool:
+# ── AI apps, and the other backups ─────────────────────────────────────
+def _same(a: bytes | None, b: bytes | None, name: str) -> bool:
     """The KiCad file says what its backup says."""
-    try:
-        a, b = live.read_bytes(), bak.read_bytes()
-    except OSError:
-        return False
-    if a == b:
-        return True
-    if live.suffix != ".json":
+    if a is None or b is None or a == b:
+        return a is not None and a == b
+    if not name.endswith(".json"):
         return re.findall(_SEXPR, a) == re.findall(_SEXPR, b)
     try:
         return json.loads(a) == json.loads(b)
@@ -259,7 +308,7 @@ def _old_api() -> list[Path]:
             if str(live) not in known and on(live) and on(bak) is False]
 
 
-def _kicad_backups(do: bool, out: _Report, undo: list[dict]):
+def _kicad_backups(do: bool, out: _Report, pairs: list[tuple], over: dict):
     for live in _old_api():
         v = _json(live)
         v["api"]["enable_server"] = False
@@ -269,29 +318,25 @@ def _kicad_backups(do: bool, out: _Report, undo: list[dict]):
             out["remove"].append(f"the switch of KiCad's scripting API in {live} (off, as before)")
         except OSError as e:
             out.fail(live, str(e))
-    then = {}                        # a dry run undoes nothing: the originals of the oldest run are what will be there
-    if not do:
-        held = {k["path"] for k in out["kept"]}
-        then = {op["path"]: Path(op["backup"]) for r in undo for op in _ops(r)
-                if op.get("backup") and not op.get("undone") and op["path"] not in held}
-    for name in KICAD_BACKUPS:
-        for live, bak in _backups(name):
-            # KiCad writes kicad_common.json again on each exit. KiChow changes single values in it, and those are
-            # back by now: the backup holds nothing that is lost
-            if name == "kicad_common.json" and isinstance(_json(live), dict) or _same(then.get(str(live), live), bak):
-                out.drop(bak, do)
-            else:
-                out.keep(bak, f"{name} differs from this backup: compare them, then delete it")
+    for name, live, bak in pairs:
+        # KiCad writes kicad_common.json again on each exit. KiChow changes single values in it, and those are
+        # back by now: the backup holds nothing that is lost
+        now = over[str(live)] if str(live) in over else K._bytes(live)
+        if not bak.exists():
+            out["remove"].append(str(bak))         # the undo took it away
+        elif name == "kicad_common.json" and isinstance(_json(live), dict) or _same(now, K._bytes(bak), name):
+            out.drop(bak, do)
+        else:
+            out.keep(bak, f"{name} differs from this backup: compare them, then delete it")
 
 
-# ── 4. secrets ────────────────────────────────────────────────────────────
+# ── secrets ────────────────────────────────────────────────────────────
 def _records(f: Path) -> list[dict]:
     v = _json(f)
     return [a for a in v if isinstance(a, dict) and a.get("id") not in (None, "none")] if isinstance(v, list) else []
 
 
 def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
-    from ..agent import accounts
     from ..link import github, store
     linked = github.load_links()["links"].get(github.NAME)
     try:
@@ -304,9 +349,9 @@ def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
             github.unlink()
         if silent and (linked or {}).get("via") != "gh":
             out.fail("GitHub token", "the credential store does not answer: delete KiChow's entry there by hand")
-    files = [home / "agent" / "accounts.json"] + ([legacy / "agent" / "accounts.json"] if legacy else [])
-    records = {a["id"]: a for a in [*accounts.list_accounts()[1:], *(a for f in files for a in _records(f))]}
-    gone, failed = agent_secrets(records.values(), do)
+    # the credential store keeps KiChow's secrets under its own name: Copper's are not touched (old name)
+    files = [d / "agent" / "accounts.json" for d in (home, legacy) if d]
+    gone, failed = agent_secrets({a["id"]: a for f in files for a in _records(f)}.values(), do)
     out["remove"] += gone
     for name in failed:
         out.fail(name, "the credential store does not answer: delete this entry there by hand")
@@ -314,11 +359,10 @@ def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
 
 def agent_secrets(records, do: bool = True) -> tuple[list[str], list[str]]:
     """Delete the secrets of these agent accounts: (what went, the entries the store did not answer for)."""
-    from ..agent import accounts
     from ..link import store
     gone, failed = [], []
     for a in records:
-        name = accounts._secret_name(a["id"])
+        name = f"agent.{a['id']}"          # agent/accounts.py _secret_name; nothing outside agent/ imports that package
         try:
             st = store.get_store()
             if st.get(name) is None:
@@ -332,14 +376,18 @@ def agent_secrets(records, do: bool = True) -> tuple[list[str], list[str]]:
     return gone, failed
 
 
-# ── 5. the data folder, and the old one ───────────────────────────────────
-def _data(do: bool, out: _Report, home: Path, delete_data: bool, safe: bool):
-    empty = home.is_dir() and not any(home.iterdir())
+# ── the data folder, and the old one ───────────────────────────────────
+def _data(do: bool, out: _Report, home: Path, had: list[Path] | None, delete_data: bool, safe: bool):
+    target = str(home.resolve()) if is_link(home) else None
     res = linkcli.purge(dry_run=not do, user_data=delete_data, originals_safe=safe)
-    out["remove"] += res["removed"] + ([str(home)] if empty else [])
+    out["remove"] += sorted({*res["removed"], *(str(p) for p in had or [] if not os.path.lexists(p))})
+    if had == []:
+        out["remove"].append(str(home))
     for p in res["left"]:
         name = Path(p).name
-        if name == "kicad-import" and not safe:
+        if p == target:
+            out.keep(p, f"{home} was a link to this folder, which holds KiChow's data: delete it when you do not need it")
+        elif name == "kicad-import" and not safe:
             out.fail(p, "holds originals of your KiCad files")
         elif name in linkcli.USER_NAMES:
             out.keep(p, "your own file: --delete-my-data removes it")
@@ -362,11 +410,24 @@ def _legacy() -> Path | None:
 
 
 def _ours(legacy: Path) -> bool:
-    if is_link(legacy) or is_link(legacy / "agent"):
+    from ..host import rendezvous
+    return not is_link(legacy) and not rendezvous.other_program(legacy)
+
+
+def _wrote(f: Path) -> bool:
+    """The file has the form that KiChow writes there."""
+    from ..host import rendezvous
+    if f.parent.name == "hosts":
+        return rendezvous._is_host_file(f)
+    if f.name == "accounts.json":
+        v = _json(f)
+        return isinstance(v, list) and all(isinstance(a, dict) and {"id", "kind", "label", "created"} <= a.keys() for a in v)
+    try:
+        with f.open(encoding="utf-8") as h:
+            v = json.loads(h.readline() or "{}")
+    except (OSError, ValueError):
         return False
-    v = _json(legacy / "agent" / "accounts.json")
-    return isinstance(v, list) and bool(v) and all(
-        isinstance(a, dict) and {"id", "kind", "label", "created"} <= a.keys() for a in v)
+    return isinstance(v, dict) and (f.name == "usage.jsonl" or v.get("conversation") == f.stem)
 
 
 def _legacy_files(do: bool, out: _Report, legacy: Path, ours: bool):
@@ -385,8 +446,8 @@ def _legacy_files(do: bool, out: _Report, legacy: Path, ours: bool):
         if is_link(d):
             out.drop(d, do)
             continue
-        files = [f for pattern in wrote[n] for f in d.glob(pattern) if f.is_file()]
-        others = set(d.iterdir()) - set(files)
+        files = [f for pattern in wrote[n] for f in d.glob(pattern) if f.is_file() and _wrote(f)] if d.is_dir() else []
+        others = set(d.iterdir()) - set(files) if d.is_dir() else {d}
         for f in files:
             out.drop(f, do)
         if others:
@@ -401,7 +462,7 @@ def _legacy_files(do: bool, out: _Report, legacy: Path, ours: bool):
             pass
 
 
-# ── 6 and 7. launcher and temporary files ─────────────────────────────────
+# ── launcher and temporary files ─────────────────────────────────
 def _files(do: bool, out: _Report):
     o = clients.override_home()
     data = o / ".local" / "share" if o else Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
@@ -425,7 +486,7 @@ def _files(do: bool, out: _Report):
             out.keep(d, "holds more than KiChow's router writes, or belongs to another user")
 
 
-# ── 8. the program ────────────────────────────────────────────────────────
+# ── the program ────────────────────────────────────────────────────────
 def _find(name: str) -> str:
     local = Path.home() / ".local" / "bin" / (name + (".exe" if clients.IS_WIN else ""))
     return shutil.which(name) or (str(local) if local.is_file() else "")
@@ -516,6 +577,11 @@ def _program(do: bool, out: _Report, undone: bool):
                            "solve that, then run `kichow uninstall --all` again")
         return
     info = program()
+    left = _running(info["how"]) if do else []          # an AI app can have started it again
+    if left:
+        out.fail("the program", f"KiChow still runs (process {', '.join(map(str, left))})")
+        out["todo"].append("close your AI apps, then run `kichow uninstall --all` again")
+        return
     if do or not info["tool"]:
         remove_program(info, out)
     else:

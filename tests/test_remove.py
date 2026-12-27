@@ -27,6 +27,9 @@ from copper_kicad.link import github, store  # noqa: E402
 SERVER = "kichow"
 CODEX = '# my codex\nmodel = "o4"\n\n[mcp_servers.other]\ncommand = "other"\n\n'      # blank line at the end
 ZED = '{\n  // my settings\n  "theme": "x",\n  "vim_mode": true,\n}\n'               # trailing comma
+ACCOUNTS = json.dumps([{"id": "a1", "kind": "x", "label": "Mine", "created": "2026"}])
+CHAT = '{"kind": "meta", "v": 1, "conversation": "c"}\n'
+HOST = '{"port": 1, "token": "t", "pid": 0, "protocol": 1}'
 CURSOR = '{\n  "mcpServers": {\n    "other": {"command": "other"}\n  }\n}\n'
 
 
@@ -103,13 +106,17 @@ def test_full_install_and_uninstall_all_leaves_the_state_before():
         # the agent files of an earlier version, written where the program of the other author writes too
         sb.write(".copper/agent/accounts.json",                                     # old name
                  json.dumps([{"id": "a1", "kind": "x", "label": "Mine", "created": "2026"}]))
-        sb.write(".copper/conversations/c.jsonl", "{}\n")                           # old name
-        sb.write(".copper/hosts/1.json", "{}")                                      # old name
+        sb.write(".copper/conversations/c.jsonl", CHAT)                             # old name
+        sb.write(".copper/hosts/1.json", HOST)                                      # old name
         sb.write(".local/share/applications/kichow-setup.desktop", "[Desktop Entry]\nExec=/x/kichow setup --web\n")
         sb.write("tmp/freerouting/freerouting.json", "{}")
         sb.write("tmp/freerouting/freerouting.log", "")
+        old = _snap(sb.home)
+        dry = _all("--dry-run")
+        assert _diff(old, _snap(sb.home)) == [], "the dry run changed something"
         out = _all()
         assert out["code"] == 0, out
+        assert out["remove"] == dry["remove"] and out["kept"] == dry["kept"], (dry, out)
         assert _diff(before, _snap(sb.home)) == [], (_diff(before, _snap(sb.home)), out)
         assert str(sb.home / "proj one" / ".copper") in out["projects"], out        # old name
         again = T._cli("uninstall", "--all", "--yes")
@@ -129,6 +136,24 @@ def test_kicad_import_is_undone():
         assert sb.k10.exists()
         out = _all()
         assert out["code"] == 0 and out["import"], out
+        assert _diff(before, _snap(sb.home)) == [], (_diff(before, _snap(sb.home)), out)
+
+
+def test_a_linked_table_stays_a_link():
+    if os.name == "nt" or not T._has_kicad():
+        return
+    with Box() as sb:
+        sb.user()
+        sb.make_kicad9()
+        real = sb.write("dotfiles/sym-lib-table", "(sym_lib_table\n\t(version 7)\n)\n")
+        link = sb.home / "kicad" / sb.k10.name / "sym-lib-table"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(real)
+        before = _snap(sb.home)
+        K.apply({k: True for k in K.ORDER}, source="9.0")
+        assert link.is_symlink() and real.read_bytes() != before["dotfiles/sym-lib-table"], "the import did not write it"
+        out = _all()
+        assert out["code"] == 0 and link.is_symlink(), out
         assert _diff(before, _snap(sb.home)) == [], (_diff(before, _snap(sb.home)), out)
 
 
@@ -240,13 +265,18 @@ def test_the_folder_of_the_other_program_stays():
         out = _all()
         assert out["code"] == 0 and _diff(before, _snap(sb.home)) == [], out
         assert _why(out, sb.home / ".copper" / "conversations"), out                # old name
-        # ours in the same folder: only the files KiChow writes go
-        sb.write(".copper/agent/accounts.json",                                     # old name
-                 json.dumps([{"id": "a1", "kind": "x", "label": "Mine", "created": "2026"}]))
+        # that program writes accounts and chats of the same form: its state.json shows whose folder it is
+        sb.write(".copper/agent/accounts.json", ACCOUNTS)                           # old name
+        sb.write(".copper/conversations/c.jsonl", CHAT)                             # old name
+        before = _snap(sb.home)
+        out = _all()
+        assert _diff(before, _snap(sb.home)) == [] and _why(out, sb.home / ".copper" / "agent"), out     # old name
+        # only our three folders: KiChow before 1.2.3 wrote them. A file of another form stays
+        (sb.home / ".copper" / "state.json").unlink()                               # old name
         sb.write(".copper/conversations/notes.txt", "theirs")                       # old name
         _all()
         left = _snap(sb.home / ".copper")                                           # old name
-        assert sorted(left) == ["conversations", "conversations/notes.txt", "state.json"], left
+        assert sorted(left) == ["conversations", "conversations/notes.txt"], left
 
 
 def test_damaged_files_do_not_stop_it():
@@ -285,13 +315,100 @@ def test_a_folder_of_the_user_named_by_copper_home():
     with Box() as sb:
         home = sb.write("work/letter.txt", "mine").parent
         mine = [sb.write(f"work/{n}/mine.txt", "mine") for n in linkcli.COMMON_NAMES]
-        ours = sb.write("work/state.json", "{}")
+        ours = sb.write("work/clients.json", "{}")
         old, clients.copper_home = clients.copper_home, lambda: home
         try:
             res = linkcli.purge()
+            assert not ours.exists() and all(p.exists() for p in mine) and len(res["left"]) == len(mine) + 1, res
+            (home / "letter.txt").unlink()              # nothing of another name: still a folder of the user
+            res = linkcli.purge()
+            assert all(p.exists() for p in mine) and len(res["left"]) == len(mine), res
         finally:
             clients.copper_home = old
-        assert not ours.exists() and all(p.exists() for p in mine) and len(res["left"]) == len(mine) + 1, res
+
+
+def test_a_data_folder_that_is_a_link_names_its_target():
+    with Box() as sb:
+        real = sb.write("disk/kichow data/parts.csv", "mine").parent
+        link = sb.home / ".kichow"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(real), str(link))
+        else:
+            link.symlink_to(real)
+        for more in (("--dry-run",), ()):
+            out = _all(*more)
+            assert any("was a link" in w for w in _why(out, real.resolve())), out
+        assert not os.path.lexists(link) and (real / "parts.csv").read_text() == "mine", out
+
+
+def test_dry_run_and_real_run_say_the_same_for_several_changes():
+    if not T._has_kicad():
+        return
+    with Box() as sb:
+        sb.user()
+        sb.make_kicad9()
+        table = sb.write(f"kicad/{sb.k10.name}/sym-lib-table", '(sym_lib_table\n\t(version 7)\n)\n')
+        _common(sb, "kicad_common.json", False)
+        K.record_replace(K.REPAIR_KIND, [(table, b"(sym_lib_table\n\t(version 7)\n\t(lib (name \"A\")))\n", "sym_libs")])
+        assert kicad_setup.set_api(True, force=True)["changed"]
+        K.apply({k: True for k in K.ORDER}, source="9.0")
+        K.record_replace(K.REPAIR_KIND, [(table, b"(sym_lib_table\n\t(version 7))\n", "sym_libs")])
+        dry, out = _all("--dry-run"), _all()
+        assert dry["remove"] == out["remove"] and dry["kept"] == out["kept"] and out["code"] == 0, (dry, out)
+
+
+def test_what_cannot_be_undone_is_a_failure():
+    if not T._has_kicad():
+        return
+    with Box() as sb:
+        table = sb.write(f"kicad/{sb.k10.name}/sym-lib-table", "(sym_lib_table)\n")
+        K.record_replace(K.REPAIR_KIND, [(table, b"(sym_lib_table (version 7))\n", "sym_libs")])
+        for f in (K.work_dir() / "backups").rglob("*sym-lib-table"):
+            f.unlink()
+        out = _all()
+        assert out["code"] == 1 and K.NO_BACKUP in _why(out, table), out
+    with Box() as sb:
+        journal = sb.write(".kichow/kicad-import/journal.json", '{"runs": [{"id": ')
+        out = _all()
+        assert out["code"] == 1 and "damaged" in " ".join(_why(out, journal)), out
+
+
+def test_the_question_comes_after_the_list():
+    import builtins
+    with Box() as sb:
+        sb.write(".kichow/sessions/s.json", "{}")
+        seen, out = [], io.StringIO()
+        old = builtins.input, cli._interactive_stdin
+        builtins.input, cli._interactive_stdin = lambda q: seen.append((q, out.getvalue())) or "n", lambda: True
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = cli.main(["uninstall", "--all"])
+        finally:
+            builtins.input, cli._interactive_stdin = old
+        assert rc == 2 and len(seen) == 1 and "Would remove" in seen[0][1] and "sessions" in seen[0][1], seen
+        assert (sb.home / ".kichow" / "sessions" / "s.json").exists()
+
+
+def test_the_running_kichow_is_found_and_stopped():
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    real = clients.override_home, kicad_setup.processes
+    try:
+        rows = [r for r in kicad_setup.processes() if r[0] in (child.pid, os.getpid())]
+        assert {r[0] for r in rows} == {child.pid, os.getpid()}, rows
+        # only these two: a test must never end another program that runs from this Python
+        clients.override_home = lambda: None
+        kicad_setup.processes = lambda: [r for r in real[1]() if r[0] in (child.pid, os.getpid())]
+        old, sys.prefix = sys.prefix, str(Path(next(c for p, _, c in rows if p == child.pid).split(" -c ")[0]).parent)
+        try:
+            assert remove._running("uv") == [child.pid] and remove._running("checkout") == []
+            assert remove._stop("uv") == [] and child.wait(10) is not None
+        finally:
+            sys.prefix = old
+    finally:
+        clients.override_home, kicad_setup.processes = real
+        child.kill()
+        child.wait()
 
 
 def test_a_running_kicad_stops_it_and_nothing_changes():

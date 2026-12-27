@@ -750,7 +750,7 @@ def test_running_kicad_detection_is_fast():
     if sys.platform != "win32":
         return
     t = time.perf_counter()
-    names = kicad_setup._win_process_names()
+    names = [n for *_, n in kicad_setup._win_processes()]
     ms = (time.perf_counter() - t) * 1000
     assert names and any(n.endswith(".exe") for n in names) and ms < 1500, (len(names or []), ms)
 

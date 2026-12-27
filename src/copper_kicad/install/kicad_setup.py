@@ -24,8 +24,8 @@ KICAD_PROCS = ["kicad", "eeschema", "pcbnew", "kicad-cli-gui", "pl_editor", "ger
                "pcb_calculator"]
 
 
-def _win_process_names() -> list[str] | None:
-    """Image names of every process through a Toolhelp snapshot (about 50 ms; `tasklist` takes 3 s
+def _win_processes() -> list[tuple[int, int, str]] | None:
+    """(pid, parent, image name) of every process through a Toolhelp snapshot (about 50 ms; `tasklist` takes 3 s
     on a busy machine). None when the API is unavailable."""
     try:
         import ctypes
@@ -50,16 +50,50 @@ def _win_process_names() -> list[str] | None:
         try:
             e = PROCESSENTRY32W()
             e.dwSize = ctypes.sizeof(PROCESSENTRY32W)
-            names = []
+            rows = []
             ok = k32.Process32FirstW(snap, ctypes.byref(e))
             while ok:
-                names.append(e.szExeFile.lower())
+                rows.append((e.th32ProcessID, e.th32ParentProcessID, e.szExeFile.lower()))
                 ok = k32.Process32NextW(snap, ctypes.byref(e))
-            return names
+            return rows
         finally:
             k32.CloseHandle(snap)
     except Exception:  # noqa: BLE001
         return None
+
+
+def _win_path(pid: int) -> str:
+    """The program file of a process ("" when Windows does not say it)."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                               ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        size = wintypes.DWORD(32768)
+        buf = ctypes.create_unicode_buffer(size.value)
+        return buf.value if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+    finally:
+        k32.CloseHandle(h)
+
+
+def processes() -> list[tuple[int, int, str]]:
+    """(pid, parent, command) of every process. On Windows the command is the path of the program file."""
+    if IS_WIN:
+        return [(pid, parent, _win_path(pid)) for pid, parent, _ in _win_processes() or []]
+    try:
+        out = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,ppid=,args="], capture_output=True, text=True,
+                             errors="replace", timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    rows = [line.split(None, 2) for line in out.splitlines()]
+    return [(int(r[0]), int(r[1]), r[2]) for r in rows if len(r) == 3]
 
 
 def running_kicad() -> list[str]:
@@ -72,9 +106,9 @@ def running_kicad() -> list[str]:
         return []
     found = set()
     try:
-        names = _win_process_names() if IS_WIN else None
-        if names is not None:
-            for name in names:
+        rows = _win_processes() if IS_WIN else None
+        if rows is not None:
+            for *_, name in rows:
                 if name.endswith(".exe") and name[:-4] in KICAD_PROCS:
                     found.add(name[:-4])
         elif IS_WIN:
@@ -182,9 +216,7 @@ def set_api(enabled: bool = True, force: bool = False) -> dict:
         K.record_keys(K.API_KIND, p, "api", changes)
     else:
         api["enable_server"] = False
-        tmp = p.with_name(p.name + ".copper-tmp")
-        tmp.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, p)
+        K._replace(p, (json.dumps(d, indent=2) + "\n").encode("utf-8"))
     after = api_status()
     return {**after, "changed": after.get("enabled") == enabled}
 

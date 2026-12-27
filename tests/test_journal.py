@@ -240,7 +240,7 @@ def test_own_files_move_out_of_the_copper_folder():
 
 
 def test_the_other_programs_files_stay():
-    foreign = {"settings.json": "{}", "agent/notes.txt": "n", "conversations/theirs.jsonl": '{"kind": "meta"}\n',
+    foreign = {"agent/notes.txt": "n", "conversations/theirs.jsonl": '{"kind": "meta"}\n',
                "hosts/theirs.json": '{"port": 1}'}
     with _home_folder() as home:
         old = home / ".copper"                             # old name
@@ -255,6 +255,19 @@ def test_the_other_programs_files_stay():
         _write(old / "agent" / "usage.jsonl", "{}\n")
         _use_own_files(home / "proj")
         assert sorted(_tree(old)) == ["agent/accounts.json", "agent/usage.jsonl"]
+
+
+def test_the_folder_of_the_program_copper_is_only_read():
+    """Its accounts and chats have the same form as KiChow's: state.json shows that the folder is not ours."""
+    with _home_folder() as home:
+        old = home / ".copper"                             # old name
+        for rel, text in {**_OURS, "state.json": "{}"}.items():
+            _write(old / rel, text)
+        before = {p: p.read_bytes() for p in old.rglob("*") if p.is_file()}
+        _use_own_files(home / "proj")
+        assert [a["id"] for a in accounts.list_accounts()] == ["none", "cli-abc123"], "KiChow must still see its accounts"
+        assert {p: p.read_bytes() for p in old.rglob("*") if p.is_file()} == before
+        assert not list((home / ".kichow" / "hosts").glob("*")), "the note of a program that runs is not copied"
 
 
 def test_java_leaves_nothing_in_the_temporary_folder():
