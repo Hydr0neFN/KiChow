@@ -1,7 +1,7 @@
 # kichow
 
 **Note:** This package is not published on npm yet. Install KiChow with
-`uv tool install git+https://github.com/Hydr0neFN/KiChow` (see the
+`uv tool install kichow` (see the
 [install guide](https://github.com/Hydr0neFN/KiChow/blob/main/docs/INSTALL.md)).
 
 An MCP server that connects your AI app to KiCad, so it can draw readable schematics and lay out

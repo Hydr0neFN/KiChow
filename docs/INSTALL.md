@@ -34,7 +34,7 @@ uv tool install .
 
 ## Claude Code plugin
 
-Needs `uv` on PATH (`uvx` runs the wheel from the GitHub release):
+Needs `uv` and Git on PATH (`uvx` runs the wheel from the GitHub release):
 
 ```bash
 claude plugin marketplace add Hydr0neFN/KiChow
