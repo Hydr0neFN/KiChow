@@ -98,9 +98,14 @@ jobs:
         # each test has its own COPPER_HOME, and finds this one in ~/.kichow/tools
         if: ${{ matrix.tag != '9.0' }}
         working-directory: /tmp/src
-        run: >-
-          runuser -u kicad -- env HOME=/tmp/home COPPER_HOME=/tmp/home/.kichow PYTHONPATH=src
-          python3 -c "from copper_kicad.pcb import freerouting; print(freerouting.ensure_jar())"
+        run: |
+          # GitHub can answer 403 when all shards ask for the file at the same time: wait and ask again
+          for wait in 20 60 120 0; do
+            runuser -u kicad -- env HOME=/tmp/home COPPER_HOME=/tmp/home/.kichow PYTHONPATH=src \
+              python3 -c "from copper_kicad.pcb import freerouting; print(freerouting.ensure_jar())" && exit 0
+            sleep $wait
+          done
+          exit 1
       - name: Compatibility suite
         if: ${{ matrix.shard == '1/8' || matrix.shard == 'compat' }}
         working-directory: /tmp/src
