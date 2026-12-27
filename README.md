@@ -106,6 +106,16 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
   default, it only advises, and nothing needs it. The model used and measured here is Google's `gemini-decision-2`, with your own
   API key ([setup](docs/CONFIG.md#second-look)).
 
+### Versions
+
+| Version | What it added |
+|---|---|
+| [1.2.1](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.1), the latest | repairs: KiCad 10.0.7 and later dropped the board note of KiChow at each save, and the chat in KiCad could lose its last answer |
+| [1.2.0](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.0), the first of KiChow | everything in the list above, the advice on EMC (`design_review`), and each tool as a command (`kichow tool`) |
+| 1.1.1 and older | Copper for KiCad, the base of KiChow <!-- old name --> |
+
+The [changelog](CHANGELOG.md) has the details of each version.
+
 ### How good is the second look?
 
 Measured on the sheets of 10 public designs, each with 4 faults put in on purpose (text on text, part on part, a wire through a
