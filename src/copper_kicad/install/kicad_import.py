@@ -1072,11 +1072,12 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False,
             done(op)
         else:
             kept.append({"path": str(p), "why": NO_BACKUP})
+    for s in restored:
+        bak = Path(s + ".kichow-backup")       # holds what the file holds again: nothing is lost
+        now = data(bak)
+        if now is not None and _digest(now) == _digest(data(Path(s))):
+            put(bak, None, bak.unlink)
     if not dry_run:
-        for s in restored:
-            bak = Path(s + ".kichow-backup")       # holds what the file holds again: nothing is lost
-            if bak.is_file() and _sha(bak) == _sha(Path(s)):
-                bak.unlink()
         r["undone"] = all(op.get("undone") for op in r["ops"])
         r["undone_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         _save_history(runs)

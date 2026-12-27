@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ..kicad import env
 from . import clients, kicad_import as K, kicad_setup, linkcli, onboard
-from .linkcli import delete, is_link
+from .linkcli import delete, is_link, link_targets
 
 QUESTION = "Remove KiChow from this computer?"
 PROJECTS = ("Your projects stay as they are. In a project folder, .copper/ holds your checkpoints and chats: "  # old name
@@ -47,10 +47,16 @@ class _Report(dict):
         self["failed"] = True
 
     def drop(self, path: Path, do: bool):
+        targets = link_targets(path, path)
         if do and not delete(path):
             self.fail(path, "could not be deleted")
         else:
             self["remove"].append(str(path))
+            self.linked(path, targets)
+
+    def linked(self, path, targets: list[str]):
+        for t in targets:
+            self.keep(t, f"only the link to it went ({path}): delete it when you do not need it")
 
 
 def plan(keep_kicad: bool = False, delete_data: bool = False) -> dict:
@@ -69,7 +75,7 @@ def _go(do: bool, keep_kicad: bool, delete_data: bool) -> dict:
     ours = legacy is not None and _ours(legacy)
     over: dict = {}                  # a dry run: what the undone files would hold
     # a step can take away more than its own files: what is here now and gone at the end is listed as removed
-    had = None if is_link(home) or not home.is_dir() else sorted(home.iterdir())
+    had = None if is_link(home) or not home.is_dir() else {p: link_targets(p, home) for p in sorted(home.iterdir())}
     pairs = [(name, *pair) for name in KICAD_BACKUPS for pair in _backups(name)]
     out["projects"] = _projects(home)
     runs = [r for r in reversed(K.history()) if not r.get("undone")]      # newest first
@@ -152,8 +158,8 @@ def _stop(how: str) -> list[int]:
     for force in (False, True):
         for pid in _running(how):
             try:
-                if clients.IS_WIN:
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=15,
+                if clients.IS_WIN:              # no /T: a browser that KiChow opened can be its child
+                    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=15,
                                    creationflags=0x08000000)
                 else:
                     os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
@@ -217,7 +223,7 @@ def _documents() -> Path:
 def _undo(do: bool, out: _Report, runs: list[dict], undo: list[dict], over: dict) -> bool:
     """Undo, then move the originals that are still needed out of the data folder. True when none is left there."""
     if K._journal_damaged():
-        out.fail(K.journal_path(), "is damaged: what `kichow setup` changed in KiCad stays as it is now")
+        out.fail("KiCad settings", "the journal of `kichow setup` is damaged: what it changed in KiCad stays as it is now")
     restored, safe = {r["id"] for r in K.history() if r.get("undone")}, True
     for r in undo:
         try:
@@ -322,7 +328,7 @@ def _kicad_backups(do: bool, out: _Report, pairs: list[tuple], over: dict):
         # KiCad writes kicad_common.json again on each exit. KiChow changes single values in it, and those are
         # back by now: the backup holds nothing that is lost
         now = over[str(live)] if str(live) in over else K._bytes(live)
-        if not bak.exists():
+        if not bak.exists() or over.get(str(bak), b"") is None:
             out["remove"].append(str(bak))         # the undo took it away
         elif name == "kicad_common.json" and isinstance(_json(live), dict) or _same(now, K._bytes(bak), name):
             out.drop(bak, do)
@@ -336,17 +342,26 @@ def _records(f: Path) -> list[dict]:
     return [a for a in v if isinstance(a, dict) and a.get("id") not in (None, "none")] if isinstance(v, list) else []
 
 
+def shared_key_file(home: Path) -> bool:
+    """The secrets lie in a file in a folder that COPPER_HOME names: the program Copper reads the same file."""  # old name
+    from ..link import store
+    return home.name != ".kichow" and isinstance(store.get_store(allow_weak=True), store.KeyFile)
+
+
 def _secrets(do: bool, out: _Report, home: Path, legacy: Path | None):
     from ..link import github, store
+    if shared_key_file(home):
+        return                       # the file stays, and _data names it
+    shared = home.name != ".kichow"
     linked = github.load_links()["links"].get(github.NAME)
     try:
         token, silent = store.get_store().get(github.NAME), False
     except Exception:  # noqa: BLE001 - StoreError and backend failures
         token, silent = None, True
-    if linked or token:
-        out["remove"].append("the GitHub link and its token")
+    if token or linked and (silent or not shared):
+        out["remove"].append("the GitHub token" if shared else "the GitHub link and its token")
         if do:
-            github.unlink()
+            github._forget_token() if shared else github.unlink()       # shared: links.json can be Copper's  # old name
         if silent and (linked or {}).get("via") != "gh":
             out.fail("GitHub token", "the credential store does not answer: delete KiChow's entry there by hand")
     # the credential store keeps KiChow's secrets under its own name: Copper's are not touched (old name)
@@ -377,11 +392,15 @@ def agent_secrets(records, do: bool = True) -> tuple[list[str], list[str]]:
 
 
 # ── the data folder, and the old one ───────────────────────────────────
-def _data(do: bool, out: _Report, home: Path, had: list[Path] | None, delete_data: bool, safe: bool):
+def _data(do: bool, out: _Report, home: Path, had: dict | None, delete_data: bool, safe: bool):
     target = str(home.resolve()) if is_link(home) else None
     res = linkcli.purge(dry_run=not do, user_data=delete_data, originals_safe=safe)
-    out["remove"] += sorted({*res["removed"], *(str(p) for p in had or [] if not os.path.lexists(p))})
-    if had == []:
+    gone = sorted({*res["removed"], *(str(p) for p in had or {} if not os.path.lexists(p))})
+    out["remove"] += gone
+    for p, targets in (had or {}).items():
+        if str(p) in gone:
+            out.linked(p, targets)
+    if had == {}:
         out["remove"].append(str(home))
     for p in res["left"]:
         name = Path(p).name
@@ -392,7 +411,8 @@ def _data(do: bool, out: _Report, home: Path, had: list[Path] | None, delete_dat
         elif name in linkcli.USER_NAMES:
             out.keep(p, "your own file: --delete-my-data removes it")
         elif name in linkcli.COMMON_NAMES:
-            out.keep(p, "COPPER_HOME names a folder of yours: delete this one when it holds nothing of yours")
+            out.keep(p, "COPPER_HOME names this folder, so it is not only KiChow's: delete this one when neither you "
+                        "nor the program Copper needs it")                                          # old name
         else:
             out.keep(p, "not something KiChow wrote")
     for p in res["failed"]:

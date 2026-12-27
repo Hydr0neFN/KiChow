@@ -379,13 +379,16 @@ def cmd_uninstall(args) -> int:
         return 2
     extra: dict = {}
     if getattr(args, "accounts", False) or getattr(args, "purge", False):
+        from .install import remove
         from .link import github
-        extra["accounts"] = {"github": {"unlinked": False}} if args.dry_run else {"github": github.unlink()}
+        shared = remove.shared_key_file(clients.copper_home())
+        keep = args.dry_run or shared and not args.accounts
+        extra["accounts"] = {"github": {"unlinked": False} if keep else github.unlink()}
     if getattr(args, "purge", False):
         from .install import linkcli, remove
         # first the secrets: the list of the accounts lies in the data folder
-        gone, failed = remove.agent_secrets(remove._records(clients.copper_home() / "agent" / "accounts.json"),
-                                            not args.dry_run)
+        accounts = [] if shared else remove._records(clients.copper_home() / "agent" / "accounts.json")
+        gone, failed = remove.agent_secrets(accounts, not args.dry_run)
         extra["purge"] = {**linkcli.purge(dry_run=args.dry_run), "secrets": gone, "secrets_failed": failed}
     if args.json:
         print(json.dumps({**res, **extra}, indent=1))
@@ -411,7 +414,9 @@ def cmd_uninstall(args) -> int:
             if left in kept_why:
                 ui.line("warn", "kept", kept_why[left], "kichow setup --undo", width=6)
             else:
-                ui.p(f"   {ui.accent('•')} left alone (not KiChow's): {left}")
+                ui.p(f"   {ui.accent('•')} left alone (not only KiChow's): {left}")
+        for target in pg["linked"]:
+            ui.line("warn", "kept", f"{target}: only the link to it went, delete it when you do not need it", width=6)
     if res.get("backups") and not args.restore_backups:
         ui.section("Backups kept")
         ui.p(f"   {ui.dim('Your configs as they were before KiChow first edited them (delete them when no longer needed):')}")

@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,7 @@ def _all(*more) -> dict:
     assert r.returncode in (0, 1), r.stdout + r.stderr
     out = json.loads(r.stdout)
     out["code"] = r.returncode
+    assert not {*out["remove"]} & {k["path"] for k in out["kept"]}, out
     return out
 
 
@@ -310,21 +312,83 @@ def test_a_junction_goes_and_its_target_stays():
         assert (keep / "letter.txt").read_text(encoding="utf-8") == "mine"
 
 
+@contextlib.contextmanager
+def _copper_home(home: Path):
+    """As COPPER_HOME does, for this process only."""
+    old, clients.copper_home = clients.copper_home, lambda: home
+    store.reset_cache()
+    try:
+        yield home
+    finally:
+        clients.copper_home = old
+        store.reset_cache()
+
+
 def test_a_folder_of_the_user_named_by_copper_home():
     from copper_kicad.install import linkcli
     with Box() as sb:
         home = sb.write("work/letter.txt", "mine").parent
         mine = [sb.write(f"work/{n}/mine.txt", "mine") for n in linkcli.COMMON_NAMES]
-        ours = sb.write("work/clients.json", "{}")
-        old, clients.copper_home = clients.copper_home, lambda: home
-        try:
+        ours = sb.write("work/update.json", "{}")
+        with _copper_home(home):
             res = linkcli.purge()
             assert not ours.exists() and all(p.exists() for p in mine) and len(res["left"]) == len(mine) + 1, res
             (home / "letter.txt").unlink()              # nothing of another name: still a folder of the user
             res = linkcli.purge()
             assert all(p.exists() for p in mine) and len(res["left"]) == len(mine), res
-        finally:
-            clients.copper_home = old
+
+
+def test_a_folder_that_the_other_program_uses_too():
+    """COPPER_HOME for both programs, and the secrets in a key file there: Copper keeps its accounts."""      # old name
+    accounts = [{"id": "claude-1a2b3c", "kind": "claude", "label": "Theirs", "created": 1, "has_secret": True}]
+    both = json.loads(CURSOR)
+    both["mcpServers"].update(copper={"command": "copper"}, kichow={"command": "kichow"})                     # old name
+    with Box() as sb, _copper_home(sb.home / "shared") as home:
+        cursor = sb.write(".cursor/mcp.json", json.dumps(both))
+        sb.write("shared/agent/accounts.json", json.dumps(accounts))
+        sb.write("shared/links.json", json.dumps({"version": 1, "links": {github.NAME: {"user": "me"}}}))
+        sb.write("shared/clients.json", json.dumps({"cursor": {str(cursor): {"command": "copper"}}, "zed": {"z": {}}}))
+        st = store.get_store()
+        st.set("agent.claude-1a2b3c", "sk-theirs")
+        st.set(github.NAME, "gho_theirs")
+        before = _snap(home)
+        assert _purge("--dry-run")["secrets"] == [] == _purge()["secrets"]
+        dry, out = remove.plan(), remove.run()
+        assert not out["failed"] and dry["kept"] == out["kept"] and dry["remove"] == out["remove"], (dry, out)
+        assert st.get("agent.claude-1a2b3c") == "sk-theirs" and st.get(github.NAME) == "gho_theirs", out
+        after = _snap(home)
+        assert json.loads(after.pop("clients.json")) == {"cursor": {str(cursor): {"command": "copper"}}}, after
+        assert before.pop("clients.json") and after == before, _diff(before, after)
+        assert {Path(k["path"]).name for k in out["kept"]} >= {"credentials.bin", "credentials.key", "links.json", "agent"}, out
+        assert set(json.loads(cursor.read_text(encoding="utf-8"))["mcpServers"]) == {"other", "copper"}       # old name
+
+
+def _link(link: Path, target: Path) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target)
+
+
+def test_links_inside_the_data_folder_name_their_targets():
+    with Box() as sb:
+        sb.write(".kichow/state.json", "{}")
+        big = {n: sb.write(f"big/{n}/{f}", text).parent for n, f, text in (
+            ("chats", "c.jsonl", CHAT), ("cache", "x.bin", "x"), ("deep", "y.bin", "y"), ("agent", "accounts.json", ACCOUNTS))}
+        _link(sb.home / ".kichow" / "conversations", big["chats"])
+        _link(sb.home / ".kichow" / "cache", big["cache"])
+        _link(sb.home / ".kichow" / "tools" / "deep", big["deep"])
+        _link(sb.home / ".copper" / "agent", big["agent"])                      # old name
+        _link(sb.home / ".kichow" / "logs", sb.write(".kichow/results/r.txt", "r").parent)     # inside: goes too
+        purge = _purge("--dry-run")
+        assert sorted(purge["linked"]) == sorted(os.path.realpath(big[n]) for n in ("chats", "cache", "deep")), purge
+        dry, out = _all("--dry-run"), _all()
+        assert dry["remove"] == out["remove"] and dry["kept"] == out["kept"] and out["code"] == 0, (dry, out)
+        assert sorted(k["path"] for k in out["kept"] if k["path"] != "the program") == sorted(os.path.realpath(d) for d in big.values()), out
+        assert not (sb.home / ".kichow").exists() and not (sb.home / ".copper").exists(), out                  # old name
+        assert all(any(d.iterdir()) for d in big.values()), out
 
 
 def test_a_data_folder_that_is_a_link_names_its_target():
@@ -345,17 +409,24 @@ def test_a_data_folder_that_is_a_link_names_its_target():
 def test_dry_run_and_real_run_say_the_same_for_several_changes():
     if not T._has_kicad():
         return
-    with Box() as sb:
-        sb.user()
-        sb.make_kicad9()
-        table = sb.write(f"kicad/{sb.k10.name}/sym-lib-table", '(sym_lib_table\n\t(version 7)\n)\n')
-        _common(sb, "kicad_common.json", False)
-        K.record_replace(K.REPAIR_KIND, [(table, b"(sym_lib_table\n\t(version 7)\n\t(lib (name \"A\")))\n", "sym_libs")])
-        assert kicad_setup.set_api(True, force=True)["changed"]
-        K.apply({k: True for k in K.ORDER}, source="9.0")
-        K.record_replace(K.REPAIR_KIND, [(table, b"(sym_lib_table\n\t(version 7))\n", "sym_libs")])
-        dry, out = _all("--dry-run"), _all()
-        assert dry["remove"] == out["remove"] and dry["kept"] == out["kept"] and out["code"] == 0, (dry, out)
+    for order in (("repair", "api", "import", "repair"), ("import", "repair"), ("api", "import", "repair"), ("import", "api")):
+        with Box() as sb:
+            sb.user()
+            sb.make_kicad9()
+            table = sb.write(f"kicad/{sb.k10.name}/sym-lib-table", '(sym_lib_table\n\t(version 7)\n)\n')
+            _common(sb, "kicad_common.json", False)
+            for i, what in enumerate(order):
+                if what == "repair":
+                    new = f'(sym_lib_table\n\t(version 7)\n\t(lib (name "R{i}")))\n'.encode()
+                    if not clients.backup_of(table).exists():            # as the repair does
+                        clients.backup_of(table).write_bytes(table.read_bytes())
+                    K.record_replace(K.REPAIR_KIND, [(table, new, "sym_libs")])
+                elif what == "api":
+                    kicad_setup.set_api(True, force=True)            # no change when the import turned it on
+                else:
+                    K.apply({k: True for k in K.ORDER}, source="9.0")
+            dry, out = _all("--dry-run"), _all()
+            assert dry["remove"] == out["remove"] and dry["kept"] == out["kept"] and out["code"] == 0, (order, dry, out)
 
 
 def test_what_cannot_be_undone_is_a_failure():
@@ -371,7 +442,7 @@ def test_what_cannot_be_undone_is_a_failure():
     with Box() as sb:
         journal = sb.write(".kichow/kicad-import/journal.json", '{"runs": [{"id": ')
         out = _all()
-        assert out["code"] == 1 and "damaged" in " ".join(_why(out, journal)), out
+        assert out["code"] == 1 and "damaged" in " ".join(_why(out, "KiCad settings")) and not journal.exists(), out
 
 
 def test_the_question_comes_after_the_list():
@@ -391,7 +462,11 @@ def test_the_question_comes_after_the_list():
 
 
 def test_the_running_kichow_is_found_and_stopped():
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    from copper_kicad.host import rendezvous
+    sleeper = "import time; time.sleep(60)"
+    child = subprocess.Popen([sys.executable, "-c", "import subprocess, sys; print(subprocess.Popen([sys.executable, '-c', "
+                              f"'{sleeper}']).pid, flush=True); {sleeper}"], stdout=subprocess.PIPE, text=True)
+    opened = int(child.stdout.readline())            # as a browser that KiChow opened: it goes on
     real = clients.override_home, kicad_setup.processes
     try:
         rows = [r for r in kicad_setup.processes() if r[0] in (child.pid, os.getpid())]
@@ -403,12 +478,15 @@ def test_the_running_kichow_is_found_and_stopped():
         try:
             assert remove._running("uv") == [child.pid] and remove._running("checkout") == []
             assert remove._stop("uv") == [] and child.wait(10) is not None
+            assert rendezvous.pid_alive(opened)
         finally:
             sys.prefix = old
     finally:
         clients.override_home, kicad_setup.processes = real
+        os.kill(opened, signal.SIGTERM)
         child.kill()
         child.wait()
+        child.stdout.close()
 
 
 def test_a_running_kicad_stops_it_and_nothing_changes():

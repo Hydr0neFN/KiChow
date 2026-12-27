@@ -270,6 +270,23 @@ def test_the_folder_of_the_program_copper_is_only_read():
         assert not list((home / ".kichow" / "hosts").glob("*")), "the note of a program that runs is not copied"
 
 
+def test_a_copper_folder_that_is_a_link_stays():
+    """On Windows rmdir() of a junction deletes the link although its target is not empty: the chats would be lost."""
+    with _home_folder() as home:
+        disk = home / "disk"
+        _write(disk / "agent" / "accounts.json", _ACCOUNTS)
+        chat = _write(disk / "conversations" / "theirs.jsonl", '{"kind": "meta"}\n')
+        old = home / ".copper"                             # old name
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(disk), str(old))
+        else:
+            old.symlink_to(disk)
+        accounts._file()
+        assert (home / ".kichow" / "agent" / "accounts.json").exists() and not (disk / "agent").exists()
+        assert (old / "conversations" / "theirs.jsonl").samefile(chat)
+
+
 def test_java_leaves_nothing_in_the_temporary_folder():
     real = (freerouting.ensure_java, freerouting.ensure_jar, freerouting.subprocess.Popen)
     seen = []

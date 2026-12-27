@@ -43,6 +43,7 @@ def data_dir(folder: str, ours, proof: str = "") -> Path:
     not in the new folder), and a folder is removed only when it is empty. When that program uses the folder,
     nothing in it changes: KiChow takes a copy (not of hosts/, the note of a program that runs)."""
     from ..install import clients
+    from ..install.linkcli import is_link
     if os.environ.get("COPPER_HOME"):
         return Path(os.environ["COPPER_HOME"]) / folder     # named: it wins over the demo folder, as before
     new = clients.copper_home() / folder
@@ -56,8 +57,9 @@ def data_dir(folder: str, ours, proof: str = "") -> Path:
             new.mkdir(parents=True, exist_ok=True)
             (shutil.copy2 if theirs else shutil.move)(f, new / f.name)
         if moved and not theirs:
-            old.rmdir()
-            old.parent.rmdir()
+            for d in (old, old.parent):
+                if not is_link(d):          # on Windows rmdir() of a junction deletes the link, also when its target is not empty
+                    d.rmdir()
     except OSError:
         pass        # something of another program is left there, or a file is in use: it stays
     return new

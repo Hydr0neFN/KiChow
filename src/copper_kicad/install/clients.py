@@ -974,8 +974,11 @@ def uninstall(names=None, dry_run=False, restore_backups=False) -> dict:
         made = {p: r.get("created") for p, r in (m.get(c.id) or {}).items() if isinstance(r, dict) and r.get("created")}
         changes += unregister(c, dry_run, restore_backups, made)
     if not dry_run:
+        shared = copper_home().name != ".kichow"       # a folder that COPPER_HOME names: the program Copper can use it too  # old name
         for c in clients:
-            m.pop(c.id, None)
+            rest = {p: r for p, r in (m.pop(c.id, None) or {}).items() if shared and _has_copper(c, p)}
+            if rest:
+                m[c.id] = rest
         if m:
             _save_manifest(m)
         else:                  # nothing is registered any more: no manifest, and no empty data folder
@@ -1029,6 +1032,14 @@ def _stored(t: Target, name: str) -> dict | None:
     if t.fmt == "toml":
         return toml_get(text, f"mcp_servers.{name}")
     return jsonc.get(text.lstrip("\ufeff"), t.key_path + [name]) if text.strip() else None
+
+
+def _has_copper(c, path: str) -> bool:
+    """This config still holds a server ``copper`` (old name), or cannot be read."""
+    try:
+        return any(_stored(t, "copper") for t in c.targets() if str(t.path) == path)          # old name
+    except (ValueError, ConfigFileError, OSError):
+        return True
 
 
 BESIDE_COPPER = "it also has a server 'copper' (Copper for KiCad, or KiChow before 1.2.0): the AI sees each tool twice"  # old name
