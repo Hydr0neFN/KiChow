@@ -22,5 +22,7 @@ codex plugin marketplace add Hydr0neFN/KiChow
 **Already connected KiChow with `kichow link` or `kichow install`?** Then KiChow is registered twice
 and every tool is listed twice. Keep one: `kichow uninstall --client claude-code` (the plugin's server and skills
 stay), or skip the plugin. `kichow doctor` warns when both are present.
+To remove all of KiChow, run `uvx kichow uninstall --all`, then
+`claude plugin uninstall kichow@kichow && claude plugin marketplace remove kichow`.
 
 `AGENTS.snippet.md` is a short block to paste into a project's `AGENTS.md` (Codex) or `CLAUDE.md`.

@@ -517,9 +517,20 @@ FunctionEnd
 Section "Uninstall"
   Call un.StopRunningKiChow
   ${If} ${FileExists} "$INSTDIR\bin\kichow.exe"
-    DetailPrint "Removing KiChow from your AI apps…"
-    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --client all'
-    Pop $0
+    ${If} $NoSystem == "1"
+      ; test mode: only the entries in the AI apps, never the data folder or KiCad
+      nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --client all'
+      Pop $0
+    ${Else}
+      DetailPrint "Removing KiChow from KiCad and from your AI apps…"
+      again:
+      nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --all --yes'
+      Pop $0
+      ${If} $0 == "2"       ; KiCad is open: nothing was changed yet
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "KiCad is open. KiChow must put your KiCad settings back, and an open KiCad would overwrite them.$\r$\n$\r$\nClose KiCad and click Retry. With Cancel, KiChow stays installed." /SD IDCANCEL IDRETRY again
+        Abort "KiCad is open: nothing was removed. Close KiCad and uninstall KiChow again."
+      ${EndIf}
+    ${EndIf}
     ${If} $NoSystem != "1"
       nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _winpath remove "$INSTDIR\bin"'
       Pop $0

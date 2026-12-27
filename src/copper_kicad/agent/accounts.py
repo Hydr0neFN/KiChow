@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+from ..host.rendezvous import data_dir
+
 NONE = {"id": "none", "kind": "none", "label": "No account (commands only)"}
 _lock = threading.Lock()
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,30}")
@@ -34,8 +36,20 @@ class AccountError(Exception):
         self.message = message
 
 
+def _own_files(old: Path) -> list[Path]:
+    """What of an old agent/ folder is KiChow's: accounts.json proves it, by holding account records."""
+    try:
+        data = json.loads((old / "accounts.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not (isinstance(data, list) and data and all(
+            isinstance(a, dict) and {"id", "kind", "label", "created"} <= a.keys() for a in data)):
+        return []
+    return [p for p in (old / "accounts.json", old / "usage.jsonl") if p.is_file()]
+
+
 def _file() -> Path:
-    return Path(os.environ.get("COPPER_HOME") or (Path.home() / ".copper")) / "agent" / "accounts.json"
+    return data_dir("agent", _own_files, "accounts.json") / "accounts.json"
 
 
 def _read() -> list[dict]:

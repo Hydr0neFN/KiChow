@@ -12,10 +12,7 @@ autorouter download and a test call. In a plain terminal (SSH, no display) the s
 as a wizard. Nothing in KiCad's own settings is changed without asking, and `kichow setup --undo` puts
 it back.
 
-> **Status.** The commands below follow the documented behaviour of uv, pipx and npm. They were written
-> and syntax-checked on Windows. **None of them has been run end to end on macOS or Linux in this
-> build.** The parts of KiChow they install (the CLI, `kichow setup`, `kichow link`) are covered by the
-> test suite on Windows only; the macOS Keychain and libsecret token stores are untested.
+> **Status.** Tested on Linux in a container (Debian, KiCad 10.0). Not tested on macOS.
 
 ## 1. One line (recommended)
 
@@ -28,28 +25,24 @@ It installs [uv](https://docs.astral.sh/uv/) if missing, downloads KiChow's whee
 release's `SHA256SUMS.txt`, installs it into its own Python 3.12 environment, adds a "KiChow setup" entry
 to the applications menu on Linux, and runs `kichow setup`. It refuses to run as root.
 
-## 2. npx (Node.js 18+)
+## 2. uv or pipx
 
 ```sh
-npx -y kichow setup
+uv tool install --python 3.12 kichow
+# or
+pipx install kichow
+kichow setup
 ```
 
-The npm package runs KiChow on the Python that comes with KiCad (macOS: inside `KiCad.app`; Linux: the
-system `python3` that KiCad's packages install `pcbnew` into). `COPPER_PYTHON=/path/to/python3` picks
-another Python 3.10+.
-
-## 3. uv or pipx, from the release wheel
+For one fixed version, give the wheel address of that release instead of the name:
 
 ```sh
 uv tool install --python 3.12 https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.3/kichow-1.2.3-py3-none-any.whl
 # or
 pipx install https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.3/kichow-1.2.3-py3-none-any.whl
-kichow setup
 ```
 
-Update: run the same command with the newer release's wheel (`uv tool install --force ...` /
-`pipx install --force ...`). Remove: `kichow uninstall && uv tool uninstall kichow` (or
-`pipx uninstall kichow`).
+Update: `uv tool upgrade kichow` (or `pipx upgrade kichow`). Remove: `kichow uninstall --all`.
 
 `kichow setup` registers the absolute path of the `kichow` launcher with each AI app, so the apps find it
 even though they do not read your shell's PATH. If you later reinstall with a different tool, run

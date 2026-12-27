@@ -123,3 +123,25 @@ jobs:
           npm pack --dry-run
           node bin/kichow.js --launcher-info
           node bin/kichow.js --version
+
+  remove:
+    # What `kichow uninstall --all` leaves behind on a real KiCad: every path that is not as before fails the job.
+    name: install, use, remove
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: kicad/kicad:10.0
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - name: uv from pip, and a copy of the checkout owned by the image's user
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-venv
+          python3 -m venv /opt/uv
+          /opt/uv/bin/pip install uv
+          ln -s /opt/uv/bin/uv /usr/local/bin/uv
+          cp -a "$GITHUB_WORKSPACE" /tmp/src
+          chown -R kicad:kicad /tmp/src
+          install -d -o kicad -g kicad /tmp/home
+      - run: runuser -u kicad -- env HOME=/tmp/home KICHOW_REMOVE_CHECK=1 python3 /tmp/src/scripts/remove_check.py --router

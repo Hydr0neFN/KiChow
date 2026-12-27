@@ -19,14 +19,49 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 
-def _home() -> Path:
-    return Path(os.environ.get("COPPER_HOME") or (Path.home() / ".copper"))
+def data_dir(folder: str, ours, proof: str = "") -> Path:
+    """``<KiChow's data folder>/<folder>``, the folder that the rest of KiChow uses.
+
+    Without COPPER_HOME an earlier version used ~/.copper (old name). That is also the folder of the program
+    Copper by another author: only the files that ``ours(old folder)`` returns move, once (while ``proof`` is
+    not in the new folder), and a folder is removed only when it is empty."""
+    from ..install import clients
+    if os.environ.get("COPPER_HOME"):
+        return Path(os.environ["COPPER_HOME"]) / folder     # named: it wins over the demo folder, as before
+    new = clients.copper_home() / folder
+    old = Path.home() / ".copper" / folder      # old name
+    if clients.override_home() or (new / proof).exists():
+        return new
+    try:
+        moved = [f for f in ours(old) if not (new / f.name).exists()]
+        for f in moved:
+            new.mkdir(parents=True, exist_ok=True)
+            shutil.move(f, new / f.name)
+        if moved:
+            old.rmdir()
+            old.parent.rmdir()
+    except OSError:
+        pass        # something of another program is left there, or a file is in use: it stays
+    return new
+
+
+def _is_host_file(p: Path) -> bool:
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(d, dict) and {"port", "token", "pid", "protocol"} <= d.keys()
+
+
+def _own_hosts(old: Path) -> list[Path]:
+    return [p for p in old.glob("*.json") if _is_host_file(p)]
 
 
 def project_name(project_dir, name: str | None = None) -> str:
@@ -51,7 +86,7 @@ def key(project_dir, name: str | None = None) -> str:
 
 
 def path(project_dir, name: str | None = None) -> Path:
-    return _home() / "hosts" / f"{key(project_dir, name)}.json"
+    return data_dir("hosts", _own_hosts) / f"{key(project_dir, name)}.json"
 
 
 def publish(project_dir, name: str | None = None, *, port: int, token: str, pid: int | None = None,

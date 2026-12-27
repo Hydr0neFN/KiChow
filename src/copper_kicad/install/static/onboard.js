@@ -115,7 +115,7 @@
     if (!S) return "";
     switch (key) {
       case "kicad": return !S.kicad.found ? "warn" : kicadMajor() < 10 ? "warn" : "ok";
-      case "import": return !S.kicad.found ? "" : (imported || (S.undo || []).length || !importable().length) ? "ok" : "";
+      case "import": return !S.kicad.found ? "" : (imported || (S.undo || []).some(function (u) { return u.kind === "KiCad import"; }) || !importable().length) ? "ok" : "";
       case "apps": return (S.apps || []).some(function (a) { return a.state === "broken"; }) ? "warn" : connected().length ? "ok" : "";
       case "github": return S.github && S.github.linked ? "ok" : "opt";
       case "router": return S.freerouting && S.freerouting.ok ? "ok" : "opt";
@@ -234,7 +234,7 @@
             { cls: "primary", k: "import-apply", disabled: !!busy["import"], arrow: !n });
     fill("import-body", out);
     fill("import-nav", navRow("import", primary,
-      [undo ? btn("Undo the import", undoImport, { k: "import-undo", disabled: !!busy["import"] }) : null,
+      [undo ? btn(UNDO[undo.kind] || "Undo the last change", undoImport, { k: "import-undo", disabled: !!busy["import"] }) : null,
        !imported && can.length && n ? btn("Skip", function () { imported = true; next(); }, { cls: "quiet", k: "import-skip" }) : null]));
   }
   function applyImport() {
@@ -256,6 +256,8 @@
       render();
     }).catch(fail("import"));
   }
+  // one press takes back the last change of the KiCad settings, whatever made it
+  var UNDO = { "KiCad import": "Undo the import", "KiCad API": "Undo the API switch", "library repair": "Undo the library repair" };
   function undoImport() {
     busy["import"] = true; render();
     api("POST", "/api/import/undo", {}).then(function (r) {

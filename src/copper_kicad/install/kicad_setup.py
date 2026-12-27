@@ -138,7 +138,9 @@ def api_status() -> dict:
 
 
 def set_api(enabled: bool = True, force: bool = False) -> dict:
-    """Flip api.enable_server. Refuses while KiCad is running unless force."""
+    """Flip api.enable_server. Refuses while KiCad is running unless force.
+
+    Enabling is journalled; disabling after our own enable is the undo of it."""
     st = api_status()
     if st.get("enabled") == enabled and st.get("exists"):
         return {**st, "changed": False}
@@ -149,28 +151,40 @@ def set_api(enabled: bool = True, force: bool = False) -> dict:
     if procs and not force:
         return {**st, "changed": False, "refused": f"KiCad is running ({', '.join(procs)}); close it first — "
                 "KiCad rewrites kicad_common.json on exit and would undo the change."}
+    from . import kicad_import as K      # not at the top: it imports this module
+    if not enabled:
+        for r in reversed(K.history()):
+            if r.get("kind") == K.API_KIND and not r.get("undone"):
+                K.undo(r["id"], running_ok=True)
+        after = api_status()
+        if st.get("enabled") and not after.get("enabled"):
+            return {**after, "changed": True}
     p = Path(st["path"])
     try:
         d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     except ValueError as e:
         return {**st, "changed": False, "refused": f"kicad_common.json is not valid JSON ({e}); open KiCad once to repair it"}
     api = d.setdefault("api", {})
-    api["enable_server"] = bool(enabled)
+    changes = [(["api", "enable_server"], bool(enabled))]
     if enabled and not api.get("interpreter_path"):
         try:
             py = env.kicad_python()
             if py:
                 pyw = py.with_name("pythonw.exe") if IS_WIN else py
-                api["interpreter_path"] = str(pyw if pyw.exists() else py)
+                changes.append((["api", "interpreter_path"], str(pyw if pyw.exists() else py)))
         except Exception:  # noqa: BLE001
             pass
     p.parent.mkdir(parents=True, exist_ok=True)
     bak = p.with_name(p.name + ".kichow-backup")
     if p.exists() and not bak.exists():
         shutil.copy2(p, bak)
-    tmp = p.with_name(p.name + ".copper-tmp")
-    tmp.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, p)
+    if enabled:
+        K.record_keys(K.API_KIND, p, "api", changes)
+    else:
+        api["enable_server"] = False
+        tmp = p.with_name(p.name + ".copper-tmp")
+        tmp.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
     after = api_status()
     return {**after, "changed": after.get("enabled") == enabled}
 

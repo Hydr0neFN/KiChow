@@ -625,6 +625,7 @@ class Change:
     diff: str = ""
     detail: str = ""
     created: str = ""        # "file" | "dir" when this install created the file (and its folder)
+    spent: str = ""          # uninstall: the backup that goes, because the file says again what it says
 
     def to_dict(self):
         d = {"client": self.client, "path": self.path, "action": self.action}
@@ -824,6 +825,58 @@ def _drop_created(t: Target, created: str) -> str:
     return "deleted the file KiChow had created"
 
 
+_JSON_TOKENS = r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/'
+_TOML_TOKENS = r'"""(?:\\.|[^\\])*?"""|\'\'\'.*?\'\'\'|"(?:\\.|[^"\\\n])*"|\'[^\'\n]*\'|#[^\n]*'
+
+
+def _content(text: str, t: Target) -> tuple:
+    """What a config says, without its layout: (values, comments)."""
+    body = text.lstrip("\ufeff")
+    toml = t.fmt == "toml"
+    notes = [c.rstrip() for c in re.findall(_TOML_TOKENS if toml else _JSON_TOKENS, body, re.S) if c[0] in "#/"]
+    if not toml:
+        return (jsonc.to_py(body) if body.strip() else {}), notes
+    try:
+        import tomllib
+    except ImportError:      # Python 3.10: the lines without the blank ones
+        return [x.rstrip() for x in body.splitlines() if x.strip()], notes
+    return tomllib.loads(body), notes
+
+
+def _drop_added(new, old, keys: list[str]):
+    """Forget the empty containers KiChow had to make for its entry (``"mcpServers": {}``)."""
+    if keys and isinstance(new, dict) and keys[0] in new:
+        had = isinstance(old, dict) and keys[0] in old
+        _drop_added(new[keys[0]], old[keys[0]] if had else None, keys[1:])
+        if not had and new[keys[0]] == {}:
+            del new[keys[0]]
+
+
+def backup_of(p: Path) -> Path:
+    """Where the backup of a config lies (beside the file a symlink points to, as `_write` makes it)."""
+    return Path(str(p.resolve() if p.is_symlink() else p) + BACKUP_SUFFIX)
+
+
+def _put_back(t: Target, ch: Change, new: str, dry_run: bool):
+    """``new`` (the file without KiChow) says what the backup says: give the file its old bytes back."""
+    bak = backup_of(t.path)
+    if not (bak.is_file() and t.path.is_file()):
+        return
+    old = _read(bak)
+    try:
+        (now, now_notes), (then, then_notes) = _content(new, t), _content(old, t)
+    except ValueError:
+        return
+    _drop_added(now, then, t.key_path)
+    if now != then or now_notes != then_notes:
+        return                 # changed since (by the user?): the backup stays and is named
+    if not dry_run:
+        if _read(t.path) != old:
+            _write(t.path, old)
+        bak.unlink()
+    ch.spent = str(bak)
+
+
 def unregister(client: Client, dry_run=False, restore_backup=False, created: dict | None = None) -> list[Change]:
     """``created`` maps config paths to "file"/"dir" for files KiChow itself created
     (from the manifest); those are deleted when nothing else is left in them."""
@@ -858,9 +911,11 @@ def unregister(client: Client, dry_run=False, restore_backup=False, created: dic
                     r = _claude_cli(["mcp", "remove", SERVER_NAME, "-s", "user"])
                     if r is not None and r.returncode == 0:
                         ch.detail = "via `claude mcp remove -s user`"
+                        _put_back(t, ch, _read(t.path), dry_run)
                         out.append(ch)
                         continue
                 _write(t.path, new)
+            _put_back(t, ch, new, dry_run)
             out.append(ch)
         except Exception as e:  # noqa: BLE001
             out.append(Change(client.id, str(t.path), "error", detail=_err(e)))
@@ -921,13 +976,21 @@ def uninstall(names=None, dry_run=False, restore_backups=False) -> dict:
     if not dry_run:
         for c in clients:
             m.pop(c.id, None)
-        _save_manifest(m)
-    # the *.kichow-backup files are the user's originals: never deleted silently, always listed
-    backups = sorted({str(t.path) + BACKUP_SUFFIX for c in clients for t in c.targets()
-                      if Path(str(t.path) + BACKUP_SUFFIX).exists()})
+        if m:
+            _save_manifest(m)
+        else:                  # nothing is registered any more: no manifest, and no empty data folder
+            _manifest_path().unlink(missing_ok=True)
+            try:
+                copper_home().rmdir()
+            except OSError:
+                pass
+    # a *.kichow-backup that differs from its file is the user's original: kept and listed
+    spent = sorted({c.spent for c in changes if c.spent})
+    backups = sorted({str(backup_of(t.path)) for c in clients for t in c.targets()
+                      if backup_of(t.path).exists()} - set(spent))
     return {"clients": [c.id for c in clients], "dry_run": dry_run,
             "changes": [c.to_dict() for c in changes if c.action != "absent"],
-            "diffs": [c.diff for c in changes if c.diff], "backups": backups}
+            "diffs": [c.diff for c in changes if c.diff], "backups": backups, "spent": spent}
 
 
 # ── inspection (doctor / status) ──────────────────────────────────────────

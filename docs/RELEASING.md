@@ -14,9 +14,11 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
 
    ```bash
    uv build --wheel
+   cd dist && sha256sum kichow-<version>-py3-none-any.whl > SHA256SUMS.txt
    ```
 
-   This writes `dist/kichow-<version>-py3-none-any.whl`.
+   This writes `dist/kichow-<version>-py3-none-any.whl` and `dist/SHA256SUMS.txt`. The one-line installers need the second
+   file. If you build the wheel again, write the sum again.
 4. Run the checks and test suite:
 
    ```bash
@@ -25,13 +27,17 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
    python tests/test_protocol.py
    python tests/test_compat.py
    ```
+
+   CI must be green for the commit that you release. Its job "install, use, remove" (`scripts/remove_check.py`) installs
+   KiChow on a real KiCad, uses it, runs `kichow uninstall --all` and fails for each path that is not as before.
 5. Tag `v<version>` and push the tag.
-6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl`. This also uploads the version
+6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl` and `dist/SHA256SUMS.txt`.
+   The sum must be of the wheel that the release carries. This also uploads the version
    to [PyPI](#pypi), where a version can never be replaced: do the checks of step 4 first.
    `plugin/.mcp.json` points directly to that release asset URL:
    `https://github.com/Hydr0neFN/KiChow/releases/download/v<version>/kichow-<version>-py3-none-any.whl`.
 7. `python scripts/check_release_urls.py` must report 0 problems: it fetches every address in the README, the install guide
-   and the plugin files, and the wheel.
+   and the plugin files, the wheel and `SHA256SUMS.txt`, and compares the sum with the wheel.
 
 ## PyPI
 

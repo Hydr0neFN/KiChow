@@ -766,6 +766,11 @@ def test_installers_survive_running_server_and_stderr():
     assert '\\bin\\kichow.exe" version' in core, "verify the environment runs, not just that kichow.exe exists"
     un = nsi[nsi.index('Section "Uninstall"'):]
     assert "Call un.StopRunningKiChow" in un
+    # KiCad is open: exit code 2 and nothing changed, so the program must not go yet; test mode never uses --all
+    step = un[un.index('$NoSystem == "1"'):un.index("_winpath remove")]
+    assert step.index("--client all") < step.index("${Else}") < step.index("uninstall --all --yes"), step
+    assert step.index('$0 == "2"') < step.index("IDRETRY again") < step.index("Abort"), step
+    assert un.index("Abort") < un.index("tool uninstall kichow")
     # Setup is 32-bit: WOW64 PowerShell cannot see 64-bit process paths
     assert "Sysnative\\WindowsPowerShell" in nsi
     # test mode (COPPER_CONFIG_HOME_OVERRIDE) must not edit the real KiCad config either
@@ -1273,8 +1278,8 @@ def test_uninstall_removes_files_copper_created_and_lists_backups():
         assert not (sb.home / ".cursor" / "mcp.json").exists() and not (sb.home / ".cursor").exists()
         assert not (sb.home / ".codex" / "config.toml").exists()
         g = sb.home / ".gemini" / "settings.json"
-        assert g.exists() and '"theme": "x"' in g.read_text(encoding="utf-8")        # the user's own file stays
-        assert d["backups"] == [str(g) + clients.BACKUP_SUFFIX], d
+        assert g.read_text(encoding="utf-8") == '{"theme": "x"}\n'                    # the user's own file, as it was
+        assert d["backups"] == [] and not Path(str(g) + clients.BACKUP_SUFFIX).exists(), d
         r = _cli("uninstall")
         assert "nothing" in r.stdout.lower() or "not registered" in r.stdout
 
