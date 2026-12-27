@@ -472,11 +472,19 @@ def defaults(pl: dict, yes: bool = False) -> dict[str, bool]:
 
 
 # ── journal ───────────────────────────────────────────────────────────────
-def _sha(p: Path) -> str | None:
+def _bytes(p: Path) -> bytes | None:
     try:
-        return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+        return Path(p).read_bytes()
     except OSError:
         return None
+
+
+def _digest(data: bytes | None) -> str | None:
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _sha(p: Path) -> str | None:
+    return _digest(_bytes(p))
 
 
 def history() -> list[dict]:
@@ -493,10 +501,15 @@ def _journal_damaged() -> bool:
     return bool(text.strip()) and not isinstance(_json(p).get("runs"), list)
 
 
+def _written(path: Path) -> Path:
+    """The file that a write to ``path`` changes."""
+    return Path(os.path.realpath(path)) if os.path.islink(path) else Path(path)
+
+
 def _replace(path: Path, data: bytes):
     """Write ``path`` atomically. When the file cannot be replaced (open in another program, read-only)
-    nothing is left behind and the error says so."""
-    path = Path(path)
+    nothing is left behind and the error says so. A symbolic link (dotfiles) stays one: its target is written."""
+    path = _written(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         st = path.stat()
@@ -537,8 +550,11 @@ def _save_history(runs: list[dict]):
     os.replace(tmp, p)
 
 
+IMPORT_KIND, API_KIND, REPAIR_KIND = "KiCad import", "KiCad API", "library repair"
+
+
 class _Run:
-    def __init__(self, source, target, dry_run=False):
+    def __init__(self, source, target, dry_run=False, kind=IMPORT_KIND):
         # Unique even for two runs in the same second: a run's backups live in a folder named after its id,
         # so a repeated id would overwrite the first run's copies of the user's original files.
         taken = {r.get("id") for r in history()}
@@ -549,8 +565,8 @@ class _Run:
             self.id = f"{base}-{n}"
         self.dry = dry_run
         self.ops: list[dict] = []
-        self.rec = {"id": self.id, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "source": source, "target": target,
-                    "items": [], "ops": self.ops, "undone": False}
+        self.rec = {"id": self.id, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": kind, "source": source,
+                    "target": target, "items": [], "ops": self.ops, "undone": False}
         self.backups = work_dir() / "backups" / self.id
 
     def write(self, path: Path, data: bytes, item: str) -> bool:
@@ -570,6 +586,7 @@ class _Run:
                 self.backups.mkdir(parents=True, exist_ok=True)
                 b = self.backups / f"{len(self.ops):03d}-{path.name}"
                 b.write_bytes(old)
+                shutil.copymode(path, b)       # undo gives the file its own permissions back, too
                 op["backup"] = str(b)
             if path.suffix == ".json":
                 self.backups.mkdir(parents=True, exist_ok=True)
@@ -611,7 +628,9 @@ class _Run:
                 b = self.backups / f"{len(self.ops):03d}-{path.name}"
                 shutil.copy2(path, b)
                 op["backup"] = str(b)
-            _replace(path, (json.dumps(d, indent=2) + "\n").encode("utf-8"))
+            data = (json.dumps(d, indent=2) + "\n").encode("utf-8")
+            op["sha"] = hashlib.sha256(data).hexdigest()
+            _replace(path, data)
         self.ops.append(op)
         return [c["key"] for c in done]
 
@@ -646,6 +665,26 @@ class _Run:
         runs = history()
         runs.append(self.rec)
         _save_history(runs)
+
+
+# changes made outside apply() are runs of their own in the same journal, so that undo() takes them back
+def record_replace(kind: str, writes: list[tuple[Path, bytes, str]]) -> None:
+    """Create or replace whole files: ``(path, new bytes, item)`` each."""
+    run = _Run(None, env.config_dir().name, kind=kind)
+    try:
+        for path, data, item in writes:
+            if run.write(path, data, item):
+                run.rec["items"].append(item)
+    finally:
+        run.commit()        # what was written before a failure can still be undone
+
+
+def record_keys(kind: str, path: Path, item: str, changes: list[tuple[list[str], object]]) -> None:
+    """Set single keys of a JSON settings file (:meth:`_Run.edit_json`)."""
+    run = _Run(None, env.config_dir().name, kind=kind)
+    run.edit_json(path, item, changes)
+    run.rec["items"].append(item)
+    run.commit()
 
 
 # ── apply ─────────────────────────────────────────────────────────────────
@@ -878,8 +917,14 @@ def _do(run: _Run, iid: str, it: dict, src_dir: Path | None, target: Path, same:
 
 
 # ── undo ──────────────────────────────────────────────────────────────────
-def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) -> dict:
-    """Put back everything one run changed (default: the most recent run not yet undone)."""
+NO_BACKUP = "its backup is missing"
+
+
+def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False,
+         running_ok: bool = False, over: dict | None = None) -> dict:
+    """Put back everything one run changed (default: the most recent run not yet undone).
+    ``running_ok``: the caller has dealt with a running KiCad; unlike ``force`` it overwrites nothing.
+    ``over``: for the dry run of several undos, newest first: what each file holds by then (None: it is gone)."""
     runs = history()
     cand = [r for r in runs if not r.get("undone") and (run_id is None or r["id"] == run_id)]
     if not cand:
@@ -888,12 +933,24 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
     running = kicad_setup.running_kicad()
     r = cand[-1]
     touches_kicad = any(op.get("item") in KICAD_ITEMS for op in r["ops"])
-    if running and touches_kicad and not force:
+    kind = r.get("kind") or IMPORT_KIND
+    since = {IMPORT_KIND: "import", API_KIND: "API switch"}.get(kind, kind)
+    if running and touches_kicad and not (force or running_ok):
         return {"run": r["id"], "restored": [], "removed": [], "kept": [], "refused":
                 f"KiCad is running ({', '.join(running)}); close it first, then run `kichow setup --undo` again"}
     restored, removed, kept, notes = [], [], [], []
-    virt: dict[str, str | None] = {}
-    vjson: dict[str, dict] = {}        # what a JSON file holds after the key-level reverts so far (dry runs)
+    over = {} if over is None else over
+
+    def data(p: Path) -> bytes | None:
+        return over[str(p)] if str(p) in over else _bytes(p)
+
+    def put(p: Path, new: bytes | None, write):
+        """A dry run writes nothing: it notes what the file would hold by now."""
+        if dry_run:
+            over[str(p)] = new
+        else:
+            write()
+
     def done(op):
         if not dry_run:
             op["undone"] = True
@@ -911,16 +968,18 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
             removed.append(f"{_n(len(op.get('added') or []), 'recent project', 'recent projects')} from KiChow's list")
             done(op)
             continue
-        if op["kind"] == "json":
-            d = _json(p)
-            if not p.exists() or virt.get(str(p), "") is None:
+        # a settings file that is still exactly what we wrote gets its old bytes back (as a "file" op does)
+        whole = (op["kind"] == "json" and op.get("sha") and op.get("backup") and Path(op["backup"]).exists()
+                 and _digest(data(p)) == op["sha"])
+        if op["kind"] == "json" and not whole:
+            now = data(p)
+            if now is None:
                 done(op)
                 continue
-            if dry_run and str(p) in vjson:
-                d = vjson[str(p)]              # a dry run writes nothing: carry the earlier reverts forward
-            elif not d and _raw(p).strip() not in ("", "{}"):
+            d = _object(now)
+            if not d and now.strip() not in (b"", b"{}"):
                 kept.append({"path": str(p), "why": "it is not valid JSON right now, so nothing in it was touched; "
-                                                    f"the copy from before the import is at {op.get('backup') or 'n/a'}"})
+                                                    f"the copy from before the {since} is at {op.get('backup') or 'n/a'}"})
                 continue
             stale = []
             for c in reversed(op.get("changes") or []):
@@ -940,24 +999,18 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
             if op.get("created") and not stale and not _leaves(d):
                 # KiChow created this file and nothing but its own keys was ever in it: take the file away
                 # again (an empty settings folder left behind would make KiCad skip its first-start import)
-                if not dry_run:
-                    p.unlink()
-                    _prune_empty(p.parent, 1)
-                virt[str(p)] = None
-                vjson.pop(str(p), None)
+                put(p, None, lambda: (p.unlink(), _prune_empty(p.parent, 1)))
                 if str(p) in restored:
                     restored.remove(str(p))
                 removed.append(str(p))
                 done(op)
                 continue
-            if not dry_run:
-                _replace(p, (json.dumps(d, indent=2) + "\n").encode("utf-8"))
-            virt.pop(str(p), None)
-            vjson[str(p)] = d
+            new = (json.dumps(d, indent=2) + "\n").encode("utf-8")
+            put(p, new, lambda: _replace(p, new))
             if str(p) not in restored:
                 restored.append(str(p))
             if stale:
-                kept.append({"path": str(p), "why": f"{', '.join(stale)} changed again since the import; left as it is now"})
+                kept.append({"path": str(p), "why": f"{', '.join(stale)} changed again since the {since}; left as it is now"})
             done(op)
             continue
         if op["kind"] == "tree":
@@ -967,7 +1020,7 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
                 done(op)
                 continue
             if cur != (op.get("files") or {}) and not force:
-                kept.append({"path": str(p), "why": "changed since the import"})
+                kept.append({"path": str(p), "why": f"changed since the {since}"})
                 continue
             if not dry_run:
                 shutil.rmtree(p, ignore_errors=True)
@@ -975,63 +1028,62 @@ def undo(run_id: str | None = None, force: bool = False, dry_run: bool = False) 
             removed.append(str(p))
             done(op)
             continue
-        # one file can be changed by several items (kicad_common.json): in a dry run the later change
-        # is not really reverted, so track what the file would hold by now
-        cur = virt[str(p)] if str(p) in virt else _sha(p)
+        now = data(p)
+        cur = _digest(now)
+        old = Path(op["backup"]) if op.get("backup") and Path(op["backup"]).exists() else None
         if cur is None:
-            if op.get("backup") and Path(op["backup"]).exists():
-                if not dry_run:
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(op["backup"], p)
-                virt[str(p)] = _sha(Path(op["backup"]))
+            if old:
+                put(p, old.read_bytes(), lambda: (p.parent.mkdir(parents=True, exist_ok=True), shutil.copy2(old, p)))
                 if str(p) not in restored:
                     restored.append(str(p))
             done(op)
             continue
-        if op.get("sha") and cur != op["sha"] and not force and op.get("added_libs") and str(p) not in virt:
+        if op.get("sha") and cur != op["sha"] and not force and op.get("added_libs"):
             # KiCad or the user saved the table again: take out exactly the entries KiChow added
-            text = _raw(p)
+            text = now.decode("utf-8", errors="replace")
             new, n = _remove_libs(text, op["added_libs"]) if _table_ok(text) else (text, 0)
             if n and _table_ok(new):
-                if not dry_run:
-                    _replace(p, new.encode("utf-8"))
+                put(p, new.encode("utf-8"), lambda: _replace(p, new.encode("utf-8")))
                 restored.append(str(p))
                 left = len(op["added_libs"]) - n
                 notes.append(f"{p.name}: removed the {n} librar{'y' if n == 1 else 'ies'} KiChow added and kept "
                              "your later changes" + (f"; {left} had been changed since and stay" if left else ""))
                 done(op)
                 continue
-        if op.get("sha") and cur != op["sha"] and not force and not _resaved(p, op, vjson.get(str(p))):
-            kept.append({"path": str(p), "why": "changed since the import (KiCad or you edited it); "
+        if op.get("sha") and cur != op["sha"] and not force and not _resaved(now, op):
+            kept.append({"path": str(p), "why": f"changed since the {since} (KiCad or you edited it); "
                                                f"your original is at {op.get('backup') or 'n/a (KiChow created the file)'}"})
             continue
         if op.get("created"):
-            if not dry_run:
-                p.unlink()
-                _prune_empty(p.parent, 2)     # only folders that are empty again
-            virt[str(p)] = None
+            put(p, None, lambda: (p.unlink(), _prune_empty(p.parent, 2)))     # only folders that are empty again
             if str(p) in restored:
                 restored.remove(str(p))
             removed.append(str(p))
             done(op)
-        elif op.get("backup") and Path(op["backup"]).exists():
-            if not dry_run:
-                tmp = p.with_name(p.name + ".copper-tmp")
-                shutil.copy2(op["backup"], tmp)
-                os.replace(tmp, p)
-            virt[str(p)] = _sha(Path(op["backup"]))
+        elif old:
+            def back():
+                live = _written(p)
+                tmp = live.with_name(live.name + ".copper-tmp")
+                shutil.copy2(old, tmp)
+                os.replace(tmp, live)
+            put(p, old.read_bytes(), back)
             if str(p) not in restored:
                 restored.append(str(p))
             done(op)
         else:
-            kept.append({"path": str(p), "why": "its backup is missing"})
+            kept.append({"path": str(p), "why": NO_BACKUP})
+    for s in restored:
+        bak = Path(s + ".kichow-backup")       # holds what the file holds again: nothing is lost
+        now = data(bak)
+        if now is not None and _digest(now) == _digest(data(Path(s))):
+            put(bak, None, bak.unlink)
     if not dry_run:
         r["undone"] = all(op.get("undone") for op in r["ops"])
         r["undone_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         _save_history(runs)
         env.refresh()
     return {"run": r["id"], "dry_run": dry_run, "restored": restored, "removed": removed, "kept": kept,
-            "notes": notes, "detail": f"run {r['id']} from {r['at']}: {len(restored)} restored, {len(removed)} removed"
+            "notes": notes, "detail": f"run {r['id']} ({kind}) from {r['at']}: {len(restored)} restored, {len(removed)} removed"
                       + (f", {len(kept)} left alone" if kept else "")}
 
 
@@ -1042,21 +1094,22 @@ def _leaves(d) -> bool:
     return True
 
 
-def _raw(p: Path) -> str:
+def _object(data: bytes) -> dict:
     try:
-        return Path(p).read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+        d = json.loads(data.decode("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
 
 
-def _resaved(p: Path, op: dict, current: dict | None = None) -> bool:
+def _resaved(now: bytes, op: dict) -> bool:
     """True when a JSON settings file differs from what KiChow wrote only because KiCad saved it again:
     every value KiChow wrote is still there unchanged (KiCad adds its default keys on each save)."""
     w = op.get("written")
     if not w or not Path(w).exists():
         return False
     try:
-        cur = current if current is not None else json.loads(p.read_text(encoding="utf-8"))
+        cur = json.loads(now.decode("utf-8"))
         was = json.loads(Path(w).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False

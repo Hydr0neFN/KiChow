@@ -822,7 +822,8 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
 
     * missing global table → copy KiCad's template table into the config dir (KiCad first-run behaviour);
     * table present but most entries point at missing files (e.g. an older/uninstalled KiCad)
-      → back it up and replace it with the template;
+      → back it up and replace it with the template, naming the rows that go (``dropped``);
+    * every write is journalled (``kicad_import``), so ``kichow setup --undo`` takes it back;
     * project tables are only reported (never rewritten): broken rows are listed with their paths.
     """
     inst = env.kicad()
@@ -831,6 +832,7 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
               "actions": [], "problems": []}
     tmpl_dir = inst.share / "template" if inst.share else None
     variables = env.path_vars(project_dir)
+    writes = []
     for kind in ("sym", "fp"):
         fname = f"{kind}-lib-table"
         g = cfg / fname
@@ -839,9 +841,7 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
             if tmpl and tmpl.exists():
                 report["actions"].append({"table": fname, "action": "create-from-template",
                                           "from": str(tmpl), "to": str(g)})
-                if not dry_run:
-                    cfg.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(tmpl, g)
+                writes.append((g, tmpl.read_bytes(), f"{kind}_libs"))
             else:
                 report["problems"].append(f"global {fname} missing and no KiCad template found")
             continue
@@ -852,17 +852,21 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
             report["actions"].append({"table": fname, "action": "replace-with-template",
                                       "reason": f"{len(missing)}/{len(libs)} libraries point at missing files",
                                       "backup": str(bak), "from": str(tmpl)})
+            tlibs = {l.name for l in env._parse_table(tmpl, "template", variables)}
+            dropped = [{"name": l.name, "uri": l.uri} for l in missing if l.name not in tlibs]
+            if dropped:
+                report.setdefault("dropped", []).extend(dropped)
             if not dry_run:
-                shutil.copy2(g, bak)
+                if not bak.exists():        # a later repair must not replace the user's first copy
+                    shutil.copy2(g, bak)
                 # keep user-added rows whose files exist and that aren't in the template
-                tlibs = {l.name for l in env._parse_table(tmpl, "template", variables)}
                 keep = [l for l in libs if l.exists and l.name not in tlibs]
                 text = tmpl.read_text(encoding="utf-8").rstrip()
                 if keep and text.endswith(")"):
                     rows = "".join(f'\n\t(lib (name "{l.name}") (type "{l.type}") (uri "{l.uri}") (options "") (descr "{l.descr}"))'
                                    for l in keep)
                     text = text[:-1].rstrip() + rows + "\n)"
-                g.write_text(text + "\n", encoding="utf-8")
+                writes.append((g, (text + "\n").replace("\n", os.linesep).encode("utf-8"), f"{kind}_libs"))
         elif missing:
             report["problems"].append({"table": fname, "scope": "global",
                                        "missing": [{"name": l.name, "path": l.path} for l in missing[:30]]})
@@ -873,6 +877,8 @@ def repair_tables(dry_run: bool = True, project_dir: Path | None = None) -> dict
                 report["problems"].append({"table": fname, "scope": "project",
                                            "missing": [{"name": l.name, "uri": l.uri, "path": l.path} for l in pm]})
     if not dry_run and report["actions"]:
+        from ..install import kicad_import      # not at the top: it is the installer, this is the engine
+        kicad_import.record_replace(kicad_import.REPAIR_KIND, writes)
         _mem_sym.clear(); _mem_fp.clear()
         _disk_loaded["sym"] = _disk_loaded["fp"] = False
         report["note"] = "Restart KiCad (or re-open the Symbol/Footprint chooser) to pick up the new tables."

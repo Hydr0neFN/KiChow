@@ -750,7 +750,7 @@ def test_running_kicad_detection_is_fast():
     if sys.platform != "win32":
         return
     t = time.perf_counter()
-    names = kicad_setup._win_process_names()
+    names = [n for *_, n in kicad_setup._win_processes()]
     ms = (time.perf_counter() - t) * 1000
     assert names and any(n.endswith(".exe") for n in names) and ms < 1500, (len(names or []), ms)
 
@@ -1033,6 +1033,7 @@ def test_onboarding_walkthrough_import_connect_test_undo():
             assert sorted(r["result"]["results"]) == ["sym_libs", "themes"], r["result"]["results"]
             assert (sb.k10 / "sym-lib-table").exists() and not (sb.k10 / "user.hotkeys").exists()
             assert r["state"]["undo"] and r["state"]["undo"][0]["items"] == ["sym_libs", "themes"]
+            assert r["state"]["undo"][0]["kind"] == K.IMPORT_KIND
             # connect + launch check
             assert pg.call("POST", "/api/apps/connect", {"ids": ["cursor", "rm -rf"]})[0] == 400
             j = pg.job(pg.json("POST", "/api/apps/connect", {"ids": ["cursor", "codex"]})["job"])
@@ -1340,7 +1341,7 @@ def test_unix_install_paths_exist_and_say_what_is_untested():
     ai = (ROOT / "installer" / "linux" / "appimage" / "build-appimage.sh").read_text(encoding="utf-8")
     assert ai.startswith("#!/bin/sh") and "UNTESTED" in ai and "appimagetool" in ai and "COPPER_LAUNCHER" in ai
     doc = (ROOT / "installer" / "linux" / "README.md").read_text(encoding="utf-8")
-    assert "pipx install" in doc and "uv tool install" in doc and "None of them has been run end to end" in doc
+    assert "pipx install" in doc and "uv tool install" in doc and "Not tested on macOS" in doc
     bash = shutil.which("bash") or shutil.which("sh")
     if bash and sys.platform == "win32" and Path(bash).parent.name.lower() in ("system32", "windowsapps"):
         bash = None                          # the starter of WSL, which may have no Linux behind it

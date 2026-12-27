@@ -83,7 +83,8 @@ def _os_arch() -> tuple[str, str]:
 
 def _java_version(java: str) -> int:
     try:
-        r = subprocess.run([java, "-version"], capture_output=True, text=True, timeout=30,
+        # without the option, Java leaves hsperfdata_<user>/ in the system's temporary folder
+        r = subprocess.run([java, "-XX:-UsePerfData", "-version"], capture_output=True, text=True, timeout=30,
                            creationflags=_NO_WINDOW)
         m = re.search(r'version "(\d+)(?:\.(\d+))?', (r.stderr or "") + (r.stdout or ""))
         if not m:
@@ -293,8 +294,11 @@ def run(dsn: Path, ses: Path, passes: int = 30, timeout: int = 600, threads: int
     jar = ensure_jar(progress)
     # one thread keeps Freerouting deterministic run-to-run (multi-threaded optimisation is not)
     threads = threads or 1
+    # without these, Java and Freerouting leave hsperfdata_<user>/ and freerouting/ in the system's temporary folder
+    tmp = tools_dir() / "tmp"
+    tmp.mkdir(exist_ok=True)
     # it starts in that folder and gets names, not paths: Freerouting takes a path apart at a space
-    cmd = [str(java), "-Djava.awt.headless=true", "-jar", str(jar),
+    cmd = [str(java), "-Djava.awt.headless=true", "-XX:-UsePerfData", f"-Djava.io.tmpdir={tmp}", "-jar", str(jar),
            "-de", Path(dsn).name, "-do", Path(ses).name, "-mp", str(int(passes)), "-mt", str(threads),
            "--gui.enabled=false"]
     # telemetry / update checks off where the version supports these settings
@@ -360,4 +364,4 @@ def run(dsn: Path, ses: Path, passes: int = 30, timeout: int = 600, threads: int
     return {"returncode": p.returncode, "seconds": round(time.time() - t0, 1), "timed_out": timed_out,
             "crashed": crashed, "passes_done": max(done) if done else None,
             "ses_written": Path(ses).exists() and Path(ses).stat().st_size > 0,
-            "log_tail": out_lines[-15:], "command": " ".join(cmd[3:])}
+            "log_tail": out_lines[-15:], "command": " ".join(cmd[cmd.index("-jar") + 1:])}

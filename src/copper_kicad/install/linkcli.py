@@ -6,7 +6,9 @@ from ``cli`` and returns a process exit code (or the data the wizard needs).
 from __future__ import annotations
 
 import json
+import os
 import sys
+from pathlib import Path
 
 from .. import __version__
 
@@ -407,36 +409,102 @@ def cmd_undo(ui, run_id: str | None = None, force: bool = False, dry_run: bool =
 
 # ── kichow uninstall --accounts / --purge ─────────────────────────────────
 PURGE_NAMES = ("tools", "cache", "focus", "focus-cache", "logs", "kicad-import", "state.json", "clients.json",
-               "links.json", "prefs.json", "update.json", "onboard.json", "credentials.bin", "credentials.key")
+               "links.json", "prefs.json", "update.json", "onboard.json", "credentials.bin", "credentials.key",
+               "sessions", "results", "runtime", "agent", "conversations", "hosts")
+USER_NAMES = ("parts.csv", "parts.json", "fabs", "config.json")     # the user writes these
+# in a folder that COPPER_HOME names these stay: the user, or the program Copper, can have the same names there    # old name
+COMMON_NAMES = ("tools", "cache", "logs", "sessions", "results", "runtime", "agent", "conversations", "hosts", "focus",
+                "state.json", "prefs.json", "clients.json", "links.json", "credentials.bin", "credentials.key",
+                "kicad-import")
 
 
-def purge(dry_run: bool = False) -> dict:
-    """Delete only the names KiChow creates inside its data folder; anything else stays and is listed."""
+def is_link(p) -> bool:
+    """A symbolic link or a Windows junction: never followed when deleting."""
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return False
+    return os.path.islink(p) or getattr(st, "st_reparse_tag", 0) == 0xA0000003      # IO_REPARSE_TAG_MOUNT_POINT
+
+
+def link_targets(p, home) -> list[str]:
+    """What stays on the disk when ``p`` is deleted: the targets, outside of ``home``, of p or of the linked folders in it."""
+    p, home, links = Path(p), Path(home), []
+    if is_link(p):
+        links = [p]
+    else:
+        for top, dirs, _ in os.walk(p):
+            found = [d for d in dirs if is_link(os.path.join(top, d))]
+            links += [Path(top) / d for d in found]
+            dirs[:] = [d for d in dirs if d not in found]        # Python before 3.12 walks into a junction
+    inside = os.path.join(os.path.realpath(home.parent), home.name, "")
+    targets = {os.path.realpath(x) for x in links}
+    return sorted(t for t in targets if os.path.exists(t) and not os.path.join(t, "").startswith(inside))
+
+
+def delete(p) -> bool:
+    """Delete a file, a folder or a link (the link only). True when it is gone."""
     import shutil
+    p = Path(p)
+    try:
+        if is_link(p):
+            try:
+                p.unlink()
+            except OSError:
+                p.rmdir()
+        elif p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return not os.path.lexists(p)
+
+
+def purge(dry_run: bool = False, user_data: bool = False, originals_safe: bool | None = None) -> dict:
+    """Delete only the names KiChow creates inside its data folder; anything else stays and is listed.
+    ``user_data`` also deletes USER_NAMES. ``originals_safe`` says what becomes of ``kicad-import``:
+    None = it stays while an import is not undone; True = its originals are saved elsewhere; False = it stays."""
     from . import clients
     home = clients.copper_home()
-    removed, left, held = [], [], []
-    if home.is_dir():
-        for p in sorted(home.iterdir()):
-            if p.name == "kicad-import" and _open_imports():
+    removed, left, held, failed, linked = [], [], [], [], []
+    names = PURGE_NAMES + (USER_NAMES if user_data else ())
+    if is_link(home):
+        removed.append(str(home))              # a link in the place of the folder: the link goes, not its target
+        left.append(str(home.resolve()))
+        if not dry_run and not delete(home):
+            failed.append(str(home))
+    elif home.is_dir():
+        entries = sorted(home.iterdir())
+        # COPPER_HOME can name a folder that the user uses too: there, a "tools" or "logs" can be the user's own
+        shared = home.name != ".kichow"
+        for p in entries:
+            if p.name == "kicad-import" and (originals_safe is False or originals_safe is None and _open_imports()):
                 # the backups in there are the only copies of KiCad files an import replaced
                 left.append(str(p))
                 held.append(f"{p} holds the originals of KiCad settings that `kichow setup` changed "
-                            f"({_open_imports()} import(s) not undone). Run `kichow setup --undo` first, or delete "
+                            f"({_open_imports()} change(s) not undone). Run `kichow setup --undo` first, or delete "
                             "the folder yourself if you want to keep the imported settings.")
                 continue
-            if p.name in PURGE_NAMES:
-                if not dry_run:
-                    shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
-                removed.append(str(p))
+            if shared and p.name in COMMON_NAMES:
+                left.append(str(p))
+                continue
+            if p.name in names:
+                targets = link_targets(p, home)
+                if dry_run or delete(p):
+                    removed.append(str(p))
+                    linked += targets
+                else:
+                    failed.append(str(p))
             else:
                 left.append(str(p))
-        if not left and not dry_run:
+        if not left and not failed and not dry_run:
             try:
                 home.rmdir()
             except OSError:
                 pass
-    return {"home": str(home), "removed": removed, "left": left, "held": held}
+    return {"home": str(home), "removed": removed, "left": left, "held": held, "failed": failed,
+            "linked": linked}
 
 
 def _open_imports() -> int:

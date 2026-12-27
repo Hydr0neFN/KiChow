@@ -30,12 +30,13 @@ Secrets never reach this file: account records are referenced by id only.
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import threading
 import time
 from pathlib import Path
+
+from ..host.rendezvous import data_dir
 
 VERSION = 1
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -46,12 +47,26 @@ def valid_id(conversation) -> bool:
     return isinstance(conversation, str) and bool(_ID.fullmatch(conversation))
 
 
+def _is_conversation(p: Path) -> bool:
+    try:
+        with p.open(encoding="utf-8") as f:
+            meta = json.loads(f.readline())
+    except (OSError, ValueError):
+        return False
+    return isinstance(meta, dict) and meta.get("kind") == "meta" and meta.get("v") == VERSION \
+        and meta.get("conversation") == p.stem
+
+
+def _own_files(old: Path) -> list[Path]:
+    return [p for p in old.glob("*.jsonl") if _is_conversation(p)]
+
+
 class Store:
     def __init__(self, project_dir=None):
         if project_dir:
             self.dir = Path(project_dir) / ".copper" / "conversations"
         else:
-            self.dir = Path(os.environ.get("COPPER_HOME") or (Path.home() / ".copper")) / "conversations"
+            self.dir = data_dir("conversations", _own_files)
 
     def new_id(self) -> str:
         return time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)

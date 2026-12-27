@@ -14,7 +14,7 @@
 ;  for each AI app the user ticked.
 ;
 ;  Built by scripts/build_release.py, which passes:
-;    /DVERSION=1.2.2 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
+;    /DVERSION=1.2.3 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
 ;
 ;  Test mode: if the environment variable COPPER_CONFIG_HOME_OVERRIDE is set
 ;  (or /NOSYSTEM is passed) the installer skips everything outside the install
@@ -517,9 +517,25 @@ FunctionEnd
 Section "Uninstall"
   Call un.StopRunningKiChow
   ${If} ${FileExists} "$INSTDIR\bin\kichow.exe"
-    DetailPrint "Removing KiChow from your AI apps…"
-    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --client all'
-    Pop $0
+    ${If} $NoSystem == "1"
+      ; test mode: only the entries in the AI apps, never the data folder or KiCad
+      nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --client all'
+      Pop $0
+    ${Else}
+      DetailPrint "Removing KiChow from KiCad and from your AI apps…"
+      again:
+      nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" uninstall --all --yes'
+      Pop $0
+      ${If} $0 == "2"       ; KiCad is open: nothing was changed yet
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "KiCad is open. KiChow must put your KiCad settings back, and an open KiCad would overwrite them.$\r$\n$\r$\nClose KiCad and click Retry. With Cancel, KiChow stays installed." /SD IDCANCEL IDRETRY again
+        Abort "KiCad is open: nothing was removed. Close KiCad and uninstall KiChow again."
+      ${EndIf}
+      ${If} $0 == "1"
+        MessageBox MB_YESNO|MB_ICONEXCLAMATION "KiChow could not take back or delete everything. Show details names what stays.$\r$\n$\r$\nRemove the program all the same?" /SD IDYES IDYES goon
+        Abort "KiChow stays installed."
+        goon:
+      ${EndIf}
+    ${EndIf}
     ${If} $NoSystem != "1"
       nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _winpath remove "$INSTDIR\bin"'
       Pop $0

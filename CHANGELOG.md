@@ -5,6 +5,37 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.3] - 2026-12-27
+
+### Added
+
+- `kichow uninstall --all` removes KiChow in one step: its changes in KiCad, its entries in the AI apps, its sign-ins,
+  its data and the program. It shows what goes and asks first. Your projects and your own files stay.
+
+### Fixed
+
+- Linux: the tools for the board work when KiChow starts through `uvx`, as the plugins for Claude Code and Codex do, or in a
+  virtual environment. KiChow took the first `python3` on the PATH, and that one does not see the `pcbnew` of KiCad
+  (`NO_PCBNEW`). It now takes the `python3` that has it.
+- `kichow uninstall` gives an AI app's settings file back byte for byte when you did not change it since, and deletes
+  its backup. Before, a blank line or a comma could be lost.
+- `kichow uninstall` no longer leaves an empty `clients.json` and an empty `~/.kichow` behind.
+- `kichow uninstall --purge` also deletes the chat, agent and runtime folders in `~/.kichow`.
+- The uninstaller of Setup.exe and of the portable zip removes all of KiChow, not only the entries in the AI apps.
+- `kichow setup --undo` also takes back a repair of the library tables and the switch of the KiCad API. Each run takes back one
+  change.
+- Turning the KiCad API off after KiChow turned it on leaves `kicad_common.json` as it was.
+- The repair of the library tables names the rows that it drops, and a second repair keeps your first `*.kichow-backup`.
+- The accounts, usage, chats and host files of KiChow are in `~/.kichow`. Before, they were in the folder of Copper for KiCad
+  (`~/.copper`); KiChow moves its own files once. When Copper uses that folder too, nothing in it changes.
+- Freerouting no longer leaves files in the temporary folder of the system.
+- The one-line installers work: a release now carries `SHA256SUMS.txt`, and they refuse a wheel without it. `install.ps1` deletes
+  its temporary folder also when a check fails.
+
+### Changed
+
+- `kichow doctor` names the Python that cannot load `pcbnew`.
+
 ## [KiChow 1.2.2] - 2026-12-27
 
 ### Added

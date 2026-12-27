@@ -403,8 +403,10 @@ pause
 """
 
 PORTABLE_UNINSTALL = r"""@echo off
-rem Removes KiChow from your AI apps' configs. Delete this folder afterwards.
-"%~dp0bin\kichow.exe" uninstall --client all
+rem Puts KiCad and the configs of your AI apps back. Delete this folder afterwards.
+"%~dp0bin\kichow.exe" uninstall --all --yes
+if errorlevel 2 echo Nothing was removed. Close KiCad and start this file again before you delete the folder.
+if errorlevel 1 if not errorlevel 2 echo Not everything could be taken back: read the list above before you delete the folder.
 pause
 """
 

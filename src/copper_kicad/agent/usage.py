@@ -23,10 +23,11 @@ a no-model command writes zeros, which is the point: the footer can show what th
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from pathlib import Path
+
+from . import accounts
 
 _lock = threading.Lock()
 _TOKENS = ("in", "out", "cached")
@@ -35,7 +36,7 @@ _TOKENS = ("in", "out", "cached")
 def path(project_dir=None) -> Path:
     if project_dir:
         return Path(project_dir) / ".copper" / "usage.jsonl"
-    return Path(os.environ.get("COPPER_HOME") or (Path.home() / ".copper")) / "agent" / "usage.jsonl"
+    return accounts._file().with_name("usage.jsonl")     # the same folder, moved from an old one in one place
 
 
 def turn_record(turn, status: str | None = None) -> dict:

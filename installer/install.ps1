@@ -9,7 +9,7 @@
 # AI-client registration, Freerouting, doctor. With redirected input (CI) it uses --yes.
 #
 # Options (environment variables):
-#   COPPER_VERSION=1.2.2      install a specific release (default: the latest GitHub release)
+#   COPPER_VERSION=1.2.3      install a specific release (default: the latest GitHub release)
 #   COPPER_SOURCE=<spec>      anything `uv tool install` accepts (a wheel path or URL); skips the download
 #   COPPER_SETUP_ARGS="..."   arguments for `kichow setup` (default: none = interactive; --yes when input is redirected)
 #   COPPER_NO_SETUP=1         install only
@@ -20,7 +20,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $Repo = 'Hydr0neFN/KiChow'
-$DefaultVersion = '1.2.2'          # used when the GitHub API cannot be reached (rate limit, proxy)
+$DefaultVersion = '1.2.3'          # used when the GitHub API cannot be reached (rate limit, proxy)
 function Say($msg) { Write-Host "  " -NoNewline; Write-Host "::" -ForegroundColor DarkYellow -NoNewline; Write-Host " $msg" }
 function Fail($msg) { Write-Host "  x $msg" -ForegroundColor Red; exit 1 }
 
@@ -43,59 +43,62 @@ Say "uv: $uv"
 # 2. what to install: the wheel attached to the GitHub release
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("kichow-install-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-$spec = $env:COPPER_SOURCE
-if (-not $spec) {
-    $ver = $env:COPPER_VERSION
-    $whlUrl = $null; $sumsUrl = $null
-    try {
-        $api = if ($ver) { "https://api.github.com/repos/$Repo/releases/tags/v$ver" } else { "https://api.github.com/repos/$Repo/releases/latest" }
-        $rel = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'kichow-installer' }
-        $whl = $rel.assets | Where-Object { $_.name -like 'kichow-*.whl' } | Select-Object -First 1
-        $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
-        if ($whl) { $whlUrl = $whl.browser_download_url }
-        if ($sums) { $sumsUrl = $sums.browser_download_url }
-    } catch { }
-    if (-not $whlUrl) {
-        if (-not $ver) { $ver = $DefaultVersion }
-        $whlUrl = "https://github.com/$Repo/releases/download/v$ver/kichow-$ver-py3-none-any.whl"
-        $sumsUrl = "https://github.com/$Repo/releases/download/v$ver/SHA256SUMS.txt"
+try {   # Fail ends the script with exit; the temporary folder goes also then
+    $spec = $env:COPPER_SOURCE
+    if (-not $spec) {
+        $ver = $env:COPPER_VERSION
+        $whlUrl = $null; $sumsUrl = $null
+        try {
+            $api = if ($ver) { "https://api.github.com/repos/$Repo/releases/tags/v$ver" } else { "https://api.github.com/repos/$Repo/releases/latest" }
+            $rel = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'kichow-installer' }
+            $whl = $rel.assets | Where-Object { $_.name -like 'kichow-*.whl' } | Select-Object -First 1
+            $sums = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
+            if ($whl) { $whlUrl = $whl.browser_download_url }
+            if ($sums) { $sumsUrl = $sums.browser_download_url }
+        } catch { }
+        if (-not $whlUrl) {
+            if (-not $ver) { $ver = $DefaultVersion }
+            $whlUrl = "https://github.com/$Repo/releases/download/v$ver/kichow-$ver-py3-none-any.whl"
+            $sumsUrl = "https://github.com/$Repo/releases/download/v$ver/SHA256SUMS.txt"
+        }
+        $name = [IO.Path]::GetFileName($whlUrl)
+        $spec = Join-Path $tmp $name
+        Say "Downloading $name"
+        try { Invoke-WebRequest -Uri $whlUrl -OutFile $spec -UseBasicParsing -Headers @{ 'User-Agent' = 'kichow-installer' } }
+        catch { Fail "could not download $whlUrl ($($_.Exception.Message))" }
+        # the wheel must match the checksum published with the same release
+        try {
+            $sumsFile = Join-Path $tmp 'SHA256SUMS.txt'
+            Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsFile -UseBasicParsing -Headers @{ 'User-Agent' = 'kichow-installer' }
+            $line = Get-Content $sumsFile | Where-Object { $_ -match ("\s\*?" + [Regex]::Escape($name) + "$") } | Select-Object -First 1
+        } catch { $line = $null }
+        if (-not $line) { Fail "the release's SHA256SUMS.txt does not list $name; not installing an unverified file" }
+        $want = ($line -split '\s+')[0].ToLower()
+        $got = (Get-FileHash -Algorithm SHA256 $spec).Hash.ToLower()
+        if ($want -ne $got) { Fail "checksum mismatch for $name (expected $want, got $got); not installing it" }
+        Say "Checksum verified ($name)"
     }
-    $name = [IO.Path]::GetFileName($whlUrl)
-    $spec = Join-Path $tmp $name
-    Say "Downloading $name"
-    try { Invoke-WebRequest -Uri $whlUrl -OutFile $spec -UseBasicParsing -Headers @{ 'User-Agent' = 'kichow-installer' } }
-    catch { Fail "could not download $whlUrl ($($_.Exception.Message))" }
-    # the wheel must match the checksum published with the same release
-    try {
-        $sumsFile = Join-Path $tmp 'SHA256SUMS.txt'
-        Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsFile -UseBasicParsing -Headers @{ 'User-Agent' = 'kichow-installer' }
-        $line = Get-Content $sumsFile | Where-Object { $_ -match ("\s\*?" + [Regex]::Escape($name) + "$") } | Select-Object -First 1
-    } catch { $line = $null }
-    if (-not $line) { Fail "the release's SHA256SUMS.txt does not list $name; not installing an unverified file" }
-    $want = ($line -split '\s+')[0].ToLower()
-    $got = (Get-FileHash -Algorithm SHA256 $spec).Hash.ToLower()
-    if ($want -ne $got) { Fail "checksum mismatch for $name (expected $want, got $got); not installing it" }
-    Say "Checksum verified ($name)"
-}
-Say "Installing KiChow from $spec"
+    Say "Installing KiChow from $spec"
 
-# 3. install
-# A running KiChow server (started by Claude Desktop, Cursor, ...) locks its environment;
-# `uv tool install --force` would then leave it half-deleted. Stop those processes first.
-try {
-    $toolDir = (& $uv tool dir).Trim()
-    $roots = @((Join-Path $toolDir 'kichow'), (Join-Path ((& $uv tool dir --bin).Trim()) 'kichow.exe'))
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $p = $_.Path; $p -and ($roots | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) })
-    if ($running.Count -gt 0) {
-        Say "Stopping $($running.Count) running KiChow server process(es) so they can be upgraded (restart your AI apps afterwards)."
-        $running | Stop-Process -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 1
-    }
-} catch { }
-& $uv tool install --force --python 3.12 $spec
-if ($LASTEXITCODE -ne 0) { Fail "uv tool install failed (exit $LASTEXITCODE)." }
-Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    # 3. install
+    # A running KiChow server (started by Claude Desktop, Cursor, ...) locks its environment;
+    # `uv tool install --force` would then leave it half-deleted. Stop those processes first.
+    try {
+        $toolDir = (& $uv tool dir).Trim()
+        $roots = @((Join-Path $toolDir 'kichow'), (Join-Path ((& $uv tool dir --bin).Trim()) 'kichow.exe'))
+        $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $p = $_.Path; $p -and ($roots | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) })
+        if ($running.Count -gt 0) {
+            Say "Stopping $($running.Count) running KiChow server process(es) so they can be upgraded (restart your AI apps afterwards)."
+            $running | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+        }
+    } catch { }
+    & $uv tool install --force --python 3.12 $spec
+    if ($LASTEXITCODE -ne 0) { Fail "uv tool install failed (exit $LASTEXITCODE)." }
+} finally {
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}
 
 $bin = (& $uv tool dir --bin).Trim()
 $kichow = Join-Path $bin 'kichow.exe'

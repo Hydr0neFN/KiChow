@@ -195,7 +195,7 @@ class Onboard:
             pl = kicad_import.plan(src)
             pl["defaults"] = kicad_import.defaults(pl)
             out["import"] = pl
-            out["undo"] = [{"id": r["id"], "at": r["at"], "items": r.get("items", [])}
+            out["undo"] = [{"id": r["id"], "at": r["at"], "kind": r.get("kind") or kicad_import.IMPORT_KIND, "items": r.get("items", [])}
                            for r in kicad_import.history() if not r.get("undone")][-1:]
         except Exception as e:  # noqa: BLE001
             out["kicad"] = {"found": False, "error": str(getattr(e, "message", e))}

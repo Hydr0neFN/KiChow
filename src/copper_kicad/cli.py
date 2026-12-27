@@ -4,7 +4,7 @@
     kichow serve                MCP stdio server (explicit)
     kichow setup [--yes]        first-run setup in your browser (terminal wizard with --tty or without a desktop):
                                 KiCad found, what to bring along from it, AI clients, GitHub, autorouter, test call
-    kichow setup --undo         put back everything the last KiCad import changed
+    kichow setup --undo         take back the last change of your KiCad settings
     kichow link [target…]       connect KiChow to AI clients (and optionally GitHub); --list, --verify, --unlink
     kichow install --client all|claude-desktop,codex,…  [--dry-run]
     kichow uninstall [--client …] [--restore-backups] [--dry-run]
@@ -300,21 +300,95 @@ def cmd_install(args) -> int:
     return 0 if not any(c["action"] == "error" for c in res["changes"]) else 1
 
 
+def _print_removal(ui: UI, res: dict, would: bool) -> None:
+    if not res["remove"]:
+        ui.p("   There is nothing to remove.")
+    for title, rows in (("Would remove" if would else "Removed", res["remove"]),
+                        ("Would keep" if would else "Kept", [f"{k['path']}: {k['why']}" for k in res["kept"]]),
+                        ("To do by hand", res["todo"])):
+        if rows:
+            ui.section(title)
+        for x in rows:
+            ui.p(f"   {ui.accent('•')} {x}")
+
+
+def cmd_uninstall_all(args) -> int:
+    """``kichow uninstall --all``: one step that removes KiChow (install/remove.py does the work)."""
+    from . import invocation  # noqa: F401 - loaded now: the last step removes the program this runs from
+    from .install import remove
+    ui = UI()
+    if args.client is not None:
+        print("error: --all removes everything; it does not go with --client", file=sys.stderr)
+        return 2
+    keep, data = args.keep_kicad_settings, args.delete_my_data
+    res = remove.plan(keep, data)
+    if not args.dry_run and (res["remove"] or res["failed"] or res["refuse"]):
+        if res["refuse"]:
+            print(res["refuse"], file=sys.stderr)
+            return 2
+        if not args.yes:
+            if args.json or not _interactive_stdin():
+                print("error: " + ("--json asks nothing" if args.json else "this is not a terminal, so nothing can be asked")
+                      + ": add --yes", file=sys.stderr)
+                return 2
+            ui.banner("uninstall --all")
+            _print_removal(ui, res, True)
+            ui.p()
+
+            def ask(question: str, default: bool) -> bool:
+                try:
+                    a = input(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+                except EOFError:
+                    return False
+                return default if not a else a in ("y", "yes")
+
+            if not ask(remove.QUESTION, False):
+                print("Nothing was removed.")
+                return 2
+            if res["import"] and not keep:
+                keep = not ask("Also put your KiCad settings back to what they were before the import?", True)
+            if data and res["my_data"]:
+                data = ask(f"Also delete your own files ({', '.join(res['my_data'])})?", False)
+        res = remove.run(keep, data)
+    code = 2 if res["refuse"] and not args.dry_run else 1 if res["failed"] else 0
+    if args.json:
+        print(json.dumps({**res, "dry_run": args.dry_run}, indent=1))
+        return code
+    ui.banner("uninstall --all" + (" (dry run)" if args.dry_run else ""))
+    if res["refuse"]:
+        ui.line("warn", "KiCad", res["refuse"], width=8)
+    _print_removal(ui, res, args.dry_run)
+    ui.p()
+    ui.p(f"   {remove.PROJECTS}")
+    for x in res["projects"]:
+        ui.p(f"   {ui.accent('•')} {x}")
+    ui.p()
+    return code
+
+
 def cmd_uninstall(args) -> int:
     from .install import clients
+    if args.all:
+        return cmd_uninstall_all(args)
     ui = UI()
     try:
-        res = clients.uninstall(args.client, dry_run=args.dry_run, restore_backups=args.restore_backups)
+        res = clients.uninstall("all" if args.client is None else args.client, dry_run=args.dry_run,
+                                restore_backups=args.restore_backups)
     except ValueError as e:
         ui.p(f"  {ui.red('✗')} {e}")
         return 2
     extra: dict = {}
     if getattr(args, "accounts", False) or getattr(args, "purge", False):
-        from .link import github
-        extra["accounts"] = {"github": {"unlinked": False}} if args.dry_run else {"github": github.unlink()}
+        from .install import remove
+        home = clients.copper_home()
+        shared = remove.shared_key_file(home)
+        extra["accounts"] = {"github": remove.github_link(not args.dry_run, home, args.accounts)}
     if getattr(args, "purge", False):
-        from .install import linkcli
-        extra["purge"] = linkcli.purge(dry_run=args.dry_run)
+        from .install import linkcli, remove
+        # first the secrets: the list of the accounts lies in the data folder
+        accounts = [] if shared else remove._records(home / "agent" / "accounts.json")
+        gone, failed = remove.agent_secrets(accounts, not args.dry_run)
+        extra["purge"] = {**linkcli.purge(dry_run=args.dry_run), "secrets": gone, "secrets_failed": failed}
     if args.json:
         print(json.dumps({**res, **extra}, indent=1))
         return 0
@@ -325,22 +399,37 @@ def cmd_uninstall(args) -> int:
         _print_changes(ui, res, show_diff=args.dry_run)
     if "accounts" in extra:
         g = extra["accounts"]["github"]
-        ui.line("ok" if g.get("unlinked") else "skip", "GitHub link", "removed" if g.get("unlinked") else "was not linked", width=16)
+        if g["removed"]:
+            ui.line("skip" if args.dry_run else "ok", "GitHub", f"{g['removed']}: {'would be ' if args.dry_run else ''}removed", width=16)
+        if g["failed"]:
+            ui.line("warn", "GitHub token", remove.NO_STORE, width=16)
+        if g["kept"]:
+            ui.line("warn", "GitHub link", "stays: COPPER_HOME names this folder, so it is not only KiChow's (--accounts removes it)", width=16)
+        if not any(g.values()):
+            ui.line("skip", "GitHub link", "was not linked", width=16)
     if "purge" in extra:
         pg = extra["purge"]
         ui.section("KiChow's data folder")
         ui.p(f"   {ui.dim(pg['home'])}: {len(pg['removed'])} item(s) {'would be ' if args.dry_run else ''}removed")
+        for x in pg["secrets"]:
+            ui.p(f"   {ui.accent('•')} {x}")
+        for x in pg["secrets_failed"]:
+            ui.line("warn", "kept", f"{x}: {remove.NO_STORE}", width=6)
         kept_why = {h.split(" holds ", 1)[0]: h for h in pg.get("held") or []}
         for left in pg["left"]:
             if left in kept_why:
                 ui.line("warn", "kept", kept_why[left], "kichow setup --undo", width=6)
             else:
-                ui.p(f"   {ui.accent('•')} left alone (not KiChow's): {left}")
+                ui.p(f"   {ui.accent('•')} left alone (not only KiChow's): {left}")
+        for target in pg["linked"]:
+            ui.line("warn", "kept", f"{target}: only the link to it went, delete it when you do not need it", width=6)
     if res.get("backups") and not args.restore_backups:
         ui.section("Backups kept")
         ui.p(f"   {ui.dim('Your configs as they were before KiChow first edited them (delete them when no longer needed):')}")
         for b in res["backups"]:
             ui.p(f"   {ui.accent('•')} {b}")
+    ui.p()
+    ui.p("   Everything else stays. To remove all of KiChow: kichow uninstall --all")
     ui.p()
     return 0
 
@@ -767,7 +856,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("serve", help="run the MCP server on stdio (what AI clients launch)")
     s.set_defaults(fn=cmd_serve)
 
-    s = sub.add_parser("setup", help="first-run setup: opens in your browser (--tty: terminal wizard; --undo: put a KiCad import back)")
+    s = sub.add_parser("setup", help="first-run setup: opens in your browser (--tty: terminal wizard; --undo: take back the last change of your KiCad settings)")
     s.add_argument("-y", "--yes", action="store_true", help="accept all defaults (non-interactive)")
     s.add_argument("--clients", default="ask", help="ask | none | all | comma list of client ids")
     s.add_argument("--api", choices=["ask", "enable", "skip"], default="ask", help="KiCad IPC API handling")
@@ -783,8 +872,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="what to bring along from KiCad without asking: safe (default with --yes) | all | none | comma list of "
                         "sym_libs,fp_libs,env_vars,themes,hotkeys,plugins,other_settings,recent,design_defaults,api")
     s.add_argument("--from", dest="source", metavar="VERSION", help="KiCad settings version to import from, e.g. 9.0")
-    s.add_argument("--undo", action="store_true", help="put back everything the last KiCad import changed")
-    s.add_argument("--force", action="store_true", help="with --undo: also restore files that changed since the import")
+    s.add_argument("--undo", action="store_true", help="take back the last change of your KiCad settings (import, API switch or library repair)")
+    s.add_argument("--force", action="store_true", help="with --undo: also restore files that changed since then")
     s.add_argument("--dry-run", "-n", action="store_true", help="with --undo: show what would be put back")
     s.add_argument("--json", action="store_true", help="with --undo: machine-readable result")
     s.add_argument("--launcher", help=argparse.SUPPRESS)
@@ -818,11 +907,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_install)
 
-    s = sub.add_parser("uninstall", help="remove KiChow from AI client configs")
-    s.add_argument("--client", "-c", default="all")
+    s = sub.add_parser("uninstall", help="remove KiChow from AI client configs, or all of it with --all")
+    s.add_argument("--all", action="store_true", help="remove all of KiChow from this computer (shows what goes and asks first)")
+    s.add_argument("--client", "-c")
     s.add_argument("--restore-backups", action="store_true", help="put back the *.kichow-backup taken when KiChow first edited each file (DISCARDS any other change made since; preview with --dry-run)")
     s.add_argument("--dry-run", "-n", action="store_true")
-    s.add_argument("--yes", "-y", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument("--yes", "-y", action="store_true", help="with --all: ask nothing")
+    s.add_argument("--keep-kicad-settings", action="store_true", help="with --all: do not undo an import of KiCad settings")
+    s.add_argument("--delete-my-data", action="store_true",
+                   help="with --all: also delete your own files in ~/.kichow (parts.csv, parts.json, fabs, config.json)")
     s.add_argument("--accounts", action="store_true", help="also remove the GitHub link (and its token) from this computer")
     s.add_argument("--purge", action="store_true",
                    help="--accounts, plus delete KiChow's own data (autorouter download, cache, state); your files there are left alone")

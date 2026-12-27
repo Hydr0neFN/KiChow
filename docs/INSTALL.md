@@ -118,7 +118,8 @@ such as `claude`, `gh` and `code` are never run, and a GitHub link is held in me
 **Already use KiCad?** Setup shows what you have and asks about each item: libraries (including your own), path
 variables, colour themes, hotkeys, plugins, recent projects, design rules, and KiCad's scripting API. With
 settings from an older KiCad it offers to copy them across; the old files are only read. Every file that changes
-is backed up first, and `kichow setup --undo` puts everything back.
+is backed up first. `kichow setup --undo` puts back the files that KiCad setup, the API switch and the library repair
+changed; the entries in the AI apps go with `kichow uninstall`.
 
 ```bash
 kichow link                  # every AI app on this computer, connected or not; one answer connects them all
@@ -154,8 +155,18 @@ kichow config --client generic                     # plain stdio JSON for any ot
 ## Uninstall
 
 ```bash
-kichow uninstall       # remove KiChow from every app; lists the *.kichow-backup files it kept
-uv tool uninstall kichow
+kichow uninstall --all    # shows what goes and asks first; --dry-run only shows
 ```
 
-Your settings and cached data live in `~/.kichow`; delete that folder only if you no longer want them.
+It puts back what `kichow setup` changed in KiCad, takes KiChow out of your AI apps, stops the KiChow that they run,
+deletes its sign-ins and data, and removes the program. With Setup.exe, remove KiChow in Windows Settings > Apps; with the portable zip, run its
+uninstall file and delete the folder.
+
+What stays: your projects (`.copper/` in a project holds your checkpoints and chats), your own files in `~/.kichow` <!-- old name -->
+(`parts.csv`, `parts.json`, `fabs/`, `config.json`; `--delete-my-data` deletes them too), and each file that you
+changed after KiChow: it is named, with its backup. `--keep-kicad-settings` keeps the settings copied from an older
+KiCad.
+
+The plugin of Claude Code goes with `claude plugin uninstall kichow@kichow && claude plugin marketplace remove kichow`.
+
+Only the AI apps: `kichow uninstall`.
