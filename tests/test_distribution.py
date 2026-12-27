@@ -1575,7 +1575,8 @@ def test_only_a_line_that_kichow_wrote_is_its_own():
     good = [
         {"command": "/opt/bin/kichow", "args": ["serve"]},
         {"command": "C:\\Tools\\kichow.exe", "args": ["serve"]},
-        {"command": "uvx", "args": ["--from", "git+https://github.com/Hydr0neFN/KiChow", "kichow", "serve"]},
+        {"command": "uvx", "args": ["--from", "kichow", "kichow", "serve"]},
+        {"command": "uvx", "args": ["--from", "git+https://github.com/Hydr0neFN/KiChow", "kichow", "serve"]},          # before 1.2.2
         {"command": "uvx", "args": ["--from", "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.0/kichow-1.2.0-py3-none-any.whl", "kichow", "serve"]},
         {"command": "uv", "args": ["tool", "run", "--from", "git+https://github.com/Hydr0neFN/KiChow", "kichow", "serve"]},
         {"command": "npx", "args": ["-y", "kichow", "serve"]},

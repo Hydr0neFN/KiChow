@@ -32,7 +32,7 @@ from . import jsonc
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 BACKUP_SUFFIX = ".kichow-backup"
-UVX_FROM = "git+https://github.com/Hydr0neFN/KiChow"
+UVX_FROM = "kichow"
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
 
 

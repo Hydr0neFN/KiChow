@@ -42,7 +42,7 @@ def find() -> dict:
         return {"ok": False, "available": False, "first_use_downloads": [], "java": None, "java_version": None, "jar": None, "version": None,
                 "tools_dir": str(default_tools_dir()),
                 "problem": f"routing backend unavailable ({type(e).__name__}: {e})",
-                "fix": "reinstall KiChow: `uv tool install --reinstall git+https://github.com/Hydr0neFN/KiChow`"}
+                "fix": "reinstall KiChow: `uv tool install --reinstall kichow`"}
     try:
         td = str(fr.tools_dir())
     except Exception:  # noqa: BLE001

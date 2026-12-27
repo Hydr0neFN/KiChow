@@ -6,6 +6,7 @@ Run: "C:/Program Files/KiCad/10.0/bin/python.exe" tests/test_parts_speed.py
 """
 from __future__ import annotations
 
+import concurrent.futures as _cf
 import io
 import json
 import os
@@ -110,12 +111,25 @@ class FakeNet:
         return [("jlc" if "jlcpcb.com" in u else "jlcsearch" if "jlcsearch" in u else u) for u, _b in self.calls]
 
     def __enter__(self):
-        self._orig = C._urlopen
-        C._urlopen = self
+        self._orig, self._outer, self._started = C._urlopen, vars(S._IO_POOL).get("submit"), []
+        pool_submit = S._IO_POOL.submit
+
+        def submit(*a, **kw):                                            # called from several threads: return our own future
+            f = pool_submit(*a, **kw)
+            self._started.append(f)
+            return f
+        C._urlopen, S._IO_POOL.submit = self, submit
         return self
 
     def __exit__(self, *exc):
+        # search() does not wait for a prefetch it no longer needs: let it end here, not in the next test or on the real network
+        left = _cf.wait(self._started, timeout=30).not_done
+        if self._outer is None:
+            del S._IO_POOL.submit
+        else:
+            S._IO_POOL.submit = self._outer
         C._urlopen = self._orig
+        assert exc[0] is not None or not left, f"{len(left)} request(s) still running after 30 s"
 
 
 def fresh():

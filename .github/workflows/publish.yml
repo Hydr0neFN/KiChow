@@ -2,7 +2,8 @@
 # https://docs.pypi.org/trusted-publishers/). The publisher on PyPI has the owner Hydr0neFN, the repository KiChow, the
 # workflow publish.yml and the environment pypi.
 #
-# Runs when a release is published. To try again for a release that exists: gh workflow run publish.yml --ref v<version>
+# Runs when a release is published. To try again (only tags after v1.2.1 have this file):
+# gh workflow run publish.yml --ref v<version>
 name: publish
 
 on:

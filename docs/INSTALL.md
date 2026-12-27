@@ -1,6 +1,6 @@
 # Installing KiChow
 
-KiChow needs **[KiCad 10](https://www.kicad.org/download/)** (10.0.x), **[uv](https://docs.astral.sh/uv/)** and Git.
+KiChow needs **[KiCad 10](https://www.kicad.org/download/)** (10.0.x) and **[uv](https://docs.astral.sh/uv/)**.
 KiCad 9 can view and check designs but not edit them ([COMPATIBILITY.md](COMPATIBILITY.md)). Everything installs per user,
 without admin rights.
 
@@ -13,7 +13,7 @@ without admin rights.
 The same commands work on Windows, macOS and Linux:
 
 ```bash
-uv tool install git+https://github.com/Hydr0neFN/KiChow
+uv tool install kichow
 kichow setup
 ```
 
@@ -23,7 +23,8 @@ Or connect your AI apps without opening the setup page:
 kichow link
 ```
 
-To install from a local clone instead:
+To install the newest state from GitHub instead (needs Git): `uv tool install git+https://github.com/Hydr0neFN/KiChow`.
+From a local clone:
 
 ```bash
 git clone https://github.com/Hydr0neFN/KiChow
@@ -33,7 +34,7 @@ uv tool install .
 
 ## Claude Code plugin
 
-Needs `uv` on PATH (`uvx` runs the wheel from the GitHub release):
+Needs `uv` and Git on PATH (Claude Code gets the marketplace with Git; `uvx` runs the wheel from the GitHub release):
 
 ```bash
 claude plugin marketplace add Hydr0neFN/KiChow
@@ -52,7 +53,7 @@ Pick one: if `kichow link` already registered KiChow with Claude Code, every too
 
 ## Other AI apps
 
-After `uv tool install git+https://github.com/Hydr0neFN/KiChow`, run `kichow link` or paste the entry yourself:
+After `uv tool install kichow`, run `kichow link` or paste the entry yourself:
 
 | App | File | Entry |
 |---|---|---|
@@ -72,6 +73,9 @@ To update an existing installation:
 ```bash
 uv tool upgrade kichow
 ```
+
+An installation from GitHub (the way before 1.2.2) stays with GitHub. To change it to the releases on PyPI, run
+`uv tool install --upgrade kichow` once.
 
 **You had kicad-intent-mcp or Copper before?** KiChow installs next to it and leaves its files alone. With both <!-- old name: Copper -->
 connected, your AI sees each tool twice (`kichow doctor` says so). Remove the one that you no longer use:

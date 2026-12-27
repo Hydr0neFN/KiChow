@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kichow"
-version = "1.2.1"
+version = "1.2.2"
 description = "KiChow — lets an AI draw readable KiCad schematics and lay out the board from the same design intent."
 dynamic = ["readme"]
 license = "Apache-2.0 AND MIT"
@@ -62,8 +62,8 @@ pattern = '\]\(#([^)\s]+)\)'
 replacement = '](https://github.com/Hydr0neFN/KiChow/tree/v$HFPR_VERSION#\1)'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = '\]\((?!https?://)([^)\s]+)\)'
-replacement = '](https://github.com/Hydr0neFN/KiChow/tree/v$HFPR_VERSION/\1)'
+pattern = '\]\((?![a-zA-Z][a-zA-Z0-9+.-]*:|#|//)([^)\s]+)((?:\s+"[^"]*")?)\)'
+replacement = '](https://github.com/Hydr0neFN/KiChow/tree/v$HFPR_VERSION/\1\2)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/copper_kicad"]
