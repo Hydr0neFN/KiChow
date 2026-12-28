@@ -191,6 +191,9 @@ class SymInst:
         if inst is not None:
             sexpr.set_value(inst, "reference", ref)
 
+    def set_dnp(self, dnp: bool):
+        sexpr.set_value(self.node, "dnp", Sym("yes" if dnp else "no"))
+
     def set_field(self, name: str, value: str, hide: bool | None = None):
         if name == "Reference":
             return self.set_ref(value)
@@ -361,10 +364,43 @@ class Schematic:
         return sexpr.dumps(self.tree) + "\n"
 
     def save(self, path: Path | None = None, canonicalize: bool = True, base_revision: str | None = None) -> dict:
+        import tempfile
         from .. import project as P
         path = Path(path or self.path)
+        text = self.text()
+        if base_revision and path.exists() and P.revision(path) != base_revision:
+            raise ToolError(f"{path.name} changed since revision {base_revision} (now {P.revision(path)})",
+                            code="STALE_REVISION", fix="re-read the design and retry with the new revision")
+        P.refuse_read_only(path)
+        info = {"canonicalized": False}
+        if canonicalize and not live():
+            from ..kicad import compat as _compat
+            owner = Path(_compat._project_dir_of(str(path))).resolve()
+            resolved = path.resolve()
+            rel = resolved.relative_to(owner) if resolved.is_relative_to(owner) else Path(path.name)
+            with tempfile.TemporaryDirectory(prefix=".copper-sch-stage-") as td:
+                stage_root = Path(td)
+                pros = list(owner.glob("*.kicad_pro"))
+                for pro in pros:
+                    shutil.copy2(pro, stage_root / pro.name)
+                if not pros:
+                    ensure_project_file(stage_root / f"{path.stem}.kicad_pro")
+                for tbl in (owner / "sym-lib-table", path.parent / "sym-lib-table"):
+                    if tbl.exists():
+                        dst_tbl = stage_root / (tbl.resolve().relative_to(owner) if tbl.resolve().is_relative_to(owner) else tbl.name)
+                        dst_tbl.parent.mkdir(parents=True, exist_ok=True)
+                        if not dst_tbl.exists():
+                            shutil.copy2(tbl, dst_tbl)
+                staged = stage_root / rel
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                staged.write_text(text, encoding="utf-8", newline="\n")
+                info.update(canonicalize_file(staged))
+                if info.get("canonicalized"):
+                    text = staged.read_text(encoding="utf-8")
+            if not pros:
+                ensure_project_file(owner / f"{path.stem}.kicad_pro")
         try:
-            P.atomic_write(path, self.text(), base_revision)
+            P.atomic_write(path, text, base_revision)
         except PermissionError as e:
             raise ToolError(f"cannot write {path.name}: {e.strerror or e} — the file is read-only or locked by another "
                             f"program (KiCad, a sync client like OneDrive/Dropbox, antivirus)", code="WRITE_FAILED",
@@ -372,11 +408,8 @@ class Schematic:
         except OSError as e:
             raise ToolError(f"cannot write {path.name}: {e}", code="WRITE_FAILED",
                             fix="check free disk space and folder permissions, then retry") from None
-        info = {"canonicalized": False}
         if canonicalize and live():
             info["live"] = True                      # the app that owns the document re-serialises it
-        elif canonicalize:
-            info.update(canonicalize_file(path))
         return info
 
     # ── header ───────────────────────────────────────────────────────────

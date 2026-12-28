@@ -409,7 +409,7 @@ def _norm_net(ctx: Ctx, net) -> str:
     return net
 
 
-def _check_net_name(ctx: Ctx, net: str):
+def _check_net_name(ctx: Ctx, net: str, ignore: str | None = None):
     """Refuse a net name that differs from an existing one only by letter case ('gnd' vs 'GND'):
     KiCad treats them as two separate nets, which silently splits the net."""
     if net in ctx.pnames:
@@ -418,7 +418,7 @@ def _check_net_name(ctx: Ctx, net: str):
     if net in known:
         return
     low = net.lower()
-    hit = next((n for n in sorted(known) + sorted(ctx.pnames) if n.lower() == low), None)
+    hit = next((n for n in sorted(known) + sorted(ctx.pnames) if n != ignore and n.lower() == low), None)
     if hit:
         raise ToolError(f"net '{net}' differs only in letter case from the existing net '{hit}' — KiCad would treat "
                         f"them as two different nets", code="NET_NAME_CASE", fix=f"use net '{hit}'")
@@ -461,12 +461,15 @@ def _attach(ctx: Ctx, g: dict, net: str, style: str, kind: str = "local", shape:
     tip, out, si = g["xy"], g["out"], g["si"]
     ent = next((ctx.inline.get((si.ref, p["number"])) for p in g["pins"] if ctx.inline.get((si.ref, p["number"]))), None)
     if ent is not None and ent["net"] == net and style == "label":
+        if ent["done"]:
+            return ""
         r = _inline_wire(ctx, ent, kind, shape)
         if r:
             return r
     cur, how = ctx.net_at_pin(tip, si)
     if cur is not None:
         if cur == net:
+            ctx.expect.append({"pins": [(si.ref, p["number"]) for p in g["pins"]], "net": net})
             return f"{g['label']} already on {net}"
         raise ToolError(f"{g['label']} is already connected to '{cur}' — refusing to short it to '{net}'",
                         code="NET_CONFLICT", fix=f'{{"op":"disconnect","pin":"{g["label"].split("(")[0]}"}} first, then connect')
@@ -556,7 +559,7 @@ def _label_on_wire(ctx: Ctx, g: dict, net: str, kind: str, shape: str) -> str | 
 def _inline_wire(ctx: Ctx, ent: dict, kind: str, shape: str = "bidirectional") -> str | None:
     """Stacked chain link from auto-layout: a short vertical wire between the two pins + a label on it."""
     if ent["done"]:
-        return f"{ent['a'][0]}.{ent['a'][1]} — {ent['b'][0]}.{ent['b'][1]} already wired ({ent['net']})"
+        return ""
     tips = []
     for ref, pin in (ent["a"], ent["b"]):
         insts = ctx.sch.find_ref(ref)
@@ -658,7 +661,9 @@ def op_connect(ctx: Ctx, op, force_power=False):
         all_groups, rail_msgs = _power_rails(ctx, all_groups, net)
         msgs += rail_msgs
     for g in all_groups:
-        msgs.append(_attach(ctx, g, net, style, kind, shape or "bidirectional"))
+        msg = _attach(ctx, g, net, style, kind, shape or "bidirectional")
+        if msg:
+            msgs.append(msg)
     ctx.changed += msgs
 
 
@@ -1217,24 +1222,79 @@ def _instances(ctx: Ctx, ref: str, unit=None) -> list[SymInst]:
     return insts
 
 
+_BAD_REF = re.compile(r'[\s\x00-\x1f\x7f"()]')
+_DNP_TRUE = {"yes", "true", "1", "on"}
+_DNP_FALSE = {"no", "false", "0", "off", ""}
+
+
+def _check_ref(ref: str):
+    if not ref or _BAD_REF.search(ref):
+        raise ToolError("Use a reference such as R12", code="BAD_OP")
+
+
+def _lib_fp_filters(sch: Schematic, lib_name: str) -> str:
+    ls = sch.lib_symbol(lib_name)
+    if ls is None:
+        return ""
+    for p in sexpr.find_all(ls, "property"):
+        if len(p) > 2 and str(p[1]) == "ki_fp_filters":
+            return str(p[2])
+    return ""
+
+
+def _check_fp_filters(ctx: Ctx, ref: str, fp: str, fp_filters: str, lib_id: str):
+    pats = [p for p in str(fp_filters or "").split() if p]
+    if not pats or not fp:
+        return
+    fp_name = fp.split(":", 1)[-1]
+    if any(libs._fp_glob_to_re(p).match(fp_name) for p in pats):
+        return
+    ctx.warnings.append(f"footprint '{fp}' does not match {lib_id}'s fp_filters ({' '.join(pats[:6])}) on {ref} — check the pinout")
+
+
 def op_set_field(ctx: Ctx, op):
     ref = op.get("ref")
     if not ref:
         raise ToolError("set_field needs 'ref'", code="BAD_OP")
-    fields = dict(op.get("fields") or {})
-    if op.get("field"):
+    raw_fields = op.get("fields") or {}
+    if not isinstance(raw_fields, dict):
+        raise ToolError("set_field 'fields' must be an object", code="BAD_OP")
+    fields = dict(raw_fields)
+    if "field" in op and op["field"] is not None:
+        if not isinstance(op["field"], str) or not op["field"].strip():
+            raise ToolError("set_field needs a non-empty string field name", code="BAD_OP",
+                            fix='{"op":"set_field","ref":"R1","field":"Value","value":"4k7"}')
         fields[op["field"]] = op.get("value", "")
     if not fields:
         raise ToolError("set_field needs 'field' + 'value' (or 'fields':{...})", code="BAD_OP",
                         fix='{"op":"set_field","ref":"R1","field":"Value","value":"4k7"}')
+    for k in fields:
+        if not isinstance(k, str) or not k.strip():
+            raise ToolError("set_field needs a non-empty string field name", code="BAD_OP",
+                            fix='{"op":"set_field","ref":"R1","field":"Value","value":"4k7"}')
     insts = _instances(ctx, ref)
     for k, v in fields.items():
         v = "" if v is None else str(v)
+        if k == "dnp":
+            lv = v.strip().lower()
+            if lv in _DNP_TRUE:
+                flag = True
+            elif lv in _DNP_FALSE:
+                flag = False
+            else:
+                raise ToolError(f"dnp must be yes or no, got {v!r}", code="BAD_OP",
+                                fix='{"op":"set_field","ref":"R1","field":"dnp","value":"yes"}')
+            for s in insts:
+                s.set_dnp(flag)
+            ctx.changed.append(f"{ref}.dnp = {'yes' if flag else 'no'}")
+            continue
         if k == "Footprint" and v:
             _check_footprint(ctx, v)
+            _check_fp_filters(ctx, ref, v, _lib_fp_filters(ctx.sch, insts[0].lib_name), insts[0].lib_id)
         if k == INTENT.FIELD and v:
             v = INTENT.rename(v, ctx.alias)
         if k == "Reference":
+            _check_ref(v)
             if ctx.sch.find_ref(v):
                 raise ToolError(f"reference {v} is already used", code="DUPLICATE_REF")
         for s in insts:
@@ -1618,12 +1678,15 @@ def op_rename_net(ctx: Ctx, op):
     if any(l["net"] == dst for l in ctx.sch.labels()) or any(s.is_power and s.value == dst for s in ctx.sch.symbols()):
         raise ToolError(f"net '{dst}' already exists on this sheet — renaming '{src}' to it would merge (short) the two nets",
                         code="NET_CONFLICT", fix="pick an unused name, or connect the pins to that net explicitly if a merge is intended")
-    _check_net_name(ctx, dst)
+    _check_net_name(ctx, dst, ignore=src if src.lower() == dst.lower() else None)
     for l in labels:
         l["node"][1] = dst
         ctx.touch(l["at"])
     ctx.renamed.add(dst)
     ctx.joins.append({"names": [src, dst]})       # the merge check: pins of '{src}' now sit on '{dst}'
+    for e in ctx.expect:
+        if e.get("net") == src:
+            e["net"] = dst
     for s in pwr:
         s.set_field("Value", dst)
         autoplace_fields(s)
@@ -1864,10 +1927,15 @@ def _generic_from_spec(spec: str) -> dict | None:
     if m:
         return {"lib_id": "Device:L", "value": m.group(1).replace(" ", ""),
                 "footprint": _SPEC_FP["L"].format(p=pkg, m=_METRIC[pkg]), "fields": {}}
-    m = re.search(r"\b(\d+(?:\.\d+)?[kKmMR]?\d*)\s*(?:ohm|Ω|r)?\b", s)
+    m = re.search(r"(?<![A-Za-z0-9.-])(\d+(?:\.\d+)?[mkKM]?R\d*|\d+(?:\.\d+)?[kKM]\d*|\d+(?:\.\d+)?\s*(?:ohms?|Ω))(?![A-Za-z0-9])", s, re.I)
     if m:
         return {"lib_id": "Device:R", "value": m.group(1), "footprint": _SPEC_FP["R"].format(p=pkg, m=_METRIC[pkg]),
                 "fields": {}}
+    if re.search(r"\b(?:resistor|res)\b", low):
+        m = next((mm for mm in re.finditer(r"\b(\d+(?:\.\d+)?[kKmMR]?\d*)\b", s) if mm.group(1) not in _METRIC), None)
+        if m:
+            return {"lib_id": "Device:R", "value": m.group(1), "footprint": _SPEC_FP["R"].format(p=pkg, m=_METRIC[pkg]),
+                    "fields": {}}
     return None
 
 
@@ -1959,6 +2027,10 @@ def _prepare_places(ctx: Ctx, ops) -> list[PlaceSpec]:
         if prefix == "U" and _looks_like_connector(ps.lib, ps.part):
             prefix = "J"
         want = op.get("ref")
+        if want is not None and want != "":
+            if not isinstance(want, str):
+                raise ToolError("Use a reference such as R12", code="BAD_OP")
+            _check_ref(want)
         if want and not str(want).endswith("?"):
             want = str(want)
             if want in taken:
@@ -2081,8 +2153,9 @@ def _do_places(ctx: Ctx, specs: list[PlaceSpec], plan, existing_net_pins):
         except RuntimeError as e:
             raise ToolError(str(e), code="NO_ROOM", fix="split the design into hierarchical sheets")
         if positions.get("__paper__"):
+            old_paper = ctx.sch.paper
             ctx.sch.set_paper(positions["__paper__"])
-            ctx.changed.append(f"page size → {positions['__paper__']}")
+            ctx.changed.append(f"Page {old_paper} → {positions['__paper__']}: automatic placement did not fit within the {old_paper} margins.")
         for il in positions.get("__inline__", []):
             ent = dict(il, done=False)
             ctx.inline[tuple(il["a"])] = ent
@@ -2096,6 +2169,7 @@ def _do_places(ctx: Ctx, specs: list[PlaceSpec], plan, existing_net_pins):
         fp = op.get("footprint") or ps.part.get("footprint")
         if fp:
             _check_footprint(ctx, fp)
+            _check_fp_filters(ctx, ps.ref, fp, ps.lib.properties.get("ki_fp_filters", ""), ps.lib.lib_id)
             fields["Footprint"] = fp
         elif not ps.lib.properties.get("Footprint") and not ps.lib.is_power:
             ctx.warnings.append(f"{ps.ref} ({ps.lib.lib_id}) has no footprint — set_field Footprint before PCB")
@@ -2186,18 +2260,31 @@ def op_swap(ctx: Ctx, op):
             fp = op.get("footprint") or part.get("footprint") or lib.properties.get("Footprint", "")
             if fp:
                 _check_footprint(ctx, fp)
+                _check_fp_filters(ctx, ref, fp, lib.properties.get("ki_fp_filters", ""), lib.lib_id)
                 si.set_field("Footprint", fp)
             for k, v in (part.get("fields") or {}).items():
                 si.set_field(k, str(v))
             ctx.sch._pin_cache.clear()
             autoplace_fields(si)
+            new_pins = {p["number"]: p for p in si.pins_world()}
             lost = _rebuild(ctx, si, state, by="number")
+            for rec in state:
+                if not (rec["stub"] or rec["nc"] or rec["direct"] or rec["wires"]):
+                    continue
+                np = new_pins.get(rec["number"])
+                if np is None:
+                    continue
+                old_name = (rec["name"] or "").strip()
+                new_name = (np["name"] or "").strip()
+                if old_name not in ("", "~") and new_name not in ("", "~") and old_name != new_name:
+                    ctx.warnings.append(f"{ref}.{rec['number']} was '{old_name}', is now '{new_name}' on {lib.lib_id}: it stays on the same net, check the pinout")
             for rec in lost:
                 ctx.warnings.append(f"{ref}.{rec['number']} ({rec['name']}) has no counterpart on {lib.lib_id}; its connection was dropped")
         ctx.sch.prune_lib_symbols()
         ctx.changed.append(f"swapped {ref}: {old_lib} → {lib.lib_id}")
     else:
         _check_footprint(ctx, op["footprint"])
+        _check_fp_filters(ctx, ref, op["footprint"], _lib_fp_filters(ctx.sch, insts[0].lib_name), insts[0].lib_id)
         for si in insts:
             si.set_field("Footprint", op["footprint"])
         ctx.changed.append(f"{ref}.Footprint = {op['footprint']}")
@@ -2643,9 +2730,11 @@ def apply_ops(pr, ops: list[dict], dry_run=False, while_open="refuse", sheet: st
     sch = load_sheet(pr, sheet)
     switched = _pick_instance(sch, ops)
     ctx = Ctx(pr, sch)
+    if getattr(sch, "other_paths", None):
+        ctx.warnings.append(f"{f.name} is used by {len(sch.other_paths) + 1} sheet instances: every change applies to all of them")
     if switched:
         name = next((h["name"] for h in hierarchy(pr) if h["path"] == switched), switched)
-        ctx.changed.append(f"editing sheet instance '{name}' (the references named belong to it)")
+        ctx.changed.append(f"references read as in sheet instance '{name}'")
     pre_h = {l["net"] for l in sch.labels() if l["kind"] == "hierarchical"}
     joining = any(op["op"] in JOINING_OPS for op in ops)
     pre_text = sch.text() if joining and sch.symbols(include_power=False) else None

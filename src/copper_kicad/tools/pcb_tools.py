@@ -7,6 +7,7 @@ while_open='revert'), checkpointed first, and re-verified with kicad-cli DRC.
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -19,6 +20,33 @@ PROJECT = {"type": "string", "description": "Project folder or .kicad_pro/.kicad
 WHILE_OPEN = {"type": "string", "enum": ["refuse", "revert"],
               "description": "If the board is open in KiCad: 'refuse' (default) or 'revert' = write anyway, then use File ▸ Revert in KiCad."}
 RENDER = {"type": "boolean", "description": "Attach a PNG of the board (default true)."}
+
+
+_INT32_MIN = -(1 << 31)
+_INT32_MAX = (1 << 31) - 1
+_MIN_SIDE_MM = 5.0
+_MAX_SIDE_MM = 1000.0
+
+
+def _check_coord_mm(val, what: str) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise ToolError(f"{what} must be a finite number in mm", code="BAD_ARGUMENT")
+    f = float(val)
+    nm = int(round(f * 1e6))
+    if not (_INT32_MIN <= nm <= _INT32_MAX):
+        raise ToolError(f"{what} {f:g} mm is outside KiCad's coordinate range (-2147 to 2147 mm)", code="BAD_ARGUMENT")
+    return f
+
+
+def _check_polygon(polygon):
+    if not isinstance(polygon, (list, tuple)) or len(polygon) < 3:
+        raise ToolError("polygon must be a list of at least 3 [x, y] points in mm", code="BAD_ARGUMENT")
+    out = []
+    for i, pt in enumerate(polygon):
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise ToolError(f"polygon[{i}] must be a [x, y] pair in mm", code="BAD_ARGUMENT")
+        out.append([_check_coord_mm(pt[0], f"polygon[{i}][0]"), _check_coord_mm(pt[1], f"polygon[{i}][1]")])
+    return out
 
 
 def _render(pr, name="pcb", layers=None, width=1100) -> list[Image]:
@@ -544,13 +572,24 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     if imp or auto_size:
         pass
     elif polygon:
+        polygon = _check_polygon(polygon)
         ops.append({"op": "outline", "polygon": polygon})
         ops.append({"op": "outline_prop", "set": {"src": "user"}, "unset": ["top", "bottom", "file", "mode"]})
     elif width is not None:
-        if width < 5 or height < 5:
-            raise ToolError("board must be at least 5×5 mm", code="BAD_ARGUMENT")
+        w = _check_coord_mm(width, "width")
+        h = _check_coord_mm(height, "height")
+        if w < _MIN_SIDE_MM or h < _MIN_SIDE_MM or w > _MAX_SIDE_MM or h > _MAX_SIDE_MM:
+            raise ToolError(f"board rectangle sides must be between {int(_MIN_SIDE_MM)} and {int(_MAX_SIDE_MM)} mm",
+                            code="BAD_ARGUMENT")
         org = origin or (snap0["outline"]["bbox"][:2] if snap0.get("outline") else [100.0, 100.0])
-        ops.append({"op": "outline", "width": width, "height": height, "radius": radius or 0, "origin": org})
+        if not isinstance(org, (list, tuple)) or len(org) != 2:
+            raise ToolError("origin must be a [x, y] pair in mm", code="BAD_ARGUMENT")
+        ox = _check_coord_mm(org[0], "origin[0]")
+        oy = _check_coord_mm(org[1], "origin[1]")
+        _check_coord_mm(ox + w, "outline right edge")
+        _check_coord_mm(oy + h, "outline bottom edge")
+        rad = _check_coord_mm(radius or 0, "radius")
+        ops.append({"op": "outline", "width": w, "height": h, "radius": rad, "origin": [ox, oy]})
         ops.append({"op": "outline_prop", "set": {"src": "user"}, "unset": ["top", "bottom", "file", "mode"]})
     if layers:
         ops.append({"op": "layers", "count": layers})
@@ -576,16 +615,20 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     if rules is None and not snap0.get("outline") and (width is not None or imp or auto_size):
         rules = rules_mod.default_preset(pr)   # first-time setup gets the fab profile's rules ('jlc' by default)
     rules_res = None
+    staged_rules: dict[Path, str] = {}
+    rules_cp = None
     netclass_args = any(v is not None for v in (default_track, power_track, via)) or bool(power_nets)
     if rules and rules != "none":
-        projmod.checkpoint(pr, "before-pcb-setup-rules")
-        rules_res = rules_mod_apply(pr, rules, default_track, power_track, via, power_nets, silk_text or 1.0, while_open)
+        rules_cp = "before-pcb-setup-rules"
+        rules_res = rules_mod_apply(pr, rules, default_track, power_track, via, power_nets, silk_text or 1.0,
+                                    while_open, staged=staged_rules)
         changed.append(f"design rules '{rules}' + net classes Default {rules_res['netclasses']['Default']['track']} mm / "
                        f"Power {rules_res['netclasses']['Power']['track']} mm → {pr.pro.name}, {Path(rules_res['dru']).name}")
     elif netclass_args:
-        projmod.checkpoint(pr, "before-pcb-setup-netclasses")
+        rules_cp = "before-pcb-setup-netclasses"
         nc = rules_mod.set_netclasses(pr, default_track=default_track, power_track=power_track,
-                                      via=tuple(via) if via else None, extra_power=power_nets, while_open=while_open)
+                                      via=tuple(via) if via else None, extra_power=power_nets,
+                                      while_open=while_open, staged=staged_rules)
         rules_res = {"netclasses": {"Default": nc["Default"], "Power": dict(nc["Power"], patterns=len(nc["Power"]["patterns"]))}}
         changed.append(f"net classes Default {nc['Default']['track']} mm / Power {nc['Power']['track']} mm"
                        + (f", Power patterns + {', '.join(power_nets)}" if power_nets else "") + f" → {pr.pro.name}")
@@ -593,6 +636,12 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     cp_id = projmod.checkpoint(pr, "before-pcb-setup") if imp else None
     if ops:
         res = board.run_ops(pr, ops, while_open=while_open, label="before-pcb-setup")
+    if staged_rules:
+        if rules_cp:
+            projmod.checkpoint(pr, rules_cp)
+        for path, text in staged_rules.items():
+            projmod.atomic_write(path, text)
+    if res is not None:
         for o, r in zip(ops, res["results"]):
             if o["op"] == "outline":
                 ol = r["outline"] or {}
@@ -647,10 +696,10 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     return Result(data, images=imgs, summary="pcb_setup: " + "; ".join(changed))
 
 
-def rules_mod_apply(pr, preset, default_track, power_track, via, power_nets, silk, while_open):
+def rules_mod_apply(pr, preset, default_track, power_track, via, power_nets, silk, while_open, staged=None):
     return rules_mod.apply(pr, preset=preset, default_track=default_track, power_track=power_track,
                            via=tuple(via) if via else None, extra_power=power_nets, silk_text=silk,
-                           while_open=while_open)
+                           while_open=while_open, staged=staged)
 
 
 _PATH_FN = re.compile(r"^(V?IN\d*|VCC|VBAT|BAT\+?|VOUT\d*|OUT\d*|SW\d*|LX\d*|PH|BST|VSYS|CHRG?_?IN|D\d?|S\d?|"

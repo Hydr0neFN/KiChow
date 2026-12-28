@@ -169,7 +169,7 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
                    via: tuple | None = None, power_via: tuple | None = None, extra_power: list | None = None,
                    default_clearance: float | None = None, preset: str | None = None,
                    replace_power_patterns: list | None = None, pro: dict | None = None,
-                   write: bool = True, while_open: str = "refuse") -> dict:
+                   write: bool = True, while_open: str = "refuse", staged: dict | None = None) -> dict:
     """Edit only the Default / Power net classes and the Power patterns. Anything not passed keeps
     the value already in the project (a template's 0.15 mm Default or 0.5 mm Power survives)."""
     p = preset_rules(preset, pr) if preset else None
@@ -220,7 +220,11 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
     if write:
         projmod.guard_writable(pr.pro, while_open)
         pro.setdefault("meta", {"filename": pr.pro.name, "version": 3})
-        projmod.atomic_write(pr.pro, json.dumps(pro, indent=2) + "\n")
+        text = json.dumps(pro, indent=2) + "\n"
+        if staged is not None:
+            staged[pr.pro] = text
+        else:
+            projmod.atomic_write(pr.pro, text)
     return {"Default": {"track": dt, "clearance": dc, "via": list(v)},
             "Power": {"track": pt, "clearance": pc, "via": list(pv),
                       "patterns": [x["pattern"] for x in pats if x.get("netclass") == "Power"]}}
@@ -229,7 +233,7 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
 def apply(pr, preset: str = "jlc", default_track: float | None = None, default_clearance: float | None = None,
           power_track: float | None = None, power_via: tuple | None = None, via: tuple | None = None,
           power_patterns: list[str] | None = None, silk_text: float = 1.0, silk_thickness: float = 0.15,
-          while_open: str = "refuse", extra_power: list[str] | None = None) -> dict:
+          while_open: str = "refuse", extra_power: list[str] | None = None, staged: dict | None = None) -> dict:
     """Write rules + net classes into the .kicad_pro and the .kicad_dru. Net-class values that are
     not passed keep what the project already has (first-time defaults: Default 0.2, Power 0.4)."""
     p = _require_preset(preset, pr)
@@ -269,8 +273,13 @@ def apply(pr, preset: str = "jlc", default_track: float | None = None, default_c
                      "board_outline_line_width": 0.05, "copper_line_width": default_track})
     defaults.setdefault("zones", {})["min_clearance"] = max(0.3, default_clearance)
     pro.setdefault("meta", {"filename": pr.pro.name, "version": 3})
-    projmod.atomic_write(pr.pro, json.dumps(pro, indent=2) + "\n")
-    dru = write_dru(pr, preset)
+    pro_text = json.dumps(pro, indent=2) + "\n"
+    if staged is not None:
+        staged[pr.pro] = pro_text
+        dru = write_dru(pr, preset, staged=staged)
+    else:
+        projmod.atomic_write(pr.pro, pro_text)
+        dru = write_dru(pr, preset)
     return {"preset": preset, "label": p["label"], "rules": {k: v for k, v in rules.items() if k.startswith("min_")},
             "netclasses": {"Default": nc["Default"],
                            "Power": dict(nc["Power"], patterns=len(nc["Power"]["patterns"]))},
@@ -304,7 +313,7 @@ def dru_rules(preset: str, pr=None) -> str:
     return "\n\n".join(r)
 
 
-def write_dru(pr, preset: str) -> Path:
+def write_dru(pr, preset: str, staged: dict | None = None) -> Path:
     path = pr.dir / f"{pr.name}.kicad_dru"
     block = BEGIN + "\n" + dru_rules(preset, pr) + "\n" + END
     if path.exists():
@@ -319,5 +328,9 @@ def write_dru(pr, preset: str) -> Path:
             new = body + "\n\n" + block + "\n"
     else:
         new = "(version 1)\n\n" + block + "\n"
-    projmod.atomic_write(path, new)
+    if staged is not None:
+        projmod.refuse_read_only(path)
+        staged[path] = new
+    else:
+        projmod.atomic_write(path, new)
     return path

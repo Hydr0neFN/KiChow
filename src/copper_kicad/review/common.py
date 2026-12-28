@@ -141,8 +141,15 @@ def parse_netlist_text(text: str) -> dict:
         ref = str(sexpr.value(c, "ref", ""))
         fields = _fields_of(c)
         props = {}
+        flags = set()
         for p in sexpr.find_all(c, "property"):
-            props[str(sexpr.value(p, "name", ""))] = str(sexpr.value(p, "value", "") or "")
+            n = str(sexpr.value(p, "name", ""))
+            vnode = sexpr.find(p, "value")
+            if vnode is None:
+                flags.add(n)
+                props[n] = ""
+            else:
+                props[n] = str(vnode[1] if len(vnode) > 1 else "")
         ls = sexpr.find(c, "libsource")
         lib = str(sexpr.value(ls, "lib", "") or "") if ls is not None else ""
         part = str(sexpr.value(ls, "part", "") or "") if ls is not None else ""
@@ -155,7 +162,7 @@ def parse_netlist_text(text: str) -> dict:
             "fields": fields,
             "description": fields.get("Description") or desc,
             "sheet": str(sexpr.value(sp, "names", "/")) if sp is not None else "/",
-            "dnp": "dnp" in props,
+            "dnp": "dnp" in flags,
             "exclude_from_bom": "exclude_from_bom" in props,
             "exclude_from_board": "exclude_from_board" in props,
         }

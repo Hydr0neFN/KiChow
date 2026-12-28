@@ -618,6 +618,9 @@ def pick(spec: str, allow_partial: bool = True, live: bool = True) -> dict | Non
     sp = parse_spec(spec)
     if not (sp.get("kind") or sp.get("mpn") or sp.get("value") is not None or sp.get("keywords")):
         return None
+    if sp.get("kind") in ("resistor", "capacitor", "electrolytic", "tantalum", "inductor") \
+            and sp.get("value") is None and not sp.get("mpn") and not sp.get("keywords"):
+        return None
     lim = 1 if allow_partial else 0
     cands = [c for c in candidates(sp) if (c.get("stock") or 0) > 0 or c.get("stock") is None]
     off = [c for c in cands if c["_score"] <= lim]
