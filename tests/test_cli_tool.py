@@ -151,7 +151,7 @@ def test_tool_sets_default_call_budget():
 def test_setup_demo_skips_freerouting():
     from types import SimpleNamespace
     from unittest import mock
-    from copper_kicad.install import demo, doctor, freerouting, linkcli
+    from copper_kicad.install import clients, demo, doctor, freerouting, linkcli
     from copper_kicad.kicad import env
 
     def run_setup(*argv):
@@ -165,7 +165,7 @@ def test_setup_demo_skips_freerouting():
     asked = []
     installed = []
 
-    def fake_ask(self, prompt, default=True):
+    def fake_ask(self, prompt, default=True, assume=None):
         if "Freerouting" in prompt:
             asked.append(prompt)
         return False
@@ -178,6 +178,7 @@ def test_setup_demo_skips_freerouting():
          mock.patch.object(linkcli, "choose_kicad"), \
          mock.patch.object(linkcli, "import_step"), \
          mock.patch.object(doctor, "run", return_value=[]), \
+         mock.patch.object(clients, "CLIENTS", []), \
          mock.patch.object(freerouting, "find", return_value={"ok": False}), \
          mock.patch.object(freerouting, "install", side_effect=fake_install), \
          mock.patch.object(cli.UI, "ask", fake_ask), \

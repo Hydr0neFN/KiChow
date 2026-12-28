@@ -20,6 +20,7 @@ version that KiChow started from. The format follows
   `dnp` no longer counts as this mark.
 - `sch_apply` warns when a footprint does not match the footprint filters of the symbol, when a swap keeps the number of a
   connected pin but changes its name (BC547 to 2N3904), and when the sheet that it changes is used more than once.
+- `kichow render --view bottom` draws the bottom side also without `--3d`. `front` and `iso_bottom` say that they need `--3d`.
 - A part text without a clear value no longer becomes a guessed resistor (`AMS1117-3.3 0402`), and `resistor 0603` no longer
   takes a part with some value.
 
@@ -33,6 +34,15 @@ version that KiChow started from. The format follows
   1000 mm and points outside the range of KiCad.
 - `sch_apply` says why automatic placement took a larger page.
 - macOS: the local pages of KiChow start at once also when the name service of the network is slow.
+- `kichow status` shows a KiCad that is installed but cannot run, with the repair. Before, it showed a green mark.
+- `kichow setup --demo` no longer asks for Freerouting and no longer tries to download it.
+- `kichow uninstall --dry-run` also lists the old backup files that the real run removes.
+- `kichow tool` gives `board_build` 100 s for one call. The limits in the AI apps do not change.
+- `copper_status` and `project_summary` show a wrong `second_look` setting before the first use.
+- `design_review` answers a wrong `rail_volts` with `BAD_ARGUMENT` and an example.
+- An unconnected pair of pads with the same number no longer gets the advice to route the pad to itself.
+- Files of KiCad 5 to 8 are named with their own version. Before, KiChow called them files of KiCad 9.
+- Fab check: the limit for plugged vias is compared with the hole, not with the outer diameter. The `via_in_pad` row counts pads.
 
 ## [KiChow 1.2.3] - 2026-12-27
 
