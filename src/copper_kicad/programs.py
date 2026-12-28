@@ -3,7 +3,7 @@
 An AI app starts KiChow in the project folder, and that project can be another person's. Windows looks for a program in
 the current folder before the PATH, and Python looks there for modules after ``-c`` and ``-m``. Every start of a
 program by its name goes through this module. The import sets the switch that turns the search of Windows off, also for
-the programs that our programs start (the ``claude.cmd`` of npm starts ``node``), and takes the relative folders out of
+the programs that our programs start (the ``.cmd`` file of an npm program starts ``node``), and takes the relative folders out of
 PYTHONPATH for the Pythons that we start.
 """
 from __future__ import annotations
