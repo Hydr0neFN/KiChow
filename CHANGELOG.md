@@ -14,6 +14,26 @@ version that KiChow started from. The format follows
   before the PATH) or a `json.py` or `pcbnew.py` (Windows, macOS and Linux). This includes the npm launcher.
   After the update, run `kichow link` once when the entry of KiChow in your AI app starts with `python -m copper_kicad`.
 
+### Changed
+
+- `sch_apply`: `set_field` with the field `dnp` sets the DNP mark of KiCad (`yes` or `no`). A field of your own with the name
+  `dnp` no longer counts as this mark.
+- `sch_apply` warns when a footprint does not match the footprint filters of the symbol, when a swap keeps the number of a
+  connected pin but changes its name (BC547 to 2N3904), and when the sheet that it changes is used more than once.
+- A part text without a clear value no longer becomes a guessed resistor (`AMS1117-3.3 0402`), and `resistor 0603` no longer
+  takes a part with some value.
+
+### Fixed
+
+- `sch_apply` lets KiCad check a schematic before it replaces your file. When KiCad refuses it, your file stays as it was.
+- `sch_apply` refuses an empty field name, and a reference with a space, a quote or a parenthesis.
+- `rename_net` can change only the case of a net name. The netlist check follows a new name in the same call and also checks
+  pins that were already on the net.
+- `pcb_setup` changes the design rules only after the board accepted the other changes. It refuses a rectangle outside 5 to
+  1000 mm and points outside the range of KiCad.
+- `sch_apply` says why automatic placement took a larger page.
+- macOS: the local pages of KiChow start at once also when the name service of the network is slow.
+
 ## [KiChow 1.2.3] - 2026-12-27
 
 ### Added
