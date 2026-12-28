@@ -1376,6 +1376,24 @@ def test_regress_resistor_tolerance_power_not_overwritten():
         assert (s.get("value"), s.get("package"), s.get("power")) == (value, package, power), (text, s)
 
 
+def test_regress_easyeda_arc_center_sweep_direction():
+    import math
+    # SVG y-down endpoint arc: small CW arc from (0,0) to (1,1) with r=1 has center (0,1), not (1,0)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 0, 1, 1, 1)
+    assert abs(cx - 0.0) < 1e-6 and abs(cy - 1.0) < 1e-6 and abs(dt - math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 0, 0, 1, 1)
+    assert abs(cx - 1.0) < 1e-6 and abs(cy - 0.0) < 1e-6 and abs(dt + math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 1, 1, 1, 1)
+    assert abs(cx - 1.0) < 1e-6 and abs(cy - 0.0) < 1e-6 and abs(dt - 3 * math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 1, 0, 1, 1)
+    assert abs(cx - 0.0) < 1e-6 and abs(cy - 1.0) < 1e-6 and abs(dt + 3 * math.pi / 2) < 1e-6, (cx, cy, dt)
+    # 5.5x5.5 mm square with rounded corners (r=2.5) stays inside [0, 5.5], never bulging to 10.5
+    d = "M 2.5 0 L 3 0 A 2.5 2.5 0 0 1 5.5 2.5 L 5.5 3 A 2.5 2.5 0 0 1 3 5.5 L 2.5 5.5 A 2.5 2.5 0 0 1 0 3 L 0 2.5 A 2.5 2.5 0 0 1 2.5 0 Z"
+    pts = [pt for poly, _ in E.path_polylines(d) for pt in poly]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    assert max(xs) - min(xs) <= 5.51 and max(ys) - min(ys) <= 5.51, (min(xs), max(xs), min(ys), max(ys))
+
+
 if __name__ == "__main__":
     _tmp_home()
     passed = failed = skipped = 0

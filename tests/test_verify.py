@@ -512,11 +512,124 @@ def test_export_out_guards():
         raise AssertionError("export overwrote the board")
     except ToolError as e:
         assert e.code == "BAD_ARGUMENT"
+    # design-file guard holds even with overwrite=True
+    try:
+        fab.export(pr, "step", out=str(pr.pcb), overwrite=True)
+        raise AssertionError("export overwrote the board with overwrite=True")
+    except ToolError as e:
+        assert e.code == "BAD_ARGUMENT"
     assert P.revision(pr.pcb) == before
     d = _TMP / "posdir"
     d.mkdir(exist_ok=True)
     r = fab.export(pr, "pos", out=str(d))             # a folder for a single-file kind
     assert Path(r["path"]).parent == d and Path(r["path"]).stat().st_size > 0
+    # unrelated existing file outside managed export folder is refused without overwrite
+    ext = _TMP / "unrelated.csv"
+    ext.write_text("KEEP ME", encoding="utf-8")
+    try:
+        fab.export(pr, "pos", out=str(ext))
+        raise AssertionError("export silently overwrote an unrelated existing file")
+    except ToolError as e:
+        assert e.code == "FILE_EXISTS"
+        assert "Output already exists; choose a new name or confirm replacement" in e.message, e.to_dict()
+    assert ext.read_text(encoding="utf-8") == "KEEP ME"
+    # directory destination whose final file already exists is also refused
+    try:
+        fab.export(pr, "pos", out=str(d))
+        raise AssertionError("export silently overwrote existing final destination in folder")
+    except ToolError as e:
+        assert e.code == "FILE_EXISTS"
+    # overwrite=True replaces an unrelated file
+    r2 = fab.export(pr, "pos", out=str(ext), overwrite=True)
+    assert Path(r2["path"]) == ext and ext.read_text(encoding="utf-8") != "KEEP ME"
+    # managed-output refresh succeeds without overwrite
+    m1 = fab.export(pr, "pos")
+    m2 = fab.export(pr, "pos")
+    assert Path(m1["path"]) == Path(m2["path"]) and Path(m2["path"]).stat().st_size > 0
+    managed_custom = fab._out_dir(pr) / "export" / "custom-pos.csv"
+    fab.export(pr, "pos", out=str(managed_custom))
+    fab.export(pr, "pos", out=str(managed_custom))
+
+
+def test_fab_export_out_dir_anchoring_and_bad_path():
+    pr = demo("pic_programmer")
+    other_cwd = _TMP / "other-cwd"
+    other_cwd.mkdir(exist_ok=True)
+    old_cwd = os.getcwd()
+    try:
+        os.chdir(other_cwd)
+        r = fab.fab_export(pr, out_dir="relfab", waive=["all"], run_checks=False, check_stock=False)
+        assert Path(r["zip"]).resolve().is_relative_to((pr.dir / "relfab").resolve()), r["zip"]
+        assert not (other_cwd / "relfab").exists(), "relative out_dir must anchor to project, not cwd"
+        abs_out = _TMP / "absfab"
+        r2 = fab.fab_export(pr, out_dir=str(abs_out), waive=["all"], run_checks=False, check_stock=False)
+        assert Path(r2["zip"]).resolve().is_relative_to(abs_out.resolve()), r2["zip"]
+        a_file = _TMP / "not-a-dir"
+        a_file.write_text("x", encoding="utf-8")
+        try:
+            fab.fab_export(pr, out_dir=str(a_file), waive=["all"], run_checks=False, check_stock=False)
+            raise AssertionError("expected BAD_PATH for file used as out_dir")
+        except ToolError as e:
+            assert e.code == "BAD_PATH", e.to_dict()
+            assert f"Cannot create output folder {a_file}" in e.message and "choose a writable folder" in e.message, e.to_dict()
+    finally:
+        os.chdir(old_cwd)
+
+
+def test_fab_assembly_classification_from_pad_types():
+    pr_d = _TMP / "mixed_mount"
+    pr_d.mkdir(exist_ok=True)
+    pcb = pr_d / "mixed_mount.kicad_pcb"
+    pcb.write_text(
+        '(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))\n'
+        '  (footprint "lib:USBC_A" (layer "F.Cu") (at 10 10) (attr smd)\n'
+        '    (property "Reference" "J1") (property "Value" "USB-C")\n'
+        '    (pad "A1" smd rect (at -1 0) (size 0.5 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "S1" thru_hole oval (at -3 0) (size 1.0 1.6) (drill oval 0.6 1.2) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:USBC_B" (layer "F.Cu") (at 30 10) (attr through_hole)\n'
+        '    (property "Reference" "J3") (property "Value" "USB-C")\n'
+        '    (pad "A1" smd rect (at -1 0) (size 0.5 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "S1" thru_hole oval (at -3 0) (size 1.0 1.6) (drill oval 0.6 1.2) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:HDR" (layer "F.Cu") (at 50 10) (attr through_hole)\n'
+        '    (property "Reference" "J2") (property "Value" "HDR2")\n'
+        '    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 1.0) (layers "*.Cu" "*.Mask"))\n'
+        '    (pad "2" thru_hole circle (at 2.54 0) (size 1.6 1.6) (drill 1.0) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:SMD_NPTH" (layer "F.Cu") (at 70 10) (attr smd)\n'
+        '    (property "Reference" "U1") (property "Value" "MOD")\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "" np_thru_hole circle (at 5 0) (size 2.0 2.0) (drill 2.0) (layers "*.Cu" "*.Mask")))\n'
+        ')\n',
+        encoding="utf-8",
+    )
+    pr = P.Project(pr_d, "mixed_mount")
+    fps = fab.board_footprints(pr)["footprints"]
+    by_ref = {f["ref"]: f for f in fps}
+    assert by_ref["J1"]["mount"] == "mixed" and by_ref["J3"]["mount"] == "mixed", by_ref
+    assert by_ref["J2"]["mount"] == "tht" and by_ref["U1"]["mount"] == "smd", by_ref
+    parts = [{"ref": f["ref"], "value": f["value"], "footprint": f["name"], "part": "", "fields": {}, "fp": f}
+             for f in fps]
+    prof = fab.FP.load("jlcpcb")
+    s = fab._summary(pr, {"copper_layers": 2}, parts, {"copper_layers": 2, "part_field": "LCSC"}, prof)
+    assert s["tht_parts"] == 1 and s["mixed_mount_parts"] == 2, s
+    assert any("Confirm how the assembler solders mixed-mount shield tabs." in n for n in s["order_notes"]), s["order_notes"]
+
+
+def test_board_build_empty_board_not_fab_ready():
+    from copper_kicad.mcp import registry
+    # outline-only project with no schematic parts
+    r = project_info.create_project("emptybb", str(_TMP), "jlc-2layer", [30, 20])
+    pr = P.resolve(r["project"]["dir"])
+    res = registry.call_tool("board_build", {"project": str(pr.dir), "steps": ["setup", "verify"]})
+    d = res["structuredContent"]
+    assert d["fab_ready"] is False and "empty" in (d.get("blockers") or []), d
+    assert any("Board has no pads; add schematic parts with sch_apply, then run board_build again" in f.get("msg", "")
+               for f in d.get("findings") or []), d
+    assert d["next"] != "fab_export()", d["next"]
+    # populated clean control is not flagged empty
+    pr2 = demo("pic_programmer")
+    res2 = registry.call_tool("board_build", {"project": str(pr2.dir), "steps": ["verify"]})
+    d2 = res2["structuredContent"]
+    assert "empty" not in (d2.get("blockers") or []), d2
 
 
 def test_fab_refuses_an_empty_board():
@@ -1438,6 +1551,32 @@ def test_stock_check_uses_the_provider_that_owns_the_number():
     assert sourcing.stock_check(pr, []) == {"boards": 5, "lines": 0, "checked": 0, "unchecked": [], "short": [],
                                             "unknown": [], "classes": {}}
     assert fab.stock_finding(r) is None
+
+
+def test_regulator_output_cap_fix_no_ceramic_default():
+    pr = fixture()
+    r = design_review.review(pr, checks=["regulator_caps"], include_erc=False)
+    out_f = [f for f in r["findings"] if f["type"] == "regulator_no_output_cap"]
+    in_f = [f for f in r["findings"] if f["type"] == "regulator_no_input_cap"]
+    assert len(out_f) == 1 and len(in_f) == 1, r["findings"]
+    assert "sch_apply" not in out_f[0]["fix"] and "10uF" not in out_f[0]["fix"] and "ceramic" not in out_f[0]["fix"].lower(), out_f[0]["fix"]
+    assert out_f[0]["fix"] == "Fit a capacitor from output to GND with the exact regulator's specified value and ESR; AMS1117 calls for 22 µF solid tantalum.", out_f[0]["fix"]
+    assert "sch_apply" in in_f[0]["fix"], in_f[0]["fix"]
+    # ceramic-compatible regulator: no executable ceramic selection, and don't generalize tantalum
+    m = design_review._Model.__new__(design_review._Model)
+    m.comps = {"U1": {"value": "AP2112K-3.3", "lib_id": "Regulator_Linear:AP2112K-3.3", "dnp": False}}
+    m.kind = {"U1": "ic"}
+    m.comp_pins = {"U1": [{"pin": "1", "pin_name": "VIN", "net": "+5V"},
+                          {"pin": "2", "pin_name": "GND", "net": "GND"},
+                          {"pin": "5", "pin_name": "VOUT", "net": "+3V3"}]}
+    m.gnd = {"GND"}
+    m.two_pin_between = lambda kind, a, b: False
+    m.text = lambda ref: "AP2112K-3.3 Regulator_Linear:AP2112K-3.3"
+    res = design_review.check_regulator_caps(m)
+    out2 = [f for f in res if f["type"] == "regulator_no_output_cap"]
+    assert len(out2) == 1, res
+    assert out2[0]["fix"] == "Fit a capacitor from output to GND with the exact regulator's specified value and ESR.", out2[0]["fix"]
+    assert "tantalum" not in out2[0]["fix"].lower() and "sch_apply" not in out2[0]["fix"], out2[0]["fix"]
 
 
 def _run_all():

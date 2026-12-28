@@ -36,7 +36,7 @@ def record(pr, sheet=None, while_open="refuse") -> dict:
 from any other capacitor on that rail; the symbol field Serves='U1.VIN' (optional limit: 'U1.VIN <=3mm') can. Sheet layout and
 board placement put the part at that pin.
 State it when you place the part: sch_apply set_field ref, field 'Serves', value 'REF.PIN' (batch ids work).
-- check (default): broken statements, rail capacitors nobody assigned, and on a board the measured pad-to-pin distance
+- check (default): broken statements, rail capacitors nobody assigned, and on a board the measured pad-to-pin distance. `mm` is the approximate gap between the capacitor and served pin pad edges (pad boxes); `ground_mm` is the equivalent gap to the served component's matching ground pad, not routed length or distance to a via.
 - infer: proposals for rail capacitors from the drawn wires; write=true stores high and medium confidence ones, never low
 Example: intent() · intent(action='infer', write=true)""",
       {"project": PROJECT,

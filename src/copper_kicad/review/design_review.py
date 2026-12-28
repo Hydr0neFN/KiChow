@@ -387,11 +387,18 @@ def check_regulator_caps(m: _Model) -> list[dict]:
             nets = {p["net"] for p in pins if p["net"] not in m.gnd and not p["net"].startswith("unconnected-")}
             for net in nets:
                 if not m.two_pin_between("capacitor", net, m.gnd):
-                    rec = "1 µF–10 µF" if side == "input" else "the datasheet's minimum (typ. 1–22 µF, ceramic)"
+                    if side == "input":
+                        fix = (f"sch_apply(ops=[{{\"op\":\"place\",\"spec\":\"10uF 0805\",\"ref\":\"C?\",\"near\":\"{ref}\"}},"
+                               f"{{\"op\":\"connect\",\"pin\":\"C?.1\",\"net\":\"{base_net(net)}\"}},{{\"op\":\"connect\",\"pin\":\"C?.2\",\"net\":\"GND\"}}]) — 1 µF–10 µF")
+                    else:
+                        fix = "Fit a capacitor from output to GND with the exact regulator's specified value and ESR"
+                        if "ams1117" in m.text(ref).lower():
+                            fix += "; AMS1117 calls for 22 µF solid tantalum."
+                        else:
+                            fix += "."
                     out.append(finding("warning", f"regulator_no_{side}_cap",
                                        f"regulator {ref} ({m.comps[ref].get('value')}) {side} net {net} has no capacitor to GND — LDOs oscillate or droop without it",
-                                       fix=(f"sch_apply(ops=[{{\"op\":\"place\",\"spec\":\"10uF 0805\",\"ref\":\"C?\",\"near\":\"{ref}\"}},"
-                                            f"{{\"op\":\"connect\",\"pin\":\"C?.1\",\"net\":\"{base_net(net)}\"}},{{\"op\":\"connect\",\"pin\":\"C?.2\",\"net\":\"GND\"}}]) — {rec}"),
+                                       fix=fix,
                                        items=[f"{ref}.{p['pin']}" for p in pins], net=net))
     return out
 

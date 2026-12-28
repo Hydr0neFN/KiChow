@@ -475,6 +475,14 @@ def _project_name(pdir: str, path: str) -> str:
     return pros[0][:-len(".kicad_pro")] if pros else Path(path).stem
 
 
+HOME_FIX = "Set HOME to your user home directory in the launcher or MCP client, then restart KiChow."
+
+
+def is_missing_home_error(text: str) -> bool:
+    t = (text or "").lower()
+    return "environment variable home" in t and ("empty" in t or "not set" in t or "unset" in t)
+
+
 def require_working(inst) -> None:
     """Raise KICAD_CLI_BROKEN when the active kicad-cli did not even answer ``version``.
 
@@ -484,6 +492,10 @@ def require_working(inst) -> None:
     if _ver(inst) is not None:
         return
     cli = getattr(inst, "cli", None)
+    probe_err = getattr(inst, "probe_err", "")
+    if is_missing_home_error(probe_err):
+        raise ToolError(f"kicad-cli does not run ({cli}): {probe_err}. Nothing was changed.",
+                        code="KICAD_CLI_BROKEN", fix=HOME_FIX)
     pinned = os.environ.get("COPPER_KICAD_CLI") or os.environ.get("KICAD_CLI")
     raise ToolError(f"kicad-cli does not run ({cli}): `kicad-cli version` gave no answer. Nothing was changed.",
                     code="KICAD_CLI_BROKEN",

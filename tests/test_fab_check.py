@@ -477,6 +477,30 @@ def test_heavy_copper_uses_its_own_limits_or_skips():
         assert any("not checked" in n for n in res["notes"]), res["notes"]
 
 
+def test_copper_weight_row_for_1_2_3_and_35_oz():
+    m = _passing_measured(layers=2)
+    m["track_width"] = _stat(0.10)
+    r1 = FC.judge(m, _jlc(), copper_oz=1.0, copper_oz_source="stackup")
+    assert _row(r1, "copper_weight")["limit"] == "1 oz / 2 oz"
+    assert _row(r1, "track_width")["status"] == "pass" and _row(r1, "track_width")["limit"] == 0.1
+
+    r2 = FC.judge(m, _jlc(), copper_oz=2.0, copper_oz_source="stackup")
+    assert _row(r2, "copper_weight")["status"] == "pass" and _row(r2, "copper_weight")["limit"] == "2 oz"
+    assert _row(r2, "track_width")["status"] == "fail" and _row(r2, "track_width")["limit"] == 0.16
+
+    r3 = FC.judge(m, _jlc(), copper_oz=3.0, copper_oz_source="stackup")
+    cw3 = _row(r3, "copper_weight")
+    assert cw3["status"] == "skip" and cw3["limit"] is None, cw3
+    assert "No published limits for 3 oz on 2 layers." in cw3.get("note", ""), cw3
+    assert not any(s.startswith("copper_weight:") for s in FC.compact_report(r3)["passed"])
+    assert _row(r3, "npth_min")["status"] == "pass"
+    assert _row(r3, "track_width")["status"] == "skip" and _row(r3, "track_width")["limit"] is None
+
+    r35 = FC.judge(m, _jlc(), copper_oz=3.5, copper_oz_source="stackup")
+    assert not [r for r in r35["rows"] if r["rule"] == "copper_weight"], r35["rows"]
+    assert _row(r35, "track_width")["status"] == "fail" and _row(r35, "track_width")["limit"] == 0.25
+
+
 def test_bad_capability_values_fail_at_profile_load():
     from copper_kicad.mcp.registry import ToolError
     fabs = Path(os.environ["COPPER_HOME"]) / "fabs"
@@ -1186,6 +1210,7 @@ TESTS = [
     test_kicad_real_board_violations_and_corrected,
     test_fab_export_does_not_break_when_fab_check_fails,
     test_heavy_copper_uses_its_own_limits_or_skips,
+    test_copper_weight_row_for_1_2_3_and_35_oz,
     test_bad_capability_values_fail_at_profile_load,
     test_pcbway_and_oshpark_limits_follow_layers_and_copper,
     test_erc_and_drc_run_with_an_english_copy_of_the_kicad_settings,

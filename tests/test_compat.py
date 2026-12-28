@@ -1341,6 +1341,117 @@ def test_board_counts_on_a_board_with_top_level_items_at_column_zero():
     assert c2["tracks"] == len(re.findall(r"^\t\((?:segment|arc)[\s)]", t2, re.M)) > 0, c2
 
 
+def test_missing_or_nonfile_kicad_cli_pin_is_rejected():
+    """chowdocs P2: a nonempty COPPER_KICAD_CLI / KICAD_CLI pointing to a missing path or directory must raise
+    KICAD_CLI_BROKEN before autodetection, never silently falling back to the system KiCad."""
+    real_cli = real_kicad()
+    _tools()
+    from copper_kicad.review import project_info
+    missing = _TMP / "no-such-kicad-cli"
+    adir = _TMP / "a-dir-not-cli"
+    adir.mkdir(exist_ok=True)
+    saved = {k: os.environ.get(k) for k in ("COPPER_KICAD_CLI", "KICAD_CLI")}
+    try:
+        for var, bad in (("COPPER_KICAD_CLI", str(missing)), ("COPPER_KICAD_CLI", str(adir)), ("KICAD_CLI", str(missing))):
+            os.environ.pop("COPPER_KICAD_CLI", None)
+            os.environ.pop("KICAD_CLI", None)
+            os.environ[var] = bad
+            env.refresh()
+            try:
+                env.kicad()
+                raise AssertionError(f"{var}={bad} was accepted")
+            except ToolError as e:
+                assert e.code == "KICAD_CLI_BROKEN", (var, e.to_dict())
+                assert e.fix == "Set COPPER_KICAD_CLI to a working path or unset it, then restart KiChow.", e.fix
+            s = env.summary()
+            assert s["problem"]["error"] == "KICAD_CLI_BROKEN" and "active" not in s, s
+            st = project_info.status()
+            assert st["capabilities"]["kicad_cli"] is False, st["capabilities"]
+            assert "COPPER_KICAD_CLI" in st["next"] and "Install KiCad 10" not in st["next"], st["next"]
+            new = _TMP / f"pin-blocked-{var}"
+            r = registry.call_tool("project_create", {"name": new.name, "dir": str(new)}, None)
+            assert r["isError"] and r["structuredContent"]["error"] == "KICAD_CLI_BROKEN" and not new.exists(), r
+            # also when no system KiCad exists
+            with use_installs([]):
+                try:
+                    env.kicad()
+                    raise AssertionError("expected KICAD_CLI_BROKEN without system KiCad")
+                except ToolError as e:
+                    assert e.code == "KICAD_CLI_BROKEN", e.to_dict()
+        # valid pin works; unset pin autodetects
+        os.environ.pop("KICAD_CLI", None)
+        os.environ["COPPER_KICAD_CLI"] = str(real_cli.cli)
+        env.refresh()
+        inst = env.kicad()
+        assert inst.cli and inst.cli.resolve() == Path(real_cli.cli).resolve(), inst
+        os.environ.pop("COPPER_KICAD_CLI", None)
+        env.refresh()
+        assert env.kicad().cli is not None
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        env.refresh()
+
+
+def test_missing_home_error_gives_home_fix():
+    """install P1: KiCad's Linux missing/empty HOME diagnostic gives HOME_FIX in doctor, status, and write guards."""
+    from copper_kicad.review import project_info
+    msg = "Environment variable HOME is empty."
+    assert compat.is_missing_home_error(msg)
+    assert not compat.is_missing_home_error("shared library not found")
+    bad = env.Install("system", Path("/usr"), Path("/usr/bin/kicad-cli"), None, None, probe_err=msg)
+    try:
+        compat.require_working(bad)
+        raise AssertionError("expected KICAD_CLI_BROKEN")
+    except ToolError as e:
+        assert e.code == "KICAD_CLI_BROKEN" and e.fix == compat.HOME_FIX, e.to_dict()
+    gen = env.Install("system", Path("/usr"), Path("/usr/bin/kicad-cli"), None, None, probe_err="")
+    try:
+        compat.require_working(gen)
+        raise AssertionError("expected KICAD_CLI_BROKEN")
+    except ToolError as e:
+        assert e.code == "KICAD_CLI_BROKEN" and "reinstall KiCad" in e.fix, e.to_dict()
+    assert project_info.next_step({"capabilities": {"kicad_cli": False}, "kicad": {"problem": {"fix": compat.HOME_FIX}}}) == compat.HOME_FIX
+    assert "Install KiCad 10" in project_info.next_step({"capabilities": {"kicad_cli": False}, "kicad": {}})
+    # live probe on omitted, empty and valid HOME when running on Linux with KiCad
+    real_cli = real_kicad()
+    if sys.platform.startswith("linux"):
+        import subprocess
+        base_env = dict(os.environ)
+        for label, home_val in (("omitted", None), ("empty", ""), ("valid", str(_TMP))):
+            e = dict(base_env)
+            if home_val is None:
+                e.pop("HOME", None)
+            else:
+                e["HOME"] = home_val
+            e["KICAD_CONFIG_HOME"] = str(_TMP / f"cfg-{label}")
+            r = subprocess.run([str(real_cli.cli), "version"], capture_output=True, text=True, timeout=30, env=e)
+            if label == "valid":
+                assert r.returncode == 0 and r.stdout.strip(), (label, r.returncode, r.stdout, r.stderr)
+            else:
+                combined = (r.stderr or "") + (r.stdout or "")
+                assert r.returncode != 0 or r.stdout.strip(), (label, r.returncode, combined)
+                if r.returncode != 0 and compat.is_missing_home_error(r.stderr):
+                    from copper_kicad.install import doctor
+                    old_home = os.environ.get("HOME")
+                    try:
+                        if home_val is None:
+                            os.environ.pop("HOME", None)
+                        else:
+                            os.environ["HOME"] = home_val
+                        checks = {c.id: c for c in doctor.check_kicad(fast=True)}
+                        if "kicad_cli" in checks and checks["kicad_cli"].status == "fail":
+                            assert checks["kicad_cli"].fix == compat.HOME_FIX, checks["kicad_cli"]
+                    finally:
+                        if old_home is None:
+                            os.environ.pop("HOME", None)
+                        else:
+                            os.environ["HOME"] = old_home
+
+
 def test_tool_calls_do_not_inherit_the_previous_calls_project_format():
     """Tool calls run on pooled threads: the selector's per-call project format must be reset when a call
     starts, or a call without a project picks its KiCad by whatever project that thread touched last."""

@@ -196,6 +196,36 @@ def _pad_box(fp, pad):
     return (h, w) if round(fp.get("rot", 0)) % 180 == 90 else (w, h)
 
 
+def _has_routed_copper(part, fp: dict, snapshot: dict) -> bool:
+    segs = snapshot.get("track_segs") or []
+    if not segs:
+        return False
+    side_layer = "B.Cu" if fp.get("side") == "bottom" else "F.Cu"
+    for p in part.pads:
+        if not p.get("net") or p.get("type") == "npth":
+            continue
+        px, py = part.pad_pos(p)
+        bw, bh = _pad_box(fp, p)
+        hx, hy = bw / 2, bh / 2
+        is_tht = p.get("type") == "tht"
+        for seg in segs:
+            if len(seg) < 6:
+                continue
+            x1, y1, x2, y2, hw, lay = seg[:6]
+            if lay not in ("*", side_layer) and not is_tht:
+                continue
+            tol = float(hw) + 0.05
+            dx, dy = x2 - x1, y2 - y1
+            l2 = dx * dx + dy * dy
+            t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / l2))
+            cx, cy = x1 + t * dx, y1 + t * dy
+            if (abs(x1 - px) <= hx + tol and abs(y1 - py) <= hy + tol) or \
+               (abs(x2 - px) <= hx + tol and abs(y2 - py) <= hy + tol) or \
+               (abs(cx - px) <= hx + tol and abs(cy - py) <= hy + tol):
+                return True
+    return False
+
+
 def check(nl: dict, snapshot: dict | None = None) -> dict:
     """{'stated': [...], 'findings': [...]}; with a board snapshot also the measured pad distances."""
     from .pcb.place import Part
@@ -231,13 +261,18 @@ def check(nl: dict, snapshot: dict | None = None) -> dict:
             limit = lim or (LIMIT_BULK if uf > 2.2 else LIMIT_SMALL)
             gnd = gap({p["net"] for p in a.get("pad_list") or [] if p.get("net") and _is_gnd(p["net"])})
             row.update(mm=None if d is None else round(d, 2), limit_mm=limit,
-                       ground_mm=None if gnd is None else round(gnd, 2))
+                       ground_mm=None if gnd is None else round(gnd, 2),
+                       distance_metric="edge-to-edge between pad bounding boxes")
             if d is None:
                 fs.append(finding("warning", "intent_unmeasured", f"{ref} -> {text}: the board pads carry other nets than the "
                                   "schematic", items=[ref, served], fix="pcb_sync()"))
             elif d > limit + 1e-6:
-                fs.append(finding("error", "intent_far", f"{ref} sits {d:.1f} mm from {text.split()[0]} (limit {limit:g} mm)",
-                                  items=[ref, served], fix=f"pcb_place(auto=true, refs=['{ref}']) or move it"))
+                fix = (f"Checkpoint first; moving {ref} can disconnect its traces. Move it, check DRC and reroute affected nets until none are open."
+                       if _has_routed_copper(pa, a, snapshot or {}) else
+                       f"pcb_place(auto=true, refs=['{ref}']) or move it")
+                fs.append(finding("error", "intent_far",
+                                  f"{ref} sits {d:.1f} mm from {text.split()[0]} (edge-to-edge between pad bounding boxes; limit {limit:g} mm)",
+                                  items=[ref, served], fix=fix))
             if a.get("side") != b.get("side"):
                 fs.append(finding("info", "intent_other_side", f"{ref} is on the other side of the board than {served}",
                                   items=[ref, served]))

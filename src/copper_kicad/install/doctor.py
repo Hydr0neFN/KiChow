@@ -121,9 +121,12 @@ def check_kicad(fast: bool = False) -> list[Check]:
         r = subprocess.run([str(inst.cli), "version"], capture_output=True, text=True, timeout=60,
                            creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=probe_cfg))
         ok = r.returncode == 0 and r.stdout.strip()
+        err = (r.stderr or "").strip()[:200]
+        from ..kicad import compat
+        bad_fix = compat.HOME_FIX if compat.is_missing_home_error(err) else "reinstall KiCad, or set COPPER_KICAD_CLI to a working kicad-cli"
         out.append(Check("kicad_cli", "kicad-cli runs", "ok" if ok else "fail",
-                         f"{inst.cli} → {r.stdout.strip() or r.stderr.strip()[:200]}",
-                         None if ok else "reinstall KiCad, or set COPPER_KICAD_CLI to a working kicad-cli",
+                         f"{inst.cli} → {r.stdout.strip() or err}",
+                         None if ok else bad_fix,
                          ms=int((time.perf_counter() - t) * 1000)))
     except Exception as e:  # noqa: BLE001
         out.append(Check("kicad_cli", "kicad-cli runs", "fail", f"{type(e).__name__}: {e}",
