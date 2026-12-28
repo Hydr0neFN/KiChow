@@ -395,10 +395,16 @@ def summary(pr, with_netlist: bool = True) -> dict:
     d["next"] = _summary_next(d)
     fix = _config_fix(d["config"])
     if fix:
-        # the sourcing numbers above were computed from fallback defaults: do not present them as this project's
-        for k in ("part_field", "sourced_pct", "missing_part_number", "missing_part_number_total"):
-            d.pop(k, None)
-        d["next"] = [fix] + [s for s in d["next"] if not s.startswith("parts_source_bom()")]
+        affects_sourcing = bool(d["config"].get("error")) or any(
+            p.get("scope") != "second_look" for p in d["config"].get("problems") or []
+        )
+        if affects_sourcing:
+            # the sourcing numbers above were computed from fallback defaults: do not present them as this project's
+            for k in ("part_field", "sourced_pct", "missing_part_number", "missing_part_number_total"):
+                d.pop(k, None)
+            d["next"] = [fix] + [s for s in d["next"] if not s.startswith("parts_source_bom()")]
+        else:
+            d["next"] = [fix] + list(d["next"])
     return d
 
 

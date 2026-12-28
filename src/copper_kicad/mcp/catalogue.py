@@ -252,7 +252,7 @@ which: 'local' = the user's catalogue file, 'kicad' = generic library parts). Ra
 (no setup fee first), stock, price.
 query: a value spec ('10k 0603', '100nF 16V 0402 X7R', 'LED red 0603'), an MPN ('AMS1117-3.3'), a C-number or a
 category phrase ('USB-C 16P', 'Header 1x4 2.54mm'). queries: many searches in ONE call (concurrent).
-Each result: provider, id, mpn, package, stock, price, match ('partial' = a term unconfirmed); `next` = the exact
+Each result: provider, id, mpn, package, stock, price_usd, match ('partial' = a term unconfirmed); `next` = the exact
 sch_apply op. Passives by spec and known part numbers need no search: sch_apply place imports them itself.
 Example: parts_search(query='USB-C 16P', limit=5)""")
 

@@ -118,20 +118,33 @@ class Options:
 PROVIDERS = {"decisions": Decisions, "options": Options}
 
 
-def make(settings: dict):
-    """The adapter for the `second_look` settings. ValueError says what is missing."""
+def validate(settings: dict) -> dict | None:
+    """Offline check of `second_look` settings: ``{'message', 'fix', 'scope'}`` when invalid, else None."""
     name = settings.get("provider")
     if name not in PROVIDERS:
-        raise ValueError(f"second_look.provider must be one of {sorted(PROVIDERS)} (got {name!r})")
+        return {"message": f"second_look.provider must be one of {sorted(PROVIDERS)} (got {name!r})",
+                "fix": "Use decisions, options, or null", "scope": "second_look"}
     cls, url, env = PROVIDERS[name], settings.get("url"), settings.get("key_env")
     if cls is Options and not url:
-        raise ValueError("second_look.url is missing: the address of the decision server, e.g. http://192.168.1.20:8097")
+        return {"message": "second_look.url is missing: the address of the decision server, e.g. http://192.168.1.20:8097",
+                "fix": "Set second_look.url for options, or turn it off.", "scope": "second_look"}
     if url:
         u = urllib.parse.urlsplit(url)
         if u.scheme not in (("https",) if cls.needs_key else ("http", "https")) or not u.hostname:
-            raise ValueError(f"second_look.url must be an {'https' if cls.needs_key else 'http or https'} address")
+            return {"message": f"second_look.url must be an {'https' if cls.needs_key else 'http or https'} address",
+                    "fix": "Set second_look.url to a valid address, or turn it off.", "scope": "second_look"}
     if cls.needs_key and not env:
-        raise ValueError("second_look.key_env is missing: the NAME of the environment variable that holds the API key")
+        return {"message": "second_look.key_env is missing: the NAME of the environment variable that holds the API key",
+                "fix": "Set second_look.key_env to the environment variable name, or turn it off.", "scope": "second_look"}
+    return None
+
+
+def make(settings: dict):
+    """The adapter for the `second_look` settings. ValueError says what is missing."""
+    bad = validate(settings)
+    if bad:
+        raise ValueError(bad["message"])
+    cls, url, env = PROVIDERS[settings["provider"]], settings.get("url"), settings.get("key_env")
     key = (os.environ.get(env) or "").strip() if env else ""
     if env and not key:
         raise ValueError(f"the environment variable {env} (second_look.key_env) is empty or not set for the KiChow server")

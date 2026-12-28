@@ -1456,5 +1456,47 @@ def _run_all():
     return failed
 
 
+def test_unconnected_duplicate_pad_labels():
+    from copper_kicad.review import verify as V
+    from copper_kicad.tools import verify_tools as VT
+
+    msg = "Two physical pads share this number; inspect their locations or use pcb_route()."
+    dup = [{"pin_ref": "U1.2", "net": "+3V3", "uuid": "u-a"},
+           {"pin_ref": "U1.2", "net": "+3V3", "uuid": "u-b"}]
+    dist = [{"pin_ref": "U1.1", "net": "+3V3", "uuid": "u-c"},
+            {"pin_ref": "R1.1", "net": "+3V3", "uuid": "u-d"}]
+    gnd = [{"pin_ref": "U1.3", "net": "GND", "uuid": "u-e"},
+           {"pin_ref": "C1.2", "net": "GND", "uuid": "u-f"}]
+    dup_gnd = [{"pin_ref": "U1.4", "net": "GND", "uuid": "u-g"},
+               {"pin_ref": "U1.4", "net": "GND", "uuid": "u-h"}]
+    assert V._drc_fix("unconnected_items", dup, "Unconnected items") == msg
+    fd = V._drc_fix("unconnected_items", dist, "Unconnected items")
+    assert 'tracks=[{"from":"U1.1","to":"R1.1"}]' in fd, fd
+    fg = V._drc_fix("unconnected_items", gnd, "Unconnected items")
+    assert "tracks=" not in fg and "pcb_pour(net='GND')" in fg, fg
+    fdg = V._drc_fix("unconnected_items", dup_gnd, "Unconnected items")
+    assert "tracks=" not in fdg and "pcb_pour(net='GND')" in fdg, fdg
+
+    # Grouped in verify_tools._compact: duplicate-pad fix appears in fix or fixes, never U1.2 -> U1.2.
+    raw = [
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": dup, "fix": msg},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": dist, "fix": fd},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": gnd, "fix": fg},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items":
+            [{"pin_ref": "U2.1", "net": "SIG", "uuid": "u-i"}, {"pin_ref": "R2.1", "net": "SIG", "uuid": "u-j"}],
+         "fix": V._drc_fix("unconnected_items",
+                           [{"pin_ref": "U2.1", "net": "SIG", "uuid": "u-i"}, {"pin_ref": "R2.1", "net": "SIG", "uuid": "u-j"}],
+                           "Unconnected items")},
+    ]
+    entries, _ = VT._compact(raw, 10)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["fix"] == msg and e["fixes"], e
+    assert all('"from":"U1.2","to":"U1.2"' not in s for s in [e["fix"], *e["fixes"]]), e
+    raw_first_dist = [raw[1], raw[0], raw[2], raw[3]]
+    entries2, _ = VT._compact(raw_first_dist, 10)
+    assert msg in entries2[0]["fixes"], entries2[0]
+
+
 if __name__ == "__main__":
     sys.exit(1 if _run_all() else 0)

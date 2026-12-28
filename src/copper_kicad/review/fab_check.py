@@ -215,7 +215,7 @@ def _judge_min(rule: str, items: list[dict] | None, min_lim: float | None,
 
 def _judge_max(rule: str, items: list[dict] | None, max_lim: float | None,
                fix: str = "", advice_only: bool = False) -> dict | None:
-    """Judge items where smaller values are better (max drill, plugged via diameter)."""
+    """Judge items where smaller values are better (max drill, plugged via hole diameter)."""
     if max_lim is None:
         return None
     valid = sorted((it for it in (items or []) if it.get("v") is not None), key=lambda it: -it["v"])
@@ -464,7 +464,7 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
     add(_metric_row("silk_to_pad", measured, lim.get("silk_to_pad_mm"),
                     fix=f"move silkscreen at least {_fmt_num(lim.get('silk_to_pad_mm'))} mm away from pads: {SILK_FIX}"))
     add(_judge_max("plugged_vias", measured.get("plugged_vias"), lim.get("plugged_via_max_mm"),
-                   fix="order tented vias", advice_only=True))
+                   fix=f"plugged via hole exceeds {_fmt_num(lim.get('plugged_via_max_mm'))} mm; order tented vias", advice_only=True))
     add(_metric_row("same_net_track_space", measured, lim.get("same_net_track_space_mm"),
                     fix=f"spread parallel same-net tracks to at least {_fmt_num(lim.get('same_net_track_space_mm'))} mm (or join them)",
                     advice_only=True))
@@ -474,7 +474,7 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
     rows.append({
         "rule": "via_in_pad",
         "limit": "filled",
-        "value": f"{len(vip)} via(s)" if vip else "0",
+        "value": f"{len(vip)} SMD pad{'s' if len(vip) != 1 else ''} with via holes" if vip else "0",
         "status": "advice" if vip else "pass",
         "count": len(vip),
         "places": _places(vip) if vip else [],

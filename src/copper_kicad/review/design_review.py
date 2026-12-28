@@ -968,6 +968,10 @@ def check_thermal_pad(m: _Model) -> list[dict]:
 
 
 # ── entry point ───────────────────────────────────────────────────────────
+class RailVoltsError(ValueError):
+    """Invalid rail_volts argument or value."""
+
+
 def parse_volts(v, net: str = "") -> float:
     """24 / 24.0 / '24' / '24V' / '24 V' / '3V3' → float; anything else is a ValueError that names the net."""
     if isinstance(v, bool):
@@ -981,8 +985,8 @@ def parse_volts(v, net: str = "") -> float:
         mm = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)(?:V(?:DC)?)?", s, re.I) or re.fullmatch(r"(\d+)V(\d+)", s, re.I)
         if mm:
             return float(f"{mm.group(1)}.{mm.group(2)}") if mm.lastindex == 2 else float(mm.group(1))
-    raise ValueError(f"rail_volts[{net!r}] = {v!r} is not a voltage: give a number of volts, e.g. 24 or '3V3' "
-                     f"(null forgets the net)")
+    raise RailVoltsError(f"rail_volts[{net!r}] = {v!r} is not a voltage: give a number of volts, e.g. 24 or '3V3' "
+                         f"(null forgets the net)")
 
 
 def _state_project(pr):
@@ -1023,7 +1027,7 @@ def rail_volts_for(pr, rail_volts: dict | None = None) -> dict:
         saved, pr = {}, None
     if rail_volts:
         if not isinstance(rail_volts, dict):
-            raise ValueError("rail_volts must be an object {net: volts}, e.g. {'VBUS_M': 24}")
+            raise RailVoltsError("rail_volts must be an object {net: volts}, e.g. {'VBUS_M': 24}")
         parsed = {}
         for k, v in rail_volts.items():
             parsed[k] = None if v is None else parse_volts(v, k)

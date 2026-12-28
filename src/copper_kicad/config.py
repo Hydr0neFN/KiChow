@@ -358,6 +358,15 @@ def problems(cfg: Config, pr=None) -> list[dict]:
         add(e)
     except Exception as e:  # noqa: BLE001
         add(e)
+    sl = cfg.get("second_look")
+    if isinstance(sl, dict) and sl.get("provider") is not None:
+        try:
+            from .review import look_providers as LP
+            bad = LP.validate(sl)
+            if bad:
+                out.append(bad)
+        except Exception as e:  # noqa: BLE001
+            add(e)
     return out
 
 

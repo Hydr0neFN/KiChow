@@ -256,6 +256,8 @@ def _drc_fix(t: str, items: list[dict], desc: str, fab: dict | None = None) -> s
         pads = [i["pin_ref"] for i in items if i.get("pin_ref")]
         gnd = any(n.upper().endswith("GND") for n in nets)
         if len(pads) == 2 and not gnd:
+            if pads[0] == pads[1]:
+                return "Two physical pads share this number; inspect their locations or use pcb_route()."
             return (f"route it: pcb_route(tracks=[{{\"from\":\"{pads[0]}\",\"to\":\"{pads[1]}\"}}]) — or pcb_route() to autoroute "
                     f"every unrouted connection")
         return "pcb_route() to autoroute every unrouted connection" + (" — or pcb_pour(net='GND') for the ground net" if gnd else "")

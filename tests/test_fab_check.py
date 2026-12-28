@@ -1207,6 +1207,60 @@ TESTS = [
 ]
 
 
+def test_plugged_vias_uses_drill_and_via_in_pad_counts_pads():
+    # Unit: via_in_pad counts affected pads, not individual drills.
+    m = _passing_measured(layers=2)
+    m["via_in_pad"] = [
+        {"at": "U2.2", "x": 1.0, "y": 1.0, "layer": "F.Cu"},
+        {"at": "C2.1", "x": 2.0, "y": 1.0, "layer": "F.Cu"},
+        {"at": "C5.1", "x": 3.0, "y": 1.0, "layer": "F.Cu"},
+    ]
+    vip = _row(FC.judge(m, _jlc()), "via_in_pad")
+    assert vip["status"] == "advice" and vip["value"] == "3 SMD pads with via holes", vip
+
+    # Real KiCad board: plugged_vias checks drill (limit 0.50), not outer diameter.
+    def _via_board(name, outer, drill, two_in_pad=False):
+        pdir = _TMP / name
+        pdir.mkdir(parents=True, exist_ok=True)
+        pcb = pdir / f"{name}.kicad_pcb"
+        (pdir / f"{name}.kicad_pro").write_text("{}", encoding="utf-8")
+        extra_via = (
+            f'  (via (at 10.6 10) (size {outer}) (drill {drill}) (layers "F.Cu" "B.Cu") (net 1))\n'
+            if two_in_pad else ""
+        )
+        pcb.write_text(
+            '(kicad_pcb (version 20241229) (generator "pcbnew")\n'
+            '  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (37 "F.SilkS" user) (39 "F.Mask" user) (44 "Edge.Cuts" user))\n'
+            '  (net 0 "") (net 1 "GND")\n'
+            '  (gr_rect (start 0 0) (end 30 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))\n'
+            '  (footprint "Test:Pad" (layer "F.Cu") (at 10 10)\n'
+            '    (property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))\n'
+            '    (pad "1" smd rect (at 0 0) (size 4 2) (layers "F.Cu" "F.Mask") (net 1 "GND"))\n'
+            '  )\n'
+            f'  (via (at 10 10) (size {outer}) (drill {drill}) (layers "F.Cu" "B.Cu") (net 1))\n'
+            f'{extra_via}'
+            ')\n',
+            encoding="utf-8",
+        )
+        return FC.check_board(P.Project(dir=pdir, name=name), profile=_jlc())
+
+    r1 = _via_board("pv_060_030", 0.60, 0.30, two_in_pad=True)
+    assert _row(r1, "plugged_vias")["status"] == "pass", _row(r1, "plugged_vias")
+    assert abs(_row(r1, "via_diameter")["value"] - 0.60) < 0.005, _row(r1, "via_diameter")
+    vip1 = _row(r1, "via_in_pad")
+    assert vip1["status"] == "advice" and vip1["count"] == 1 and vip1["value"] == "1 SMD pad with via holes", vip1
+
+    r2 = _via_board("pv_080_050", 0.80, 0.50)
+    assert _row(r2, "plugged_vias")["status"] == "pass", _row(r2, "plugged_vias")
+
+    r3 = _via_board("pv_080_055", 0.80, 0.55)
+    pv3 = _row(r3, "plugged_vias")
+    assert pv3["status"] == "advice" and "hole" in pv3["fix"].lower(), pv3
+
+
+TESTS.append(test_plugged_vias_uses_drill_and_via_in_pad_counts_pads)
+
+
 def main() -> int:
     try:
         for t in TESTS:

@@ -203,6 +203,56 @@ def test_a_reference_nearer_to_another_part_misleads():
     assert SC.misleads(sc, "J9", [4.5, 0, 5.8, 1]) is None
 
 
+def test_summaries_report_invalid_second_look_offline():
+    import urllib.request
+    from unittest import mock
+    from copper_kicad.project import Project
+    from copper_kicad.review import project_info
+
+    old_home = os.environ.get("COPPER_HOME")
+    tmp_home = Path(tempfile.mkdtemp(prefix="copper-test-sl-home-"))
+    os.environ["COPPER_HOME"] = str(tmp_home)
+    d = Path(tempfile.mkdtemp(prefix="copper-test-sl-proj-"))
+    (d / "x.kicad_pro").write_text("{}", encoding="utf-8")
+    (d / "x.kicad_sch").write_text(
+        '(kicad_sch (version 20250114) (generator "t") (uuid "00000000-0000-0000-0000-000000000002") (paper "A4"))',
+        encoding="utf-8")
+    pr = Project(d, "x")
+    fake_nl = {"components": {"R1": {"ref": "R1", "value": "10k", "footprint": "Resistor_SMD:R_0603_1608Metric",
+                                     "lib_id": "Device:R", "fields": {"LCSC": "C25804"}}}, "nets": {}}
+    try:
+        with mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("network called")), \
+             mock.patch.object(project_info, "load_netlist", return_value=fake_nl), \
+             mock.patch.object(project_info, "env") as fake_env, \
+             mock.patch.object(project_info.P, "_state", return_value={}), \
+             mock.patch.object(project_info, "pcbnew_ok", return_value={"ok": False}), \
+             mock.patch.object(project_info, "ipc_status", return_value={"enabled": False}):
+            fake_env.summary.return_value = {"active": None, "problem": "none"}
+            for sl, want_fix in (
+                ({"provider": "bogus"}, "Use decisions, options, or null"),
+                ({"provider": "options"}, "Set second_look.url for options, or turn it off."),
+                ({"provider": None}, None),
+                ({"provider": "options", "url": "http://127.0.0.1:8097"}, None),
+                ({"provider": "decisions", "key_env": "LOOK_TEST_KEY"}, None),
+            ):
+                (tmp_home / "config.json").write_text(json.dumps({"second_look": sl}), encoding="utf-8")
+                cs = project_info.status()
+                ps = project_info.summary(pr, with_netlist=True)
+                for label, res in (("copper_status", cs), ("project_summary", ps)):
+                    probs = [p for p in (res.get("config") or {}).get("problems") or [] if "second_look" in p["message"]]
+                    if want_fix is None:
+                        assert not probs, (sl, label, probs)
+                    else:
+                        assert any(p.get("fix") == want_fix for p in probs), (sl, label, probs)
+                # Sourcing stats stay intact when only second_look is invalid.
+                assert ps.get("sourced_pct") == 100.0 and ps.get("part_field") == "LCSC", (sl, ps)
+    finally:
+        if old_home is None:
+            os.environ.pop("COPPER_HOME", None)
+        else:
+            os.environ["COPPER_HOME"] = old_home
+
+
 def _main() -> int:
     bad = 0
     for n, f in list(globals().items()):

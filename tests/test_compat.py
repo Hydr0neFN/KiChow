@@ -1407,6 +1407,36 @@ def test_a_major_version_pin_never_selects_the_nightly():
     assert i.full_version == "10.99.0-1-gabc", why
 
 
+def test_older_series_of_stamp_and_upgrade_note():
+    assert compat.series_of_stamp("pcb", 20171130) == "5.0"
+    assert compat.series_of_stamp("pcb", 20211014) == "6.0"
+    assert compat.series_of_stamp("sch", 20211123) == "6.0"
+    assert compat.series_of_stamp("pcb", 20221018) == "7.0"
+    assert compat.series_of_stamp("sch", 20230121) == "7.0"
+    assert compat.series_of_stamp("pcb", 20240108) == "8.0"
+    assert compat.series_of_stamp("sch", 20231120) == "8.0"
+    assert compat.series_of_stamp("pcb", 20241229) == "9.0"
+    assert compat.series_of_stamp("sch", 20250114) == "9.0"
+    assert compat.series_of_stamp("pcb", 20260206) == "10.0"
+    assert compat.series_of_stamp("pcb", 20261106) == "newer"
+    assert "7.0" not in compat.FORMATS and "8.0" not in compat.FORMATS
+    assert compat.write_stamp("pcb") == 20260206 and compat.max_stamp(bare("10.0.9"), "pcb") == 20260206
+
+    k10 = bare("10.0.9")
+    for label, stamp, expect in (("k7", 20221018, "7.0"), ("k8", 20240108, "8.0"), ("k9", 20241229, "9.0")):
+        d = _TMP / f"older-{label}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{label}.kicad_pro").write_text("{}", encoding="utf-8")
+        pcb = d / f"{label}.kicad_pcb"
+        pcb.write_text(f'(kicad_pcb (version {stamp}) (generator "pcbnew"))\n', encoding="utf-8")
+        with compat._notes_lock:
+            compat._pending.clear()
+        g = compat.guard_write(pcb, k10)
+        fu = g["format_upgraded"]
+        assert fu["from"] == expect, (label, fu)
+        assert f"was in KiCad {expect} format" in fu["note"] and f"KiCad {expect} can no longer open it" in fu["note"], fu
+
+
 # ── runner ────────────────────────────────────────────────────────────────
 def _run_all() -> int:
     only = sys.argv[1:]

@@ -348,7 +348,10 @@ Example: design_review(checks=['decoupling','usb_c_cc'])""",
         design_review(checks=['emc'])                        # EMC layout and connector advice only""")
 def design_review(checks=None, project=None, limit=40, rail_volts=None):
     pr = P.resolve(project)
-    r = DR.review(pr, checks=checks, rail_volts=rail_volts)
+    try:
+        r = DR.review(pr, checks=checks, rail_volts=rail_volts)
+    except DR.RailVoltsError as e:
+        raise ToolError(str(e), code="BAD_ARGUMENT", fix="pass volts, e.g. 24 or '3V3'") from e
     c = r["counts"]
     data = {"counts": c, **_listing(r["findings"], limit), "stats": _review_stats(r["stats"]), "checks_run": r["checks_run"]}
     summary = f"design review: {c['error']} error(s), {c['warning']} warning(s), {c['info']} note(s)"
