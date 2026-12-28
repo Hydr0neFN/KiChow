@@ -121,6 +121,9 @@ Example: project_open(path='C:/Users/me/Documents/KiCad/robot/robot.kicad_pro')"
           unreadable in the stable KiCad, so edits answer FORMAT_UPGRADE_BLOCKED until you open the project with
           allow_format_upgrade=true (remembered per project; false takes the consent back).""")
 def project_open(path, allow_format_upgrade=None):
+    if not isinstance(path, str) or not path.strip():
+        raise ToolError("project_open needs a non-empty path to a KiCad project.", code="BAD_ARGUMENT",
+                        fix="pass a project folder or a .kicad_pro / .kicad_sch / .kicad_pcb file")
     pr = P.resolve(path, activate=False, format_check=False)
     if not pr.sch.exists() and not pr.pcb.exists():
         raise ToolError(f"{pr.dir} has no {pr.name}.kicad_sch or .kicad_pcb", code="NOT_FOUND",

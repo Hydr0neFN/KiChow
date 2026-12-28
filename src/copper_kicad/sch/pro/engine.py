@@ -1779,8 +1779,9 @@ def relayout(pr, sheet: str | None = None, *, dry_run: bool = False, while_open:
         raise ToolError("symfix must be 'off', 'hint' or 'auto'", code="BAD_ARGUMENT")
     if paper and paper not in PAPER and paper not in PAGE.SIZES:
         raise ToolError(f"unknown paper {paper!r}", code="BAD_ARGUMENT", fix="one of " + ", ".join(PAPERS))
+    lock_notes = []
     if not dry_run:
-        O._guard(pr, f, while_open)
+        lock_notes = O._guard(pr, f, while_open)
     base_rev = P.revision(f)
     sch0 = O.load_sheet(pr, sheet, create=False)
     spath = sch0.sheet_path
@@ -1978,6 +1979,8 @@ def relayout(pr, sheet: str | None = None, *, dry_run: bool = False, while_open:
         res["checkpoint"] = P.checkpoint(pr, "sch_layout" if implicit else "sch_tidy")
         P.atomic_write(f, g.text, base_rev)
         res["revision"] = P.revision(f)
+        if lock_notes:
+            res["warnings"] = list(res.get("warnings") or []) + lock_notes
         return res
     finally:
         b.close()

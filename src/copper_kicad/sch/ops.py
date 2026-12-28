@@ -2488,19 +2488,25 @@ def load_sheet(pr, sheet: str | None = None, create: bool = True) -> Schematic:
     return Schematic.new(f, pr.name)
 
 
-def _guard(pr, f: Path, while_open: str):
+def _guard(pr, f: Path, while_open: str) -> list[str]:
     """Refuse to edit a sheet KiCad has open. eeschema locks only the ROOT file of an open hierarchy
     (~root.kicad_sch.lck), so a sub-sheet edit must check the root's lock as well."""
     P.guard_writable(f, while_open)
+    notices = P.lock_notices(f, while_open)
     try:
         sub = pr.sch.exists() and f.resolve() != pr.sch.resolve()
     except OSError:
         sub = False
-    if sub and while_open == "refuse" and P.is_open_in_kicad(pr.sch):
-        raise ToolError(f"{pr.sch.name} (the root of the hierarchy containing {f.name}) is open in KiCad's schematic "
-                        f"editor; editing {f.name} now would be overwritten when KiCad saves.", code="FILE_OPEN_IN_KICAD",
-                        fix="Save & close the schematic editor in KiCad, then retry — or retry with while_open='revert' "
-                            "and use File ▸ Revert in KiCad afterwards.")
+    if sub:
+        if while_open == "refuse" and P.is_open_in_kicad(pr.sch):
+            raise ToolError(f"Root sheet {pr.sch.name} is open in KiCad; it contains {f.name}. "
+                            f"Editing {f.name} now would be overwritten when KiCad saves.", code="FILE_OPEN_IN_KICAD",
+                            fix="Save & close the schematic editor in KiCad, then retry — or retry with while_open='revert' "
+                                "and use File ▸ Revert in KiCad before saving.")
+        for note in P.lock_notices(pr.sch, while_open):
+            if note not in notices:
+                notices.append(note)
+    return notices
 
 
 def _refs_of_path(sch: Schematic, path: str) -> set:
@@ -2730,13 +2736,15 @@ def apply_ops(pr, ops: list[dict], dry_run=False, while_open="refuse", sheet: st
 
 
 def _apply_ops_locked(pr, f, ops: list[dict], dry_run=False, while_open="refuse", sheet: str | None = None) -> dict:
+    lock_notes = []
     if not dry_run:
-        _guard(pr, f, while_open)
+        lock_notes = _guard(pr, f, while_open)
     base_rev = P.revision(f) if f.exists() else None
     created = not f.exists()
     sch = load_sheet(pr, sheet)
     switched = _pick_instance(sch, ops)
     ctx = Ctx(pr, sch)
+    ctx.warnings.extend(lock_notes)
     if getattr(sch, "other_paths", None):
         ctx.warnings.append(f"{f.name} is used by {len(sch.other_paths) + 1} sheet instances: every change applies to all of them")
     if switched:
@@ -3147,8 +3155,9 @@ def tidy(pr, sheet: str | None = None, dry_run: bool = False, while_open: str = 
     f, spath = sheet_file(pr, sheet)
     if not f.exists():
         raise ToolError(f"{f.name} does not exist", code="NOT_FOUND")
+    lock_notes = []
     if not dry_run:
-        _guard(pr, f, while_open)
+        lock_notes = _guard(pr, f, while_open)
     base_rev = P.revision(f)
     sch = Schematic.load(f, pr.name, spath)
     if sch.items("sheet"):
@@ -3344,7 +3353,7 @@ def tidy(pr, sheet: str | None = None, dry_run: bool = False, while_open: str = 
         kept.append(f"{len(ext_before[1])} PWR_FLAG(s)")
     res = {"file": str(f), "moved": len(nodes), "paper": sch.paper,
            "connectivity": "identical (KiCad netlist before/after" + (f"; kept {', '.join(kept)}" if kept else "") + ")",
-           "warnings": ctx.warnings, "dry_run": dry_run}
+           "warnings": ctx.warnings + lock_notes, "dry_run": dry_run}
     if dry_run:
         return res
     res["checkpoint"] = P.checkpoint(pr, "sch_tidy")

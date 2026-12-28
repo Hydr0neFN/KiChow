@@ -2278,8 +2278,9 @@ def op_fanout(b, a, ctx):
     if not nets:
         return {"fanout_vias": 0, "thermal_vias": 0, "pads": [], "failed": []}
     ds = b.GetDesignSettings()
-    vdrill = max(float(a.get("via_drill", 0.3)), tomm(ds.m_MinThroughDrill))
-    vsize = max(float(a.get("via_size", 0.6)), tomm(ds.m_ViasMinSize), round(vdrill + 2 * tomm(ds.m_ViasMinAnnularWidth), 4))
+    min_drill = tomm(ds.m_MinThroughDrill)
+    min_via = tomm(ds.m_ViasMinSize)
+    min_ann = tomm(ds.m_ViasMinAnnularWidth)
     tmin = max(tomm(ds.m_TrackMinWidth), 0.127)
     edge = tomm(ds.m_CopperEdgeClearance) or 0.3
     ol = outline_info(b)
@@ -2295,89 +2296,157 @@ def op_fanout(b, a, ctx):
                 ds_ = pad.GetDrillSize()
                 holes.append((tomm(pad.GetPosition().x), tomm(pad.GetPosition().y), tomm(max(ds_.x, ds_.y)) / 2))
 
-    def hole_ok(x, y):
-        return all(math.hypot(x - hx, y - hy) - hr - vdrill / 2 >= h2h for hx, hy, hr in holes)
-    done, failed, thermal, stubs = [], [], 0, 0
+    def clamp_via(size, drill):
+        d = max(float(drill), min_drill)
+        s = max(float(size), min_via, round(d + 2 * min_ann, 4))
+        return round(s, 4), round(d, 4)
+
+    def net_sizes(net):
+        nc_vs, nc_vd = _netclass_via(b, net)
+        if nc_vs <= 0:
+            nc_vs = 0.6
+        if nc_vd <= 0:
+            nc_vd = 0.3
+        nc_w = _netclass_width(b, net, 0.25)
+        vs, vd = clamp_via(a["via_size"] if a.get("via_size") is not None else nc_vs,
+                           a["via_drill"] if a.get("via_drill") is not None else nc_vd)
+        w = round(max(tmin, float(a["width"] if a.get("width") is not None else nc_w)), 4)
+        return w, vs, vd
+
+    def via_candidates(req_vs, req_vd):
+        cands = [(req_vs, req_vd)]
+        fallbacks = []
+        for cvs, cvd in ((0.6, 0.3), (min_via, min_drill)):
+            if cvs <= 0 or cvd <= 0:
+                continue
+            cand = clamp_via(cvs, cvd)
+            if (cand[0] <= req_vs + 1e-4 and cand[1] <= req_vd + 1e-4
+                    and (cand[0] < req_vs - 1e-4 or cand[1] < req_vd - 1e-4)
+                    and cand not in cands and cand not in fallbacks):
+                fallbacks.append(cand)
+        fallbacks.sort(reverse=True)
+        return cands + fallbacks
+
+    def hole_ok(x, y, drill):
+        return all(math.hypot(x - hx, y - hy) - hr - drill / 2 >= h2h for hx, hy, hr in holes)
+    done, failed, shrunk, thermal, stubs = [], [], [], 0, 0
+    size_cache = {}
     smd = _smd_pads(b)
     rays = _escape_rays(b, nets)
-    reach = vsize / 2 + 0.2 + 0.1          # via radius + clearance + half a signal track
     for fp in b.GetFootprints():
         fc = fp.GetPosition()
         for pad in fp.Pads():
-            if pad.GetNetname() not in nets or pad.GetAttribute() not in (P.PAD_ATTRIB_SMD, P.PAD_ATTRIB_CONN):
+            netname = pad.GetNetname()
+            if netname not in nets or pad.GetAttribute() not in (P.PAD_ATTRIB_SMD, P.PAD_ATTRIB_CONN):
                 continue
             if _pad_touched(b, pad, tracks):
                 continue
             net = pad.GetNet()
+            if netname not in size_cache:
+                size_cache[netname] = net_sizes(net)
+            req_w, req_vs, req_vd = size_cache[netname]
+            pad_label = "%s.%s" % (fp.GetReference(), pad.GetNumber())
             lay = P.B_Cu if pad.IsOnLayer(P.B_Cu) and not pad.IsOnLayer(P.F_Cu) else P.F_Cu
             bb = pad.GetBoundingBox()
             pw, ph = tomm(bb.GetWidth()), tomm(bb.GetHeight())
             cx, cy = tomm(pad.GetPosition().x), tomm(pad.GetPosition().y)
+            via_tries = via_candidates(req_vs, req_vd)
             if min(pw, ph) >= 2.0 and a.get("thermal", True):
                 # exposed / thermal pad: via grid inside the pad (JLC: 0.3 mm drill vias in an EP are fine)
                 nx = max(1, min(3, int((pw - 0.6) // 1.1) + 1))
                 ny = max(1, min(3, int((ph - 0.6) // 1.1) + 1))
-                made = []
-                for i in range(nx):
-                    for j in range(ny):
-                        x = cx + (i - (nx - 1) / 2) * 1.1
-                        y = cy + (j - (ny - 1) / 2) * 1.1
-                        rx, ry = round(x, 3), round(y, 3)
-                        if not hole_ok(rx, ry) or _drill_hits_smd_pad(smd, (rx, ry), vdrill, exempt=(uuid(pad),)):
-                            continue
-                        v = _add_via(b, [rx, ry], vsize, vdrill, net)
-                        if copper_collisions(b, [v], limit=1):
-                            b.Delete(v)
-                        else:
-                            made.append(v)
-                            holes.append((rx, ry, vdrill / 2))
+                made, used_vs, used_vd = [], req_vs, req_vd
+                for vs, vd in via_tries:
+                    made = []
+                    for i in range(nx):
+                        for j in range(ny):
+                            x = cx + (i - (nx - 1) / 2) * 1.1
+                            y = cy + (j - (ny - 1) / 2) * 1.1
+                            rx, ry = round(x, 3), round(y, 3)
+                            if not hole_ok(rx, ry, vd) or _drill_hits_smd_pad(smd, (rx, ry), vd, exempt=(uuid(pad),)):
+                                continue
+                            v = _add_via(b, [rx, ry], vs, vd, net)
+                            if copper_collisions(b, [v], limit=1):
+                                b.Delete(v)
+                            else:
+                                made.append(v)
+                                holes.append((rx, ry, vd / 2))
+                    if made:
+                        used_vs, used_vd = vs, vd
+                        break
                 if made:
                     thermal += len(made)
                     tracks += made
-                    done.append("%s.%s" % (fp.GetReference(), pad.GetNumber()))
+                    done.append(pad_label)
+                    if used_vs < req_vs - 1e-4 or used_vd < req_vd - 1e-4:
+                        shrunk.append({"pad": pad_label, "net": netname, "thermal": True,
+                                       "requested": {"via_size_mm": req_vs, "via_drill_mm": req_vd},
+                                       "actual": {"via_size_mm": used_vs, "via_drill_mm": used_vd}})
                     continue
-            w = max(tmin, min(float(a.get("width", 0.25)), min(pw, ph)))
+            w_pref = round(max(tmin, min(req_w, min(pw, ph))), 4)
+            w_tries = [w_pref]
+            for cw in (min(w_pref, max(tmin, 0.25)), tmin):
+                cw = round(max(tmin, min(cw, min(pw, ph))), 4)
+                if cw < w_tries[-1] - 1e-4:
+                    w_tries.append(cw)
+            attempts = [(w_pref, req_vs, req_vd)]
+            for vs, vd in via_tries:
+                for w in w_tries:
+                    if (w, vs, vd) not in attempts:
+                        attempts.append((w, vs, vd))
             ox, oy = cx - tomm(fc.x), cy - tomm(fc.y)
             dirs = [(math.cos(math.radians(k * 45)), math.sin(math.radians(k * 45))) for k in range(8)]
             dirs.sort(key=lambda d: -(d[0] * ox + d[1] * oy))   # outward from the part first
+            own = (fp.GetReference(), pad.GetNumber())
             # candidates: 8 directions x a few distances. A via costs the signal pads whose way out it
             # would stand in (their escape rays) — a decoupling cap next to a QFN must not drop its via
             # into the gap the IC's signals leave through; among equals: outward from the part, short stub
-            cands = []
-            for di, (dx, dy) in enumerate(dirs):
-                ext = abs(dx) * pw / 2 + abs(dy) * ph / 2
-                for ei, extra in enumerate((0.0, 0.3, 0.6, 1.0, 1.5)):
-                    dist = ext + vsize / 2 + 0.25 + extra
-                    vx, vy = round(cx + dx * dist, 3), round(cy + dy * dist, 3)
-                    if poly and (not _inside(poly, vx, vy) or _poly_edge_dist(poly, vx, vy) < edge + vsize / 2):
-                        continue
-                    if not hole_ok(vx, vy) or _drill_hits_smd_pad(smd, (vx, vy), vdrill):
-                        continue
-                    own = (fp.GetReference(), pad.GetNumber())
-                    block = sum(1 for r in rays if r[4] != own and r[5] == lay and
-                                (_seg_dist(vx, vy, r[0], r[1], r[2], r[3]) < reach or
-                                 _seg_seg_dist(cx, cy, vx, vy, r[0], r[1], r[2], r[3]) < w / 2 + 0.2 + 0.1))
-                    cands.append((block, ei if block else 0, di, ei, vx, vy))
             placed = False
-            for _blk, _e, _di, _ei, vx, vy in sorted(cands):
-                t = _add_track(b, [cx, cy], [vx, vy], w, lay, net)
-                v = _add_via(b, [vx, vy], vsize, vdrill, net)
-                if copper_collisions(b, [t, v], limit=1):
-                    b.Delete(t)
-                    b.Delete(v)
-                    continue
-                tracks += [t, v]
-                holes.append((vx, vy, vdrill / 2))
-                stubs += 1
-                done.append("%s.%s" % (fp.GetReference(), pad.GetNumber()))
-                placed = True
-                break
+            for w, vs, vd in attempts:
+                reach = vs / 2 + 0.2 + 0.1          # via radius + clearance + half a signal track
+                cands = []
+                for di, (dx, dy) in enumerate(dirs):
+                    ext = abs(dx) * pw / 2 + abs(dy) * ph / 2
+                    for ei, extra in enumerate((0.0, 0.3, 0.6, 1.0, 1.5)):
+                        dist = ext + vs / 2 + 0.25 + extra
+                        vx, vy = round(cx + dx * dist, 3), round(cy + dy * dist, 3)
+                        if poly and (not _inside(poly, vx, vy) or _poly_edge_dist(poly, vx, vy) < edge + vs / 2):
+                            continue
+                        if not hole_ok(vx, vy, vd) or _drill_hits_smd_pad(smd, (vx, vy), vd):
+                            continue
+                        block = sum(1 for r in rays if r[4] != own and r[5] == lay and
+                                    (_seg_dist(vx, vy, r[0], r[1], r[2], r[3]) < reach or
+                                     _seg_seg_dist(cx, cy, vx, vy, r[0], r[1], r[2], r[3]) < w / 2 + 0.2 + 0.1))
+                        cands.append((block, ei if block else 0, di, ei, vx, vy))
+                for _blk, _e, _di, _ei, vx, vy in sorted(cands):
+                    t = _add_track(b, [cx, cy], [vx, vy], w, lay, net)
+                    v = _add_via(b, [vx, vy], vs, vd, net)
+                    if copper_collisions(b, [t, v], limit=1):
+                        b.Delete(t)
+                        b.Delete(v)
+                        continue
+                    tracks += [t, v]
+                    holes.append((vx, vy, vd / 2))
+                    stubs += 1
+                    done.append(pad_label)
+                    if w < req_w - 1e-4 or vs < req_vs - 1e-4 or vd < req_vd - 1e-4:
+                        shrunk.append({"pad": pad_label, "net": netname,
+                                       "requested": {"width_mm": req_w, "via_size_mm": req_vs, "via_drill_mm": req_vd},
+                                       "actual": {"width_mm": w, "via_size_mm": vs, "via_drill_mm": vd}})
+                    placed = True
+                    break
+                if placed:
+                    break
             if not placed:
-                failed.append("%s.%s" % (fp.GetReference(), pad.GetNumber()))
+                failed.append(pad_label)
     if done:
         ctx["modified"] = True
         ctx["needs_fill"] = True
-    return {"fanout_vias": stubs, "thermal_vias": thermal, "pads": done[:40], "failed": failed[:40]}
+    out = {"fanout_vias": stubs, "thermal_vias": thermal, "pads": done[:40], "failed": failed[:40]}
+    if shrunk:
+        out["reduced_escapes"] = shrunk[:40]
+        out["reduced_count"] = len(shrunk)
+    return out
 
 
 def _pour_groups(b, nc, zones):

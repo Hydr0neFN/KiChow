@@ -328,6 +328,55 @@ def refuse_read_only(path: Path):
                             "out in your version control, then retry the same call. Nothing was written.")
 
 
+def _lock_owner_file(lk: Path) -> str:
+    n = lk.name
+    if n.startswith("~") and n.endswith(".lck"):
+        return n[1:-4]
+    if n.startswith(".~lock.") and n.endswith("#"):
+        return n[7:-1]
+    if n.endswith(".lck"):
+        return n[:-4]
+    return n
+
+
+def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
+    """Return (fresh_lock, is_root_for_leaf, stale_lock) for a KiCad document."""
+    p = Path(path)
+    fresh, stale, is_root = None, None, False
+    own = lock_file(p)
+    if own:
+        try:
+            if time.time() - own.stat().st_mtime < 3 * 86400:
+                fresh = own
+            else:
+                stale = own
+        except OSError:
+            pass
+    if fresh is None and p.suffix == ".kicad_sch":
+        # eeschema locks only the root sheet; a sub-sheet is open if any root next to it is
+        for cand in sorted(p.parent.glob("~*.kicad_sch.lck")):
+            try:
+                if time.time() - cand.stat().st_mtime < 3 * 86400:
+                    fresh = cand
+                    is_root = _lock_owner_file(cand) != p.name
+                    break
+                if stale is None:
+                    stale = cand
+            except OSError:
+                pass
+    return fresh, is_root, stale
+
+
+def lock_notices(path: Path, while_open: str = "refuse") -> list[str]:
+    """Human-facing notices when bypassing a fresh lock or ignoring a stale (>3 days) lock."""
+    fresh, _is_root, stale = _lock_state(path)
+    if fresh is not None and while_open != "refuse":
+        return [f"Use File ▸ Revert in KiCad before saving ({_lock_desc(fresh)})."]
+    if fresh is None and stale is not None:
+        return [f"Ignored lock {stale.name} (older than 3 days)."]
+    return []
+
+
 def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool = True):
     """Refuse to clobber a document open in the KiCad GUI (KiCad 9/10 have no
     live schematic API and would overwrite our edits on save), and apply the
@@ -344,26 +393,7 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
             inst = None
         if inst is not None:
             compat.guard_write(p, inst)
-    lk = lock_file(p) if is_open_in_kicad(p) else None
-    if lk is None and p.suffix == ".kicad_sch":
-        # eeschema locks only the root sheet; a sub-sheet is open if a locked root's sheet tree contains it
-        from .kicad import compat
-        target = os.path.normcase(os.path.realpath(str(p)))
-        for cand in p.parent.glob("~*.kicad_sch.lck"):
-            try:
-                if time.time() - cand.stat().st_mtime >= 3 * 86400:
-                    continue
-                if not (cand.name.startswith("~") and cand.name.endswith(".lck")):
-                    continue
-                root_sch = cand.parent / cand.name[1:-4]
-                if not root_sch.is_file():
-                    continue
-                tree = {os.path.normcase(os.path.realpath(f)) for f in compat._sheet_tree(root_sch)}
-                if target in tree:
-                    lk = cand
-                    break
-            except OSError:
-                pass
+    lk, is_root, _stale = _lock_state(p)
     if while_open == "refuse":
         live = live_host(p)
         if live is not None:
@@ -377,11 +407,16 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
                     "app's own KiChow pane). Nothing was written.",
                 data={"live_host": live, "retry": "live"})
     if while_open == "refuse" and lk is not None:
+        if is_root:
+            root_name = _lock_owner_file(lk)
+            msg = f"Root sheet {root_name} is open in KiCad; it contains {p.name} ({_lock_desc(lk)}). Editing {p.name} now would be overwritten when KiCad saves."
+        else:
+            msg = f"{p.name} is open in KiCad ({_lock_desc(lk)}). Editing it now would be overwritten when KiCad saves."
         raise ToolError(
-            f"{p.name} is open in KiCad ({_lock_desc(lk)}). Editing it now would be overwritten when KiCad saves.",
+            msg,
             code="FILE_OPEN_IN_KICAD",
             fix=("Save & close that editor in KiCad, then retry — or retry with while_open='revert' and use File ▸ Revert in KiCad "
-                 f"afterwards. If KiCad is not running (stale lock after a crash), delete {lk}."))
+                 f"before saving. If KiCad is not running (stale lock after a crash), delete {lk}."))
 
 
 _HELD_LOCKS = threading.local()

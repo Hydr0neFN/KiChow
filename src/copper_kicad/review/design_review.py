@@ -19,6 +19,7 @@ import math
 from pathlib import Path
 
 from .. import sexpr
+from ..mcp.registry import ToolError
 from .common import (base_net, comp_kind, field_ci, finding, is_auto_net, is_ground_net, is_ground_pin, is_load_part,
                      is_power_net, is_supply_pin, lcsc_of, load_netlist, natural_key, parse_value, ref_prefix, sort_findings)
 
@@ -1053,7 +1054,11 @@ def review(pr, checks: list[str] | None = None, include_erc: bool = True, netlis
     nl = netlist or load_netlist(pr)
     m = _Model(nl)
     m.pr = pr
-    m.rail_override = rail_volts_for(pr, rail_volts)
+    try:
+        m.rail_override = rail_volts_for(pr, rail_volts)
+    except ValueError as e:
+        raise ToolError(str(e), code="BAD_ARGUMENT",
+                        fix="pass rail_volts as {net: volts}, e.g. {'+3V3': 3.3, 'VBUS': '24V'} (null forgets the net)") from e
     want = set(checks or DEFAULT_CHECKS)
     findings: list[dict] = []
     stats: dict = {}

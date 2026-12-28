@@ -466,8 +466,8 @@ def sch_read(project=None, query="summary", ref=None, net=None, filter=None, she
              "all_nets": len(allnets), "names": NET_NAMES_NOTE}
         excl = []
         if unconn:
-            excl.append(f"{unconn} single-pin 'unconnected-(…)' net(s) KiCad makes for pins on no net "
-                        f"(sch_read(query='unconnected') lists those pins)")
+            excl.append(f"{unconn} single-pin 'unconnected-(…)' net(s) KiCad makes for pins on no net or marked "
+                        f"no-connect (sch_read(query='unconnected') lists only pins without a no-connect flag)")
         if (net or filter) and len(allnets) - unconn - len(out):
             excl.append(f"{len(allnets) - unconn - len(out)} net(s) not matching " + ("net=" + repr(net) if net else "filter=" + repr(filter)))
         if len(out) > len(keys):
@@ -485,6 +485,7 @@ def sch_read(project=None, query="summary", ref=None, net=None, filter=None, she
         nl = N.export_netlist(pr)
         ctx = O.Ctx(pr, sch)
         rows = []
+        alone = []
         single = {}
         for name, nodes in nl["nets"].items():
             if len(nodes) == 1:
@@ -501,10 +502,15 @@ def sch_read(project=None, query="summary", ref=None, net=None, filter=None, she
                 if not _match(filter, si.ref, p["name"]):
                     continue
                 pin = f"{si.ref}.{p['number']}"
-                rows.append({"pin": pin, "name": p["name"], "type": p["type"],
-                             **({"net": single[key]} if not N.is_unconnected(single[key]) else {}),
-                             "fix": f'{{"op":"no_connect","pin":"{pin}"}} or {{"op":"connect","pin":"{pin}","net":"..."}}'})
-        return Result({"unconnected": rows[:limit], "total": len(rows)}, summary=f"{len(rows)} unconnected pin(s)")
+                net_name = single[key]
+                if N.is_unconnected(net_name):
+                    rows.append({"pin": pin, "name": p["name"], "type": p["type"],
+                                 "fix": f'{{"op":"no_connect","pin":"{pin}"}} or {{"op":"connect","pin":"{pin}","net":"..."}}'})
+                else:
+                    alone.append({"pin": pin, "name": p["name"], "net": net_name})
+        return Result({"unconnected": rows[:limit], "total": len(rows),
+                       "single_pin_nets": alone[:limit], "single_pin_total": len(alone)},
+                      summary=f"{len(rows)} unconnected pin(s), {len(alone)} alone on a named net")
     # summary
     syms = sch.symbols(include_power=False)
     labels = sch.labels()
@@ -529,7 +535,7 @@ def sch_read(project=None, query="summary", ref=None, net=None, filter=None, she
             _field = "LCSC"
         if _field:
             _n = sum(1 for c in nl['components'].values() if _PV.part_number(c['fields'], _field))
-            d["with_part_number"] = f"{_n}/{len(nl['components'])} ({_field})"
+            d["with_part_number"] = f"{_n}/{len(nl['components'])} ({_field}; includes DNP and BOM-excluded)"
     return Result(d, summary=f"{d['components']} components, {d.get('connected_nets', '?')} connected nets "
                   f"({d.get('nets', '?')} incl. single-pin) on {sch.paper}")
 

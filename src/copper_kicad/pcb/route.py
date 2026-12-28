@@ -640,8 +640,9 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
             st["pre_unc"] = _unrouted(aft, ignore | st["others"])
         if fanout:
             fo = ex["results"][-2]
-            if fo.get("fanout_vias") or fo.get("thermal_vias") or fo.get("failed"):
-                st["fan"] = {k: fo[k] for k in ("fanout_vias", "thermal_vias", "failed") if fo.get(k)}
+            if fo.get("fanout_vias") or fo.get("thermal_vias") or fo.get("failed") or fo.get("reduced_escapes"):
+                st["fan"] = {k: fo[k] for k in ("fanout_vias", "thermal_vias", "failed",
+                                                "reduced_escapes", "reduced_count") if fo.get(k)}
         st["dropped"] = _patch_dsn(dsn, sorted(ignore))
         _patch_dsn(dsn, done)
         _wiring_to_keepouts(dsn, done)

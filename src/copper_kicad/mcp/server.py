@@ -8,6 +8,7 @@ threads so long jobs (routing, exports) never block pings or cancellation.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -31,7 +32,8 @@ New board, short path:
 Existing project: project_open(path), then project_summary.
 
 Results already carry KiCad's ERC/DRC counts, a `fix` per finding and `next`: do not call verify or render
-after each step. Pictures are attached only when asked (render, or preview/render=true). Single-step tools
+after each step. A completed board_build attaches a top view by default; pass image='none' to omit it.
+Other previews are on request. Single-step tools
 (pcb_place, pcb_route, pcb_pour ...) are for fixing what board_build reports.
 Examples for a tool: copper_help(tool=...). Trouble: copper_status.
 Assembled parts need the part number the fab profile asks for (default: LCSC); parts placed by spec get it.
@@ -68,13 +70,21 @@ class Server:
         self.client_info: dict = {}
         self.log_level = "info"
         self.cancelled: set = set()
+        self._closed = threading.Event()
 
     # ── io ────────────────────────────────────────────────────────────────
     def send(self, msg: dict):
+        if self._closed.is_set():
+            return
         line = json.dumps(msg, ensure_ascii=False, default=str)
         with self.lock:
-            self.stdout.write(line + "\n")
-            self.stdout.flush()
+            if self._closed.is_set():
+                return
+            try:
+                self.stdout.write(line + "\n")
+                self.stdout.flush()
+            except (BrokenPipeError, OSError, ValueError):
+                self._closed.set()
 
     def reply(self, mid, result=None, error=None):
         msg = {"jsonrpc": "2.0", "id": mid}
@@ -169,16 +179,19 @@ class Server:
                 self.reply(mid, error={"code": -32603, "message": f"{type(e).__name__}: {e}"})
 
     def _call(self, mid, params):
+        if self._closed.is_set() or mid in self.cancelled:
+            self.cancelled.discard(mid)
+            return
         name = params.get("name")
         args = params.get("arguments") or {}
         token = (params.get("_meta") or {}).get("progressToken")
 
         def progress(fraction: float, message: str = ""):
-            if token is not None and mid not in self.cancelled:
+            if token is not None and mid not in self.cancelled and not self._closed.is_set():
                 self.notify("notifications/progress", {"progressToken": token, "progress": round(fraction * 100, 1),
                                                        "total": 100, "message": message})
         progress.has_token = token is not None          # tools that time-box themselves read these two
-        progress.cancelled = lambda: mid in self.cancelled
+        progress.cancelled = lambda: mid in self.cancelled or self._closed.is_set()
         t0 = time.time()
         tool = None
         try:
@@ -194,13 +207,15 @@ class Server:
             ledger.current().record(name if tool is not None else ledger.UNKNOWN, args, result, time.time() - t0)
         except Exception:  # noqa: BLE001 — the meter must never cost a result
             pass
-        if mid in self.cancelled:
+        if mid in self.cancelled or self._closed.is_set():
             self.cancelled.discard(mid)
             return
         self.reply(mid, result)
 
     def serve(self):
         for raw in self.stdin:
+            if self._closed.is_set():
+                break
             raw = raw.strip().lstrip("\ufeff")   # a UTF-8 BOM some Windows clients prepend
             if not raw:
                 continue
@@ -213,11 +228,30 @@ class Server:
                 if not msg:
                     self.send({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request: empty batch"}})
                 for m in msg:
+                    if self._closed.is_set():
+                        break
                     self.handle(m)
             else:
                 self.handle(msg)
-        self.pool.shutdown(wait=True)
-        ledger.current().flush()
+        if self._closed.is_set():
+            self.pool.shutdown(wait=True, cancel_futures=True)
+        else:
+            self.pool.shutdown(wait=True)
+            if not self._closed.is_set():
+                try:
+                    self.stdout.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    self._closed.set()
+        if self._closed.is_set():
+            if self.stdout is sys.stdout:
+                try:
+                    devnull = os.open(os.devnull, os.O_WRONLY)
+                    os.dup2(devnull, sys.stdout.fileno())
+                    os.close(devnull)
+                except (OSError, ValueError, AttributeError):
+                    pass
+        else:
+            ledger.current().flush()
 
 
 def main():
