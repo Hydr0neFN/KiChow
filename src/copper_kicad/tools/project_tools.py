@@ -162,6 +162,10 @@ def _format_info(pr, allow_format_upgrade=None):
         if inst.ver is not None and inst.ver.prerelease:
             fmt["prerelease"] = True
             fmt["allow_format_upgrade"] = compat._pstate(pr.dir).get("allow_format") == inst.series
+        ser = fmt.get("series")
+        if (not problem and ser and ser != "newer" and inst.series
+                and [int(n) for n in ser.split(".")] < [int(n) for n in inst.series.split(".")]):
+            fmt["note"] = f"the first edit saves this file in KiCad {inst.series} format; a checkpoint is taken first"
         return fmt, problem
     except Exception:  # noqa: BLE001 — KiCad missing etc.: copper_status reports that
         return {}, None

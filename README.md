@@ -37,7 +37,7 @@ uv tool install kichow
 claude mcp add kichow -s user -- kichow serve
 ```
 
-For another AI app, add this server to its MCP config:
+For another AI app, paste the output of `kichow config --client generic` into its MCP config, or run `kichow link` for a supported app. The bare command below only works if the app's `PATH` contains KiChow:
 
 ```json
 { "mcpServers": { "kichow": { "command": "kichow", "args": ["serve"] } } }
@@ -62,7 +62,8 @@ Projects need no change. KiChow keeps its own settings in `~/.kichow`: copy `con
 Both run the same tools on your own computer.
 
 - **Command line:** `kichow tool` lists the tools, `kichow tool verify --help-tool` prints a manual, and
-  `kichow tool verify project=path/to/project` runs one. The result is JSON, and the exit code is 1 on an error.
+  `kichow tool verify project=path/to/project` runs one. Tool calls write JSON to stdout: exit `0` on success or `1`
+  on a tool error. Unknown tools and CLI argument parsing errors exit `2` with plain text on stderr.
   Longer arguments come from a file (`@args.json`) or from stdin (`-`).
 - **MCP:** `kichow serve` talks to the AI app that started it over stdin and stdout. It opens no network port, so other
   people and other computers cannot reach it.
@@ -170,7 +171,8 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 
 - send pictures of a schematic to Google (`gemini-decision-2`) or to a server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
-- check for a newer KiCad (gitlab.com) during `setup` and `doctor`; `COPPER_NO_UPDATE_CHECK=1` turns that off
+- check for a newer KiCad (gitlab.com) during `setup`, `doctor` and `status`; `COPPER_NO_UPDATE_CHECK=1` turns only this check off
+- unless run with `--offline`, `doctor` probes JLCPCB, EasyEDA and the `jlcsearch.tscircuit.com` mirror when LCSC is enabled
 - download Freerouting and a Java runtime (Eclipse Temurin) from GitHub, about 120 MB once, when you ask for autorouting
 - sign in to GitHub, if you link it without the GitHub CLI
 

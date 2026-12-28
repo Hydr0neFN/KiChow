@@ -120,7 +120,9 @@ def parse_spec(text: str) -> dict:
     s = str(text or "").replace("Ω", "Ω").replace("µ", "u").replace("μ", "u")
     s = re.sub(r"(\d),(\d)", r"\1.\2", s)        # European decimal comma: '5,6K' / '4,7uF' (a separator otherwise)
     # '10 kOhm' / '4.7 kΩ' / '100 mΩ' / '100 nF' → one token; '10kOhm' → '10kΩ'
-    s = re.sub(r"(\d)\s+([mkKM]?(?:ohms?|Ω)|[pnumkKM]?F|[pnum]?H|[kKM]?Hz|V|mA|A|W)(?![A-Za-z0-9])", r"\1\2", s, flags=re.I)
+    s = re.sub(r"(\d)\s+([mkKM]?(?:ohms?|Ω)|[pnumkKM]?F|[pnum]?H|[kKM]?Hz|m?[VAW]|%)(?![A-Za-z0-9])", r"\1\2", s, flags=re.I)
+    # '1/4W' / '1 / 4 W' → '0.25W', before '/' separates: '0603/1W' and '100/1W' are no fractions
+    s = re.sub(r"(?<![\w.])(\d)\s*/\s*([2-9]|[1-3]\d)W(?![A-Za-z0-9])", lambda m: f"{int(m[1]) / int(m[2]):g}W", s, flags=re.I)
     s = re.sub(r"(\d)([mkKM]?)(?:ohms?|Ω)(?![A-Za-z0-9])", lambda m: m.group(1) + m.group(2) + "Ω", s, flags=re.I)
     # multi-word phrases → one token: 'USB A' / 'USB Type-A' / 'Type A' / 'USB-AF' → usb-a; 'USB type C' → usb-c;
     # 'pin header(s)' → pinheader (a male header in LCSC's 'Pin Headers' category); 'female header' → header female
@@ -238,7 +240,7 @@ def parse_spec(text: str) -> dict:
         # bare value: 10k, 4k7, 1M, 100R → resistor; 100n / 4u7 / 22p → capacitor (inductor if kind says so)
         if re.fullmatch(r"\d+(?:\.\d+)?[kKM]|\d+[kKMR]\d+|\d+(?:\.\d+)?", t):
             v = C.parse_si(t, "ohm")
-            if v is not None and (re.search(r"[kKMR]", t) or spec.get("kind") == "resistor"):
+            if v is not None and (re.search(r"[kKMR]", t) or (spec.get("kind") == "resistor" and "value" not in spec)):
                 spec["value"], spec["unit"] = v, "ohm"
                 spec.setdefault("kind", "resistor")
                 continue

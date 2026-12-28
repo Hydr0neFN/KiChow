@@ -1403,6 +1403,125 @@ def test_hints_name_npx_when_started_through_the_npm_launcher():
             os.environ["COPPER_NPM_LAUNCHER"] = old
 
 
+def test_cli_uninstall_backup_retention_and_output():
+    """Matching config removes its redundant backup; edited config keeps and lists it; unrelated
+    entries survive in both cases, and CLI output matches docs/INSTALL.md."""
+    expected_msg = "KiChow and its data stay. To remove all of KiChow: kichow uninstall --all"
+    # Case 1: matching config (no user edit after KiChow registered)
+    with Sandbox(clients_found=(".cursor",)) as sb:
+        cfg = sb.home / ".cursor" / "mcp.json"
+        cfg.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}, indent=2), encoding="utf-8")
+        clients.install(["cursor"])
+        bak = Path(str(cfg) + ".kichow-backup")
+        assert bak.is_file()
+        r = _cli("uninstall")
+        assert r.returncode == 0, r.stderr
+        assert not bak.exists(), "redundant backup should be removed when config matches original"
+        after = json.loads(cfg.read_text(encoding="utf-8"))
+        assert "other" in after["mcpServers"] and "kichow" not in after["mcpServers"], after
+        assert "Backups kept" not in r.stdout, r.stdout
+        assert expected_msg in r.stdout, r.stdout
+    # Case 2: edited config (user added an unrelated entry after KiChow registered)
+    with Sandbox(clients_found=(".cursor",)) as sb:
+        cfg = sb.home / ".cursor" / "mcp.json"
+        cfg.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}, indent=2), encoding="utf-8")
+        clients.install(["cursor"])
+        bak = Path(str(cfg) + ".kichow-backup")
+        assert bak.is_file()
+        cur = json.loads(cfg.read_text(encoding="utf-8"))
+        cur["mcpServers"]["mine"] = {"command": "y"}
+        cfg.write_text(json.dumps(cur, indent=2), encoding="utf-8")
+        r = _cli("uninstall")
+        assert r.returncode == 0, r.stderr
+        assert bak.is_file(), "backup must be kept when user edited the config"
+        after = json.loads(cfg.read_text(encoding="utf-8"))
+        assert {"other", "mine"} <= set(after["mcpServers"]) and "kichow" not in after["mcpServers"], after
+        assert "Backups kept" in r.stdout and str(bak) in r.stdout, r.stdout
+        assert expected_msg in r.stdout, r.stdout
+
+
+def test_config_generic_entry_works_with_empty_path():
+    """`kichow config --client generic` must emit an entry that starts under an empty PATH."""
+    with Sandbox() as sb:
+        r = _cli("config", "--client", "generic")
+        assert r.returncode == 0, r.stderr
+        entry = json.loads(r.stdout)["mcpServers"]["kichow"]
+        cmd = [entry["command"], *entry.get("args", [])]
+        assert Path(entry["command"]).is_absolute(), entry
+        e = {"HOME": str(sb.home), "PATH": "", "COPPER_HOME": str(sb.home / ".kichow"),
+             "COPPER_NO_UPDATE_CHECK": "1", "PYTHONPATH": str(SRC)}
+        e.update(entry.get("env") or {})
+        init = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                           "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                                      "clientInfo": {"name": "test", "version": "1"}}}) + "\n"
+        p = subprocess.run(cmd, input=init, text=True, capture_output=True, env=e, timeout=30)
+        assert p.returncode == 0, (p.stdout, p.stderr)
+        resp = json.loads(p.stdout.splitlines()[0])
+        assert resp.get("result", {}).get("serverInfo", {}).get("name"), resp
+
+
+def test_privacy_network_calls_match_readme():
+    """Cold-cache proxy check: `status` queries gitlab.com unless COPPER_NO_UPDATE_CHECK=1;
+    `doctor` probes LCSC/EasyEDA/jlcsearch even with COPPER_NO_UPDATE_CHECK=1 unless --offline."""
+    hits: list[str] = []
+    lock = threading.Lock()
+
+    class _RejectProxy(BaseHTTPRequestHandler):
+        def do_CONNECT(self):
+            with lock:
+                hits.append(self.path.split(":", 1)[0].lower())
+            self.send_response(502, "Blocked by test proxy")
+            self.end_headers()
+
+        def do_GET(self):
+            host = (urllib.parse.urlparse(self.path).hostname or self.headers.get("Host") or "").lower()
+            with lock:
+                hits.append(host.split(":", 1)[0])
+            self.send_response(502, "Blocked by test proxy")
+            self.end_headers()
+
+        def log_message(self, fmt, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _RejectProxy)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    proxy_url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def run_cmd(argv, extra_env):
+        with Sandbox() as sb:
+            with lock:
+                hits.clear()
+            e = {k: v for k, v in os.environ.items() if k not in ("NO_PROXY", "no_proxy", "COPPER_NO_UPDATE_CHECK")}
+            e.update({"HTTP_PROXY": proxy_url, "HTTPS_PROXY": proxy_url, "http_proxy": proxy_url,
+                      "https_proxy": proxy_url, "COPPER_HOME": str(sb.home / ".kichow"),
+                      "PYTHONPATH": str(SRC)})
+            e.update(extra_env)
+            subprocess.run([sys.executable, "-m", "copper_kicad", *argv], env=e, capture_output=True, text=True, timeout=30)
+            with lock:
+                return set(hits)
+
+    try:
+        h_status = run_cmd(["status", "--json"], {})
+        assert "gitlab.com" in h_status, h_status
+        h_status_off = run_cmd(["status", "--json"], {"COPPER_NO_UPDATE_CHECK": "1"})
+        assert not h_status_off, h_status_off
+        h_doc = run_cmd(["doctor", "--fast", "--json"], {"COPPER_NO_UPDATE_CHECK": "1"})
+        assert "gitlab.com" not in h_doc, h_doc
+        assert any("jlcpcb.com" in h for h in h_doc), h_doc
+        assert any("easyeda.com" in h for h in h_doc), h_doc
+        assert any("jlcsearch.tscircuit.com" in h for h in h_doc), h_doc
+        h_doc_off = run_cmd(["doctor", "--fast", "--offline", "--json"], {})
+        assert not h_doc_off, h_doc_off
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "`setup`, `doctor` and `status`" in readme
+    assert "COPPER_NO_UPDATE_CHECK=1" in readme and "--offline" in readme
+
+
 # ── runner ────────────────────────────────────────────────────────────────
 def _main() -> int:
     only = sys.argv[1:]

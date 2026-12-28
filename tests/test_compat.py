@@ -1437,6 +1437,17 @@ def test_older_series_of_stamp_and_upgrade_note():
         assert f"was in KiCad {expect} format" in fu["note"] and f"KiCad {expect} can no longer open it" in fu["note"], fu
 
 
+def test_project_open_notes_older_format_upgrade():
+    k = real_kicad()
+    if k.series != "10.0":
+        raise Skip(f"requires KiCad 10.0, got {k.series}")
+    _tools()
+    pr = v9_copy("open-note")
+    d, err = call("project_open", path=str(pr.dir))
+    assert not err, d
+    assert d["format"]["note"] == "the first edit saves this file in KiCad 10.0 format; a checkpoint is taken first", d["format"]
+
+
 # ── runner ────────────────────────────────────────────────────────────────
 def _run_all() -> int:
     only = sys.argv[1:]

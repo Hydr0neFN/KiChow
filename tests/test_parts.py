@@ -1297,6 +1297,31 @@ def test_regress_parts_search_tool_reports_partial_and_out_of_stock():
         assert p and p["id"] in ("C3012632", "C3659421") and p["match"] == "exact", p
 
 
+def test_regress_resistor_tolerance_power_not_overwritten():
+    """'10k 0603 1 %', '10k 1/4W', '10k 100 mW' must keep 10000 ohm, not 1 or 100 ohm."""
+    from copper_kicad.parts import basic
+    s1 = basic.parse_spec("10k 0603 1 %")
+    assert s1["kind"] == "resistor" and s1["value"] == 10000.0 and s1["unit"] == "ohm", s1
+    assert s1["package"] == "0603" and s1["tolerance"] == 0.01, s1
+    s2 = basic.parse_spec("10k 1/4W")
+    assert s2["kind"] == "resistor" and s2["value"] == 10000.0 and s2["unit"] == "ohm", s2
+    assert s2["power"] == 0.25, s2
+    s3 = basic.parse_spec("10k 100 mW")
+    assert s3["kind"] == "resistor" and s3["value"] == 10000.0 and s3["unit"] == "ohm", s3
+    assert s3["power"] == 0.1, s3
+    s4 = basic.parse_spec("10k 1/8 W 1 % 50")
+    assert s4["value"] == 10000.0 and s4["power"] == 0.125 and s4["tolerance"] == 0.01, s4
+    s5 = basic.parse_spec("4.7k/0603 1/10W")
+    assert s5["value"] == 4700.0 and s5["package"] == "0603" and s5["power"] == 0.1, s5
+    # '/' before a whole number of watts separates: no 603 W resistor
+    for text, value, package, power in (
+        ("10k 0603/1W", 10000.0, "0603", 1.0), ("1k 1%/2512/1W", 1000.0, "2512", 1.0), ("2512/2W 10k", 10000.0, "2512", 2.0),
+        ("100/1W", 100.0, None, 1.0), ("10k/1/4W/0805", 10000.0, "0805", 0.25), ("10k 1 / 4 W", 10000.0, None, 0.25),
+        ("1/2W 470", 470.0, None, 0.5)):
+        s = basic.parse_spec(text)
+        assert (s.get("value"), s.get("package"), s.get("power")) == (value, package, power), (text, s)
+
+
 if __name__ == "__main__":
     _tmp_home()
     passed = failed = skipped = 0

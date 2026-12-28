@@ -48,6 +48,19 @@ def test_errors_reach_the_exit_code_and_stay_json():
     assert rc == 2 and not out and "nope" in err
     rc, out, err = run("verify", "erc")
     assert rc == 2 and not out and "key=value" in err
+    bad = _TMP / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    rc, out, err = run("verify", f"@{bad}")
+    assert rc == 2 and not out and err.strip(), (rc, out, err)
+    rc, out, err = run("intent", "--help-tool")
+    assert rc == 0 and "Serves" in out and not err
+
+
+def test_help_lists_subcommands():
+    out = cli.build_parser().format_help()
+    for cmd in ("serve", "setup", "link", "install", "uninstall", "doctor", "status", "config",
+                "render", "tool", "kicad-api", "freerouting", "canvas", "credits", "version"):
+        assert cmd in out, f"missing subcommand {cmd!r} in --help"
 
 
 def test_stdin_and_manual():

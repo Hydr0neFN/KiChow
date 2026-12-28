@@ -32,6 +32,10 @@ version that KiChow started from. The format follows
 - `kichow render --view bottom` draws the bottom side also without `--3d`. `front` and `iso_bottom` say that they need `--3d`.
 - A part text without a clear value no longer becomes a guessed resistor (`AMS1117-3.3 0402`), and `resistor 0603` no longer
   takes a part with some value.
+- `project_open` says when the project has an older KiCad format, before the first edit changes the format (`format.note`).
+- `kichow uninstall` and its docs say which backups go away and which stay.
+- README: which network calls `status` and `doctor` make, exit code 1 against 2, and an entry for an AI app that works without
+  `kichow` on the PATH. The fab page gives the correct PCBWay header.
 
 ### Fixed
 
@@ -43,6 +47,11 @@ version that KiChow started from. The format follows
   1000 mm and points outside the range of KiCad.
 - `sch_apply` says why automatic placement took a larger page.
 - macOS: the local pages of KiChow start at once also when the name service of the network is slow.
+- `10k 0603 1 %`, `10k 1/4W` and `10k 100 mW` keep the value 10k. Before, the tolerance or the power replaced it.
+- `pcb_edit` refuses a track width of zero or less and a via whose drill is not smaller than its size. Before, it saved them or
+  took the default.
+- Vias of the plane fan-out and of the pour repair no longer drill into a solder pad, also not into a pad of the same net.
+  Thermal vias in a large exposed pad stay possible.
 - `kichow status` shows a KiCad that is installed but cannot run, with the repair. Before, it showed a green mark.
 - `kichow setup --demo` no longer asks for Freerouting and no longer tries to download it.
 - `kichow uninstall --dry-run` also lists the old backup files that the real run removes.

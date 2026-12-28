@@ -39,7 +39,7 @@ provider / profile, and product names only in the install files.
 
 ```
 __init__.py        version + brand constants
-cli.py             `kichow` CLI: serve | setup | install | uninstall | doctor | status | render | version
+cli.py             `kichow` command-line entry point; see `kichow --help` for subcommands
 sexpr.py           lossless S-expression loads/dumps + helpers (find, find_all, value, set_value, Sym)
 svgraster.py       rasterize(svg, png, width, background) — KiCad SVG → PNG with Pillow
 render.py          schematic(sch, out_dir, ...) -> [Image]; pcb_layers(pcb, out_dir, layers, ...) -> Image; pcb_3d(pcb, out_dir, view) -> Image

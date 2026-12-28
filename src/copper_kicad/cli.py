@@ -434,7 +434,7 @@ def cmd_uninstall(args) -> int:
             verb = "Would remove" if args.dry_run else "Removed"
             ui.p(f"   {ui.accent('•')} {verb} redundant backup: {b}.")
     ui.p()
-    ui.p("   Everything else stays. To remove all of KiChow: kichow uninstall --all")
+    ui.p("   KiChow and its data stay. To remove all of KiChow: kichow uninstall --all")
     ui.p()
     return 0
 
