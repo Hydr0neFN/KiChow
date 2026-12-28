@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from . import BRAND_ACCENT, DISPLAY_NAME, SERVER_NAME, __version__
+from . import programs  # noqa: F401 - first: nothing starts a program of the current folder
 
 IS_WIN = sys.platform == "win32"
 

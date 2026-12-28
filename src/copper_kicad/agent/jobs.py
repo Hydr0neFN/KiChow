@@ -46,6 +46,7 @@ import threading
 import time
 from pathlib import Path
 
+from .. import programs
 from ..host.client import E_DENIED, E_NO_DOCUMENT, E_UNSUPPORTED, HostError
 from ..host.live import _fail, _outcome
 from .drivers.base import Cancelled
@@ -54,7 +55,7 @@ BOARD_FILES = (".kicad_pcb", ".kicad_pro", ".kicad_dru")      # what a board job
 KEEP_JOBS = 20
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 _SRC = str(Path(__file__).resolve().parents[2])                 # the folder that holds the copper_kicad package
-_CHILD = ("import sys; sys.path.insert(0, sys.argv[1]); "
+_CHILD = (programs.NO_CWD + "sys.path.insert(0, sys.argv[1]); "
           "from copper_kicad.agent import jobs; sys.exit(jobs.child_main())")
 _SKIP = (E_NO_DOCUMENT, E_UNSUPPORTED)
 
@@ -180,7 +181,7 @@ def kill_tree(p: subprocess.Popen) -> None:
     elif p.poll() is None:
         try:
             if sys.platform == "win32":
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=10,
+                subprocess.run([programs.system("taskkill"), "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=10,
                                stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
             else:
                 os.killpg(p.pid, signal.SIGKILL)

@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { candidates, choose, PROBE, MIN } = require('./python');
+const { candidates, choose, NO_CWD, PROBE, MIN } = require('./python');
 
 const PKG_DIR = path.resolve(__dirname, '..');
 const PY_DIR = path.join(PKG_DIR, 'py');
@@ -56,7 +56,11 @@ function probe(c) {
 
 function findPython(env) {
   const io = {
-    exists: (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } },
+    // the python.exe of the Microsoft Store is a link that only lstat can read
+    exists: (p) => {
+      try { return fs.statSync(p).isFile(); } catch (_) { /* a link, or nothing */ }
+      try { return process.platform === 'win32' && fs.lstatSync(p).isSymbolicLink(); } catch (_) { return false; }
+    },
     listDir: (p) => fs.readdirSync(p),
     homedir: os.homedir(),
   };
@@ -122,7 +126,7 @@ function ensurePillow(py, depsDir, env) {
   fs.mkdirSync(depsDir, { recursive: true });
   const r = spawnSync(py.cmd, [...py.args, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input',
     '--quiet', '--retries', '1', '--timeout', '20', '--target', depsDir, 'pillow>=10'],
-  { stdio: ['ignore', 2, 2], windowsHide: true, timeout: 600000 });
+  { stdio: ['ignore', 2, 2], windowsHide: true, timeout: 600000, cwd: depsDir });    // not the project: `-m` loads modules of the current folder
   if (r.status === 0) {
     fs.rmSync(failed, { force: true });
     return true;
@@ -133,7 +137,7 @@ function ensurePillow(py, depsDir, env) {
   return false;
 }
 
-const BOOT = 'import os, sys; sys.path[0:0] = [p for p in os.environ.pop("COPPER_NPM_PATH", "").split(os.pathsep) if p]; '
+const BOOT = NO_CWD + 'import os; sys.path[0:0] = [p for p in os.environ.pop("COPPER_NPM_PATH", "").split(os.pathsep) if p]; '
   + 'from copper_kicad.cli import main; sys.exit(main(sys.argv[1:]))';
 
 function noPythonHelp(tried) {

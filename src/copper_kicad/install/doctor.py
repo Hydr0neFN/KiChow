@@ -21,7 +21,7 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .. import __version__
+from .. import __version__, programs
 
 IS_WIN = sys.platform == "win32"
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
@@ -145,7 +145,7 @@ def check_pcbnew() -> Check:
                      "PCB editing needs it; install KiCad 10.0.x (the Windows/macOS installers bundle Python; "
                      "KiCad 11 no longer has it)", "pcb")
     try:
-        r = subprocess.run([str(py), "-c", "import pcbnew, sys; print(pcbnew.Version()); print(sys.version.split()[0])"],
+        r = subprocess.run([str(py), "-c", programs.NO_CWD + "import pcbnew; print(pcbnew.Version()); print(sys.version.split()[0])"],
                            capture_output=True, text=True, timeout=90, creationflags=_NO_WINDOW,
                            env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")})
         if r.returncode == 0:
@@ -413,8 +413,7 @@ def check_freerouting() -> Check:
 
 
 def check_uv() -> Check:
-    import shutil
-    w = shutil.which("uv")
+    w = programs.which("uv")
     if w:
         return Check("uv", "uv (updates)", "ok", w, group="optional")
     return Check("uv", "uv (updates)", "skip", "not on PATH — only needed for `uv tool upgrade kichow`",

@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import SERVER_NAME, __version__
+from .. import SERVER_NAME, __version__, programs
 from . import jsonc
 
 IS_WIN = sys.platform == "win32"
@@ -82,7 +82,7 @@ def copper_home() -> Path:
 def _which(name: str) -> str | None:
     if override_home():
         return None          # sandboxed: never detect or call real CLIs
-    return shutil.which(name)
+    return programs.which(name)
 
 
 # ── launch spec ───────────────────────────────────────────────────────────
@@ -118,24 +118,29 @@ def _installed_in_site_packages() -> bool:
     return "site-packages" in p or "dist-packages" in p
 
 
+def _boot(first: str = "") -> str:
+    """The code that starts the server. ``python -m copper_kicad`` would load modules of the project folder."""
+    return programs.NO_CWD + first + "from copper_kicad.cli import main; sys.exit(main(['serve']))"
+
+
 def server_spec(launcher: str | None = None) -> ServerSpec:
     """How a client should start KiChow, using absolute paths.
 
     Order: explicit ``launcher`` / ``COPPER_LAUNCHER`` → the ``kichow`` entry
-    point next to the running interpreter (pip/uv-tool installs) → ``python -m
-    copper_kicad`` with PYTHONPATH when running from a source checkout.
+    point next to the running interpreter (pip/uv-tool installs) → ``python -c``
+    that starts the package (also from a source checkout).
     """
     launcher = launcher or os.environ.get("COPPER_LAUNCHER")
     if launcher:
         lp = Path(launcher)
         if lp.suffix.lower() == ".py" or lp.name.lower().startswith("python"):
-            return ServerSpec(str(lp.resolve()), ["-m", "copper_kicad", "serve"])
+            return ServerSpec(str(lp.resolve()), ["-c", _boot()])
         return ServerSpec(str(lp.resolve()) if lp.exists() else launcher, ["serve"])
     exe = Path(sys.executable)
     if _ephemeral(str(_package_dir())):
         # `uvx kichow setup` runs from uv's cache; registering that path would
         # break on the next `uv cache clean`. Register uvx itself (absolute path).
-        uvx = shutil.which("uvx") or shutil.which("uv")
+        uvx = programs.which("uvx") or programs.which("uv")
         if uvx:
             if Path(uvx).stem.lower() == "uvx":
                 return ServerSpec(str(Path(uvx).resolve()), ["--from", UVX_FROM, "kichow", "serve"])
@@ -145,13 +150,10 @@ def server_spec(launcher: str | None = None) -> ServerSpec:
                      exe.parent / "Scripts" / "kichow.exe"):
             if cand.exists():
                 return ServerSpec(str(cand), ["serve"])
-        return ServerSpec(str(exe), ["-m", "copper_kicad", "serve"])
+        return ServerSpec(str(exe), ["-c", _boot()])
     # Source checkout: bootstrap sys.path explicitly. (PYTHONPATH is not enough:
     # KiCad's bundled python.exe, a common dev interpreter, ignores it.)
-    src = str(_package_dir().parent)
-    boot = (f"import sys; sys.path.insert(0, {src!r}); "
-            "from copper_kicad.cli import main; sys.exit(main(['serve']))")
-    return ServerSpec(str(exe), ["-c", boot])
+    return ServerSpec(str(exe), ["-c", _boot(f"sys.path.insert(0, {str(_package_dir().parent)!r}); ")])
 
 
 # ── clients ───────────────────────────────────────────────────────────────
@@ -745,7 +747,7 @@ def _claude_cli(args: list[str], timeout=60) -> subprocess.CompletedProcess | No
         return None
     cmd = [exe, *args]
     if IS_WIN and exe.lower().endswith((".cmd", ".bat")):
-        cmd = ["cmd", "/c", *cmd]
+        cmd = [programs.system("cmd"), "/c", *cmd]
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                               creationflags=_NO_WINDOW, encoding="utf-8", errors="replace")
@@ -1013,7 +1015,7 @@ def inspect_entry(entry: dict | None) -> tuple[str, str]:
     if p.is_absolute():
         if not p.exists():
             return "fail", f"command does not exist: {cmd}"
-    elif not shutil.which(cmd):
+    elif not programs.which(cmd):
         return "warn", f"'{cmd}' is not on PATH (GUI apps may not find it) — re-run `kichow install`"
     joined = " ".join(map(str, args))
     m = re.search(r"sys\.path\.insert\(0, (['\"])(.+?)\1\)", joined)

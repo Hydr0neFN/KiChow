@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -28,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .. import programs
 from . import load_links, now, redact, save_links, store as storemod
 
 IS_WIN = sys.platform == "win32"
@@ -57,7 +57,7 @@ def gh_path() -> str | None:
         return explicit if os.path.exists(explicit) else None
     if os.environ.get("COPPER_CONFIG_HOME_OVERRIDE"):
         return None
-    return shutil.which("gh")
+    return programs.which("gh")
 
 
 def _gh(args: list[str], timeout: float = 20, interactive: bool = False) -> subprocess.CompletedProcess | None:
@@ -66,7 +66,7 @@ def _gh(args: list[str], timeout: float = 20, interactive: bool = False) -> subp
         return None
     cmd = [exe, *args]
     if IS_WIN and exe.lower().endswith((".cmd", ".bat")):
-        cmd = ["cmd", "/c", *cmd]
+        cmd = [programs.system("cmd"), "/c", *cmd]
     env = dict(os.environ, GH_PROMPT_DISABLED="1", NO_COLOR="1") if not interactive else None
     try:
         if interactive:

@@ -51,9 +51,12 @@ function candidates(platform, env, io) {
         add(pathMod.join(kicad, v, 'bin', 'python.exe'), `KiCad ${v}`);
       }
     }
-    add('py', 'py launcher', ['-3'], false);
-    add('python', 'PATH', [], false);
-    add('python3', 'PATH', [], false);
+    // full paths: for a bare name Windows looks in the current folder first, and that is the user's project
+    const onPath = (name) => (env.PATH || env.Path || '').split(';').map((d) => d.replace(/"/g, ''))
+      .filter((d) => /^([a-z]:[\\/]|\\\\)/i.test(d)).map((d) => pathMod.join(d, `${name}.exe`)).find(io.exists);
+    add(onPath('py'), 'py launcher', ['-3']);
+    add(onPath('python'), 'PATH');
+    add(onPath('python3'), 'PATH');
   } else if (platform === 'darwin') {
     const fw = (app) => pathMod.join(app, 'Contents', 'Frameworks', 'Python.framework', 'Versions', 'Current', 'bin', 'python3');
     if (cli) {
@@ -79,8 +82,10 @@ function candidates(platform, env, io) {
   return out;
 }
 
+// `python -c` looks for modules in the current folder first, and a project can hold a json.py
+const NO_CWD = 'import sys; sys.path[:] = [p for p in sys.path if p]; ';
 const PROBE = [
-  'import sys, json, importlib.util as u',
+  NO_CWD + 'import json, importlib.util as u',
   'print(json.dumps({"v": list(sys.version_info[:2]), "exe": sys.executable,',
   ' "pil": u.find_spec("PIL") is not None, "pcbnew": u.find_spec("pcbnew") is not None}))',
 ].join('\n');
@@ -108,4 +113,4 @@ function choose(platform, cands, probe) {
   return { pick: firstOk, tried };
 }
 
-module.exports = { candidates, choose, versionOk, versionKey, PROBE, MIN };
+module.exports = { candidates, choose, versionOk, versionKey, NO_CWD, PROBE, MIN };

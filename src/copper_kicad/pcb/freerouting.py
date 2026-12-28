@@ -34,6 +34,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from .. import programs
 from ..mcp.registry import ToolError
 
 # 2.2.3 is the release other projects report as deterministic/stable for CLI use
@@ -186,7 +187,7 @@ def find_java() -> Path | None:
         j = _find_java_in(jre) if jre.is_dir() else None
         if j:
             return j
-    w = shutil.which("java")
+    w = programs.which("java")
     if w and _java_version(w) >= JAVA_MAJOR:
         return Path(w)
     return None

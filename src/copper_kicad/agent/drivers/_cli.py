@@ -35,13 +35,13 @@ import os
 import queue
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
+from ... import programs
 from .base import DriverError
 
 IS_WIN = sys.platform == "win32"
@@ -71,10 +71,10 @@ def find(account: dict | None, names: tuple) -> list[str] | None:
     """The CLI's argv prefix, or None when it is not installed. Never runs the program."""
     argv = split_command((account or {}).get("command") or "")
     if argv:
-        exe = argv[0] if os.path.exists(argv[0]) else shutil.which(argv[0])
+        exe = argv[0] if os.path.isabs(argv[0]) and os.path.exists(argv[0]) else programs.which(argv[0])
         return [exe] + argv[1:] if exe else None
     for n in names:
-        exe = shutil.which(n)
+        exe = programs.which(n)
         if exe:
             return [exe]
     return None
@@ -198,7 +198,7 @@ class Child:
             return
         try:
             if IS_WIN:                              # the shim's cmd.exe, node and our bridge: the whole tree
-                subprocess.run(["taskkill", "/PID", str(self.p.pid), "/T", "/F"], capture_output=True, timeout=10,
+                subprocess.run([programs.system("taskkill"), "/PID", str(self.p.pid), "/T", "/F"], capture_output=True, timeout=10,
                                creationflags=subprocess.CREATE_NO_WINDOW)
             else:
                 import signal

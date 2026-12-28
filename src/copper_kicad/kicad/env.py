@@ -22,7 +22,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import sexpr
+from .. import programs, sexpr
 from ..mcp.registry import ToolError
 from . import compat
 
@@ -127,11 +127,11 @@ def _candidates() -> list[Install]:
             if cli.exists():
                 out.append(_mk(d.parent.name, d, cli))
     else:
-        for cli in [shutil.which("kicad-cli"), "/usr/bin/kicad-cli", "/usr/local/bin/kicad-cli",
+        for cli in [programs.which("kicad-cli"), "/usr/bin/kicad-cli", "/usr/local/bin/kicad-cli",
                     "/usr/bin/kicad-cli-nightly"]:
             if cli and Path(cli).exists():
                 out.append(_mk("system", Path(cli).parent.parent, Path(cli)))
-        fp = shutil.which("flatpak")
+        fp = programs.which("flatpak")
         if fp:
             try:
                 r = subprocess.run([fp, "info", "org.kicad.KiCad"], capture_output=True, text=True, timeout=10)
@@ -139,7 +139,7 @@ def _candidates() -> list[Install]:
                     out.append(Install("flatpak", Path("/var/lib/flatpak/app/org.kicad.KiCad"), None, None, None))
             except Exception:  # noqa: BLE001
                 pass
-    w = shutil.which("kicad-cli")
+    w = programs.which("kicad-cli")
     if w and not any(i.cli and Path(w).resolve() == i.cli.resolve() for i in out):
         out.append(_mk("path", Path(w).parent.parent, Path(w)))
     return out
@@ -174,8 +174,7 @@ def _mk(ver: str, root: Path, cli: Path) -> Install:
 @functools.lru_cache(maxsize=16)
 def _has_pcbnew(py: Path) -> bool:
     """Whether this python can find pcbnew. It does not load it, so the question takes a few hundredths of a second."""
-    ask = ("import sys; sys.path[:] = [p for p in sys.path if p]; import importlib.util as u; "
-           "sys.exit(u.find_spec('pcbnew') is None)")
+    ask = programs.NO_CWD + "import importlib.util as u; sys.exit(u.find_spec('pcbnew') is None)"
     try:
         return subprocess.run([str(py), "-c", ask], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
                               env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}).returncode == 0
@@ -187,7 +186,7 @@ def _linux_python(root: Path) -> Path | None:
     """The python3 that has pcbnew. The first one on PATH is not enough: in a virtual environment, and always
     under uvx, that is the python of the environment, which does not see the packages of the system.
     None has it: the first one on PATH, because a PYTHONPATH that the question ignores can still lead it to pcbnew."""
-    first = shutil.which("python3")
+    first = programs.which("python3")
     found = [p for p in dict.fromkeys([root / "bin" / "python3", *([Path(first)] if first else []), Path("/usr/bin/python3")])
              if p.exists()]
     return next((p for p in found if _has_pcbnew(p)), Path(first) if first else next(iter(found), None))

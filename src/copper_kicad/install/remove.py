@@ -23,6 +23,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from .. import programs
 from ..kicad import env
 from . import clients, kicad_import as K, kicad_setup, linkcli, onboard
 from .linkcli import delete, is_link, link_targets
@@ -162,7 +163,7 @@ def _stop(how: str) -> list[int]:
         for pid in _running(how):
             try:
                 if clients.IS_WIN:              # no /T: a browser that KiChow opened can be its child
-                    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=15,
+                    subprocess.run([programs.system("taskkill"), "/F", "/PID", str(pid)], capture_output=True, timeout=15,
                                    creationflags=0x08000000)
                 else:
                     os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
@@ -532,7 +533,7 @@ def _files(do: bool, out: _Report):
 # ── the program ────────────────────────────────────────────────────────
 def _find(name: str) -> str:
     local = Path.home() / ".local" / "bin" / (name + (".exe" if clients.IS_WIN else ""))
-    return shutil.which(name) or (str(local) if local.is_file() else "")
+    return programs.which(name) or (str(local) if local.is_file() else "")
 
 
 def program(prefix=None, module=None, which=_find, runner=subprocess.run) -> dict:
@@ -588,7 +589,7 @@ def remove_program(info: dict, out: dict, runner=subprocess.run, spawn=subproces
         quoted = ["& " + " ".join("'" + a.replace("'", "''") + "'" for a in [tool, *c[1:]]) for c in commands]
         script = "; ".join([f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue", "Start-Sleep 2", *quoted])
         try:
-            spawn(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], stdin=subprocess.DEVNULL,
+            spawn([programs.system("powershell"), "-NoProfile", "-NonInteractive", "-Command", script], stdin=subprocess.DEVNULL,
                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=tempfile.gettempdir(),
                   creationflags=0x08000000 | 0x00000200)     # no window, own process group
         except OSError:

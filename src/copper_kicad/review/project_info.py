@@ -16,7 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .. import __version__, sexpr
+from .. import __version__, programs, sexpr
 from .. import project as P
 from ..kicad import env
 from ..mcp.registry import ToolError
@@ -40,7 +40,7 @@ def pcbnew_ok() -> dict:
     key = str(py)
     if key not in _PCBNEW_OK:
         try:
-            r = subprocess.run([str(py), "-c", "import pcbnew,sys;sys.stdout.write(pcbnew.Version())"],
+            r = subprocess.run([str(py), "-c", programs.NO_CWD + "import pcbnew; sys.stdout.write(pcbnew.Version())"],
                                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                                creationflags=env._NO_WINDOW)
             _PCBNEW_OK[key] = {"ok": r.returncode == 0, "python": key, "version": (r.stdout or "").strip()[-20:] or None}

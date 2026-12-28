@@ -268,7 +268,7 @@ def test_explicit_client_creates_config_and_bom_preserved():
         assert raw.startswith(b"\xef\xbb\xbf")
         assert "kichow" in jsonc.loads(raw[3:].decode())["mcpServers"]
         ws = sb.home / ".codeium/windsurf/mcp_config.json"
-        assert json.loads(ws.read_text())["mcpServers"]["kichow"]["args"][-1] == "serve"
+        assert json.loads(ws.read_text())["mcpServers"]["kichow"]["args"] == ["-c", clients._boot()]
 
 
 def test_invalid_config_is_not_clobbered():
@@ -301,7 +301,7 @@ def test_server_spec_variants():
                            env={**os.environ, **spec.env})
         assert '"id": 7' in r.stdout, r.stdout + r.stderr
         os.environ["COPPER_LAUNCHER"] = sys.executable
-        assert clients.server_spec().args == ["-m", "copper_kicad", "serve"]
+        assert clients.server_spec().args == ["-c", clients._boot()]
     finally:
         os.environ.pop("COPPER_LAUNCHER", None)
         if old:

@@ -1331,10 +1331,10 @@ def test_freerouting_falls_back_to_the_shared_tools_folder():
     jar = shared / f"freerouting-{fr.FREEROUTING_VERSION}.jar"
     jar.write_bytes(b"0" * 1_100_000)
     saved = {k: os.environ.pop(k, None) for k in ("COPPER_HOME", "COPPER_JAVA", "COPPER_FREEROUTING_JAR")}
-    real_shared, real_which = fr.shared_tools, fr.shutil.which
+    real_shared, real_which = fr.shared_tools, fr.programs.which
     os.environ["COPPER_HOME"] = str(home)
     fr.shared_tools = lambda: [_TMP / "no tools here", shared]
-    fr.shutil.which = lambda name: None
+    fr.programs.which = lambda name: None
     try:
         assert fr.tools_dir() == home / "tools"
         assert fr.jar_path() == jar and fr.find_java() == java, (fr.jar_path(), fr.find_java())
@@ -1347,7 +1347,7 @@ def test_freerouting_falls_back_to_the_shared_tools_folder():
         jar.unlink()                                                    # nothing anywhere: the COPPER_HOME path
         assert fr.jar_path() == own
     finally:
-        fr.shared_tools, fr.shutil.which = real_shared, real_which
+        fr.shared_tools, fr.programs.which = real_shared, real_which
         for k, v in saved.items():
             os.environ.pop(k, None)
             if v is not None:

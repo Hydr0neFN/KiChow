@@ -29,10 +29,11 @@ import json
 import os
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from .. import programs
 
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
@@ -264,7 +265,7 @@ class SecretTool(SecretStore):
     def available(self):
         if IS_WIN or IS_MAC:
             return False, "not Linux"
-        if not shutil.which("secret-tool"):
+        if not programs.which("secret-tool"):
             return False, "secret-tool is not installed (package libsecret-tools)"
         if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
             return False, "no D-Bus session (headless login); a keyring cannot be reached"

@@ -5,6 +5,15 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.4] - not released
+
+### Security
+
+- KiChow no longer runs a program or a Python module of the project folder. An AI app starts KiChow in that folder, and a
+  downloaded project could hold a `gh.bat`, `java.bat`, `kicad-cli.bat` or `tasklist.exe` (Windows looks in the current folder
+  before the PATH) or a `json.py` or `pcbnew.py` (Windows, macOS and Linux). This includes the npm launcher.
+  After the update, run `kichow link` once when the entry of KiChow in your AI app starts with `python -m copper_kicad`.
+
 ## [KiChow 1.2.3] - 2026-12-27
 
 ### Added

@@ -17,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .. import programs
 from ..kicad import env
 
 IS_WIN = sys.platform == "win32"
@@ -112,7 +113,7 @@ def running_kicad() -> list[str]:
                 if name.endswith(".exe") and name[:-4] in KICAD_PROCS:
                     found.add(name[:-4])
         elif IS_WIN:
-            out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=15,
+            out = subprocess.run([programs.system("tasklist"), "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=15,
                                  creationflags=0x08000000).stdout
             for line in out.splitlines():
                 name = line.split(",")[0].strip('"').lower()
