@@ -288,6 +288,8 @@ def _next(d: dict) -> str:
     if "drc" in d and not dr.get("skipped"):
         if d.get("_empty_board"):
             return "the board has no footprints yet — pcb_sync() to bring the schematic's parts onto it"
+        if dr.get("warnings"):
+            return f"Review {dr['warnings']} DRC warning(s) before fab_export()"
         return "clean — fab_export() when you're ready to order"
     return ""
 

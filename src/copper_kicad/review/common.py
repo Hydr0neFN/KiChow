@@ -48,6 +48,7 @@ _RE_SYM = re.compile(r"^Symbol\s+(?P<ref>\S+)(?:\s+\[(?P<value>[^\]]*)\])?")
 _RE_LABEL = re.compile(r"^(?P<kind>(?:Global|Hierarchical|Local)?\s*Label|Power symbol|Directive Label|Net class flag)\s+'(?P<net>[^']*)'", re.I)
 _RE_PAD = re.compile(r"^(?:(?P<kind>PTH|NPTH|SMD|Connector|Castellated|Aperture)\s+)?[Pp]ad\s+(?P<pad>\S*)\s*(?:\[(?P<net>[^\]]*)\]\s*)?of\s+(?P<ref>\S+)(?:\s+on\s+(?P<layer>[^,]+))?")
 _RE_FP = re.compile(r"^Footprint\s+(?P<ref>\S+)")
+_RE_FP_GFX = re.compile(r"^(?:Segment|Arc|Circle|Rectangle|Polygon)\s+of\s+(?P<ref>\S+)\s+on\s+(?P<layer>[^,]+)", re.I)
 # DRC also writes "Track (arc) [NET] on F.Cu, …" and "Zone 'name' [NET] on L10, priority 16"
 _RE_TRACK = re.compile(r"^(?P<kind>Track|Via|Blind via|Buried via|Micro via|Blind/buried via|Microvia|Arc|Zone|Filled zone|Rule area)"
                        r"(?:\s*\(arc\))?(?:\s*'[^']*')?\s*(?:\[(?P<net>[^\]]*)\])?(?:\s+on\s+(?P<layer>[^,]+))?", re.I)
@@ -99,6 +100,10 @@ def parse_item(desc: str) -> dict:
     m = _RE_FP.match(d)
     if m:
         out.update(kind="footprint", ref=m.group("ref"))
+        return out
+    m = _RE_FP_GFX.match(d)
+    if m:
+        out.update(kind="graphic", ref=m.group("ref"), layer=m.group("layer").strip())
         return out
     m = _RE_TRACK.match(d)
     if m:

@@ -1637,5 +1637,126 @@ def test_unconnected_duplicate_pad_labels():
     assert msg in entries2[0]["fixes"], entries2[0]
 
 
+def test_silk_edge_clearance_item_ref_and_pos():
+    from copper_kicad.review import common as CM, verify as V
+    for shape in ("Segment", "Arc", "Circle", "Rectangle", "Polygon"):
+        it = CM.parse_item(f"{shape} of J1 on F.Silkscreen")
+        assert it["kind"] == "graphic" and it["ref"] == "J1" and it["layer"] == "F.Silkscreen", it
+    edge = CM.parse_item("Segment on Edge.Cuts")
+    assert edge["kind"] == "graphic" and "ref" not in edge, edge
+
+    dst = _TMP / "silk-edge"
+    dst.mkdir(parents=True, exist_ok=True)
+    pr = P.Project(dst, "silk_edge")
+    pr.pcb.write_text("(kicad_pcb (version 20240108))\n", encoding="utf-8")
+    orig_run_json = V._run_json
+    try:
+        V._run_json = lambda *a, **k: {
+            "coordinate_units": "mm",
+            "violations": [{
+                "type": "silk_edge_clearance",
+                "severity": "warning",
+                "description": "Silkscreen clipped by board edge",
+                "items": [
+                    {"description": "Segment on Edge.Cuts", "pos": {"x": 100.0, "y": 100.0}, "uuid": "e1"},
+                    {"description": "Segment of J1 on F.Silkscreen", "pos": {"x": 115.3, "y": 101.7}, "uuid": "s1"},
+                ],
+            }],
+            "unconnected_items": [],
+            "schematic_parity": [],
+        }
+        d = V.run_drc(pr, parity=False)
+        f = d["violations"][0]
+        assert f["at"] == [115.3, 101.7], f
+        assert f["message"].endswith("— J1"), f
+    finally:
+        V._run_json = orig_run_json
+
+
+def test_hole_clearance_same_footprint_fix():
+    from copper_kicad.review import common as CM, verify as V
+    p1 = CM.parse_item("PTH pad 1 [VBUS] of J1")
+    h1 = CM.parse_item("NPTH pad  of J1")
+    h2 = CM.parse_item("NPTH pad  of J2")
+    no_ref = {"kind": "pad", "description": "NPTH pad"}
+    expect = "Both items belong to J1; moving J1 cannot fix this. Replace or correct its footprint."
+    assert V._drc_fix("hole_clearance", [p1, h1], "Hole clearance violation") == expect
+    fx_miss = V._drc_fix("hole_clearance", [p1, no_ref], "Hole clearance violation")
+    assert "Both items belong to" not in fx_miss and "no track is involved" in fx_miss, fx_miss
+    fx_diff = V._drc_fix("hole_clearance", [p1, h2], "Hole clearance violation")
+    assert "Both items belong to" not in fx_diff and "move one part away" in fx_diff, fx_diff
+    fx_one = V._drc_fix("hole_clearance", [p1], "Hole clearance violation")
+    assert "Both items belong to" not in fx_one, fx_one
+    fx_short = V._drc_fix("shorting_items", [p1, h1], "Items shorting")
+    assert fx_short.startswith(expect) and "SHORT" in fx_short, fx_short
+
+
+def test_verify_next_with_drc_warnings():
+    from copper_kicad.tools import verify_tools as VT
+    assert VT._next({"drc": {"errors": 0, "unconnected": 0, "parity": 0, "warnings": 16}}) == \
+        "Review 16 DRC warning(s) before fab_export()"
+    assert VT._next({"drc": {"errors": 0, "unconnected": 0, "parity": 0, "warnings": 0}}) == \
+        "clean — fab_export() when you're ready to order"
+    assert "DRC errors" in VT._next({"drc": {"errors": 1, "unconnected": 0, "parity": 0, "warnings": 16,
+                                             "findings": [{"severity": "error", "type": "clearance", "fix": "x"}]}})
+    assert VT._next({"drc": {"errors": 0, "unconnected": 2, "parity": 0, "warnings": 16,
+                             "unrouted_nets": ["GND"]}}).startswith("pcb_route()")
+    # Real run via verify() with warning-only custom width rule (0.28 mm vs 0.25 mm) and zero-warning baseline
+    dst = _TMP / "layers4-p4"
+    shutil.copytree(_share() / "demos" / "pic_programmer", dst)
+    pr = P.Project(dst, "pic_programmer")
+    orig_run_drc = verify.run_drc
+    try:
+        for refill in (False, True):
+            verify.run_drc = lambda _p, refill=True, parity=True, _rf=refill: {
+                "errors": 0, "warnings": 16, "unconnected": 0, "parity": 0, "excluded": 0,
+                "new": 0, "fixed": 0, "by_type": {"warning:track_width": 16}, "unrouted_nets": [],
+                "findings": [{"severity": "warning", "type": "track_width", "message": "Track width",
+                              "items": [], "at": [10, 10], "fix": "Widen", "section": "violations"}],
+                "violations": [], "unconnected_items": [], "schematic_parity": [],
+                "fixed_findings": [], "report": "", "refill": _rf,
+            }
+            out = VT.verify(what=["drc"], project=str(pr.dir), refill=refill)
+            assert out.data["next"] == "Review 16 DRC warning(s) before fab_export()", (refill, out.data["next"])
+
+            verify.run_drc = lambda _p, refill=True, parity=True, _rf=refill: {
+                "errors": 0, "warnings": 0, "unconnected": 0, "parity": 0, "excluded": 0,
+                "new": 0, "fixed": 0, "by_type": {}, "unrouted_nets": [],
+                "findings": [], "violations": [], "unconnected_items": [], "schematic_parity": [],
+                "fixed_findings": [], "report": "", "refill": _rf,
+            }
+            out = VT.verify(what=["drc"], project=str(pr.dir), refill=refill)
+            assert out.data["next"] == "clean — fab_export() when you're ready to order", (refill, out.data["next"])
+    finally:
+        verify.run_drc = orig_run_drc
+
+
+def test_track_width_fix_does_not_quote_fab_min():
+    from copper_kicad.review import common as CM, verify as V
+    tr = CM.parse_item("Track [+3V3] on F.Cu, length 5 mm")
+    fab = {"who": "JLC", "preset": "jlc", "min_track": 0.127, "via": (0.6, 0.3),
+           "pth_annular": 0.18, "hole_to_hole": 0.5, "edge_clearance": 0.3, "min_text_thickness": 0.15}
+    for kind in ("track_width", "connection_width"):
+        fx = V._drc_fix(kind, [tr], "Track width (min 0.2800 mm; actual 0.2500 mm)", fab)
+        assert "0.127" not in fx and "Widen the offending copper" in fx and "minimum stated in this DRC finding" in fx, fx
+    fx_nonet = V._drc_fix("track_width", [], "Track width (min 0.2800 mm; actual 0.2500 mm)", fab)
+    assert fx_nonet == "Widen the offending copper to the minimum stated in this DRC finding.", fx_nonet
+
+
+def test_net_conflict_kicad7_unconnected_rename_hint():
+    from copper_kicad.review import verify as V
+    expect = "KiCad 8+ naming; pcb_sync() renames, no wiring change"
+    d1 = "Net conflict between board and schematic (board: 'unconnected-(U1-LV)', schematic: 'unconnected-(U1-LV-Pad6)')"
+    assert V._drc_fix("net_conflict", [], d1) == expect
+    d2 = "Net conflict (board: 'unconnected-(U1-LV-Pad6)', schematic: 'unconnected-(U1-LV)')"
+    assert V._drc_fix("net_conflict", [], d2) == expect
+    items = [{"kind": "pad", "net": "unconnected-(U1-LV)"}, {"kind": "pad", "net": "unconnected-(U1-LV-Pad6)"}]
+    assert V._drc_fix("net_conflict", items, "") == expect
+    d3 = "Net conflict (board: 'unconnected-(U1-A)', schematic: 'unconnected-(U1-B)')"
+    assert V._drc_fix("net_conflict", [], d3).startswith("board and schematic disagree — pcb_sync()")
+    d4 = "Net conflict (board: 'VCC', schematic: 'GND')"
+    assert V._drc_fix("net_conflict", [], d4).startswith("board and schematic disagree — pcb_sync()")
+
+
 if __name__ == "__main__":
     sys.exit(1 if _run_all() else 0)

@@ -435,6 +435,12 @@ def spec_matches(r: dict, spec: dict) -> int:
             score = max(score, 1)
         elif tol > spec["tolerance"] + 1e-9:
             return 9
+    if spec.get("load_pF") is not None and rk == "crystal":
+        cl = typed.get("load_pF")
+        if cl is None:
+            score = max(score, 1)
+        elif not C.close(cl, spec["load_pF"], 0.01):
+            return 9
     if spec.get("dielectric"):
         d = (typed.get("diel") or "").upper()
         if not d:
