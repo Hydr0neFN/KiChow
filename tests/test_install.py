@@ -341,6 +341,19 @@ def test_verify_entry_reports_the_failing_stage():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def test_verify_entry_starts_in_the_home_folder():
+    from unittest import mock
+    seen = {}
+
+    def fake(cmd, **kw):
+        seen.update(kw)
+        raise OSError("stop")
+
+    with mock.patch.object(apps.subprocess, "Popen", side_effect=fake):
+        r = apps.verify_entry({"command": "npx", "args": ["-y", "kichow"]})
+    assert r["stage"] == "spawn" and seen["cwd"] == Path.home(), (r, seen.get("cwd"))    # npx runs a kichow of the current folder
+
+
 def test_link_apps_connect_verify_status_unlink():
     with Sandbox() as sb:
         st = {a["id"]: a for a in apps.status()}

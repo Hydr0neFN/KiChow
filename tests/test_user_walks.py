@@ -1,7 +1,8 @@
-"""Targeted regression tests for user test batch k4."""
+"""Regression tests for faults that user walks through the tools found."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -14,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-test-home-"))
 
 from copper_kicad import localweb, project as P, sexpr
 from copper_kicad.focus import canvas as canvas_mod
