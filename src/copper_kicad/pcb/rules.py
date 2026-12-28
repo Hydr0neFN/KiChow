@@ -7,10 +7,32 @@ edit that JSON directly (pcbnew workers save boards with settings skipped).
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
 from .. import project as projmod
+from ..mcp.registry import ToolError
+
+
+def _require_finite_mm(value, name: str, *, allow_zero: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ToolError(f"{name} must be a finite number ({'>= 0' if allow_zero else '> 0'}, mm)", code="BAD_ARGUMENT")
+    v = float(value)
+    if (allow_zero and v < 0) or (not allow_zero and v <= 0):
+        raise ToolError(f"{name} must be a finite number {'>= 0' if allow_zero else '> 0'} (mm)", code="BAD_ARGUMENT")
+    return v
+
+
+def _require_via_mm(via, name: str = "via") -> tuple[float, float]:
+    if not isinstance(via, (list, tuple)) or len(via) != 2:
+        raise ToolError(f"{name} must be [diameter, drill] in mm (0 < drill < diameter)", code="BAD_ARGUMENT")
+    diam = _require_finite_mm(via[0], f"{name}[0] (diameter)")
+    drill = _require_finite_mm(via[1], f"{name}[1] (drill)")
+    if drill >= diam:
+        raise ToolError(f"{name} must satisfy 0 < drill < diameter (mm), got diameter={diam}, drill={drill}",
+                        code="BAD_ARGUMENT")
+    return (diam, drill)
 
 # Design-rule presets. The fab-specific ones are DATA: every fab profile (review/fab_profiles.py,
 # data/fabs/*.json, plus the user's own in $COPPER_HOME/fabs and <project>/.copper/fabs) contributes
@@ -172,6 +194,16 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
                    write: bool = True, while_open: str = "refuse", staged: dict | None = None) -> dict:
     """Edit only the Default / Power net classes and the Power patterns. Anything not passed keeps
     the value already in the project (a template's 0.15 mm Default or 0.5 mm Power survives)."""
+    if default_track is not None:
+        default_track = _require_finite_mm(default_track, "default_track")
+    if power_track is not None:
+        power_track = _require_finite_mm(power_track, "power_track")
+    if default_clearance is not None:
+        default_clearance = _require_finite_mm(default_clearance, "default_clearance", allow_zero=True)
+    if via is not None:
+        via = _require_via_mm(via, "via")
+    if power_via is not None:
+        power_via = _require_via_mm(power_via, "power_via")
     p = preset_rules(preset, pr) if preset else None
     pro = pro if pro is not None else load_pro(pr)
     ns = pro.setdefault("net_settings", {})

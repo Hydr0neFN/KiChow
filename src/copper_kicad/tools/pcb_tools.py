@@ -364,9 +364,28 @@ def pcb_sync(project=None, remove_extra=False, update_footprints=True, while_ope
                          "message": f"on the board but not in the schematic: {', '.join(rep['extra'])}",
                          "fix": "pcb_sync(remove_extra=true)"})
     if rep.get("added"):
+        added_refs = [a["ref"] for a in rep["added"]]
+        place_fix = (f"pcb_place(auto=true, refs={added_refs})"
+                     if (rep.get("tracks") or rep.get("vias")) else "pcb_place(auto=true)")
+        fix = (place_fix if rep.get("has_outline") else
+               f"pcb_setup(width=..., height=...) if there is no outline yet, then {place_fix}")
         findings.append({"severity": "info", "code": "NEW_PARTS_UNPLACED",
                          "message": f"{len(rep['added'])} new footprints were put beside the board",
-                         "fix": "pcb_setup(width=..., height=...) if there is no outline yet, then pcb_place(auto=true)"})
+                         "fix": fix})
+    has_shorts = (any(t.get("type") == "shorting_items" for t in d.get("top", []))
+                  or any(k.endswith("shorting_items") and v for k, v in (d.get("by_type") or {}).items()))
+    if not eco and rep.get("net_changes") and has_shorts:
+        eco_hint = ("Restore the before-pcb-sync checkpoint, run `pcb_sync(eco=true)`, then route `eco.open`; "
+                    "or delete the stale copper named in the short findings before routing.")
+        replaced_unrouted = False
+        for item in findings:
+            if item.get("code") == "UNROUTED":
+                item["fix"] = eco_hint
+                replaced_unrouted = True
+        if not replaced_unrouted:
+            findings.append({"severity": "warning", "code": "PAD_NETS_CHANGED_SHORT",
+                             "message": f"{rep['net_changes']} pad net assignment(s) changed and DRC found shorting items",
+                             "fix": eco_hint})
     changed = ([f"created {pr.pcb.name}"] if create else []) + \
         [f"added {a['ref']} ({a['footprint']})" for a in rep["added"]] + \
         [f"updated {u['ref']}: {', '.join(u['changes'])}" for u in rep["updated"]] + \
@@ -513,6 +532,22 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     pr = projmod.resolve(project)
     if not pr.pcb.exists():
         raise ToolError("no board yet", code="NO_BOARD", fix="pcb_sync() first — it creates the board from the schematic")
+    if width is not None:
+        width = rules_mod._require_finite_mm(width, "width")
+    if height is not None:
+        height = rules_mod._require_finite_mm(height, "height")
+    if radius is not None:
+        radius = rules_mod._require_finite_mm(radius, "radius", allow_zero=True)
+    if default_track is not None:
+        default_track = rules_mod._require_finite_mm(default_track, "default_track")
+    if power_track is not None:
+        power_track = rules_mod._require_finite_mm(power_track, "power_track")
+    if silk_text is not None:
+        silk_text = rules_mod._require_finite_mm(silk_text, "silk_text")
+    if via is not None:
+        via = list(rules_mod._require_via_mm(via, "via"))
+    if holes and holes != "none":
+        hole_inset = rules_mod._require_finite_mm(hole_inset, "hole_inset")
     imp = size_fail = None
     if outline_file or auto_size or outline_dry_run:
         from ..pcb import setup_ext
@@ -807,6 +842,11 @@ def pcb_place(project=None, auto=False, moves=None, refs=None, keep=None, spacin
         raise ToolError("pass auto=true and/or moves=[...]", code="BAD_ARGUMENT")
     if not isinstance(moves or [], list) or not all(isinstance(m, dict) for m in moves or []):
         raise ToolError("moves must be a list of objects", code="BAD_ARGUMENT", fix='moves=[{"ref":"R1","x":110,"y":105}]')
+    for i, m in enumerate(moves or []):
+        for k, unit in (("x", "mm"), ("y", "mm"), ("rot", "deg")):
+            v = m.get(k)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v))):
+                raise ToolError(f"moves[{i}].{k} must be a finite number ({unit})", code="BAD_ARGUMENT")
     snap = board.read(pr, what=["geom"])
     # auto placement is computed from this snapshot before anything is written, so a part that this call
     # unlocks (a move item with unlock=true and no position of its own) must already be free in it
@@ -1070,6 +1110,20 @@ def _attach_sch_positions(pr, snap: dict):
 
 
 # ── pcb_route ─────────────────────────────────────────────────────────────
+def _silk_changed_lines(pol: dict | None) -> list[str]:
+    if not pol or pol.get("reverted"):
+        return []
+    silk_rep = pol.get("silk") or {}
+    out = []
+    if silk_rep.get("moved"):
+        out.append(f"re-seated references: {', '.join(silk_rep['moved'][:20])}")
+    if silk_rep.get("shrunk"):
+        out.append(f"shrunk references: {', '.join(silk_rep['shrunk'][:20])}")
+    if silk_rep.get("hidden"):
+        out.append(f"hidden references: {', '.join(silk_rep['hidden'][:20])}")
+    return out
+
+
 @tool("pcb_route",
       """Route the board.
 
@@ -1118,6 +1172,7 @@ two 45s, pad entries centred) and unreadable reference designators are re-seated
 call and locked items are never touched, and the polish is undone if it adds a DRC error or an unrouted connection
 (polish=false skips it). `elegance` = the 0-100 layout score with its top hints.
 mode='polish' runs the same clean-up on every unlocked track (nets=[...] limits it) without routing anything.
+With `nets`, silkscreen is left unchanged.
 
 tracks=[...] — explicit routing, one entry per connection:
   {"from":"U1.3","to":"C3.1","width":0.3,"layer":"F.Cu","style":"45"|"L"|"L2"|"direct","waypoints":[[x,y]],"via_at":[x,y]}
@@ -1156,11 +1211,11 @@ def pcb_route(project=None, mode=None, tracks=None, passes=30, timeout=600, igno
         if nets:
             names_ = {n["name"] for n in board.read(pr, what=["nets"]).get("nets", [])}
             nets = [_resolve_net(pr, n, names_) for n in nets]
-        pol = setup_ext.polish(pr, all_tracks=True, nets=nets, while_open=while_open, silk_hide="if_auto")
+        pol = setup_ext.polish(pr, all_tracks=True, nets=nets, silk=not nets, while_open=while_open, silk_hide="if_auto")
         d = pol.pop("drc")
         changed = [] if pol.get("reverted") else \
             [f"{k.replace('_', ' ')}: {v}" for k, v in pol.items() if k in ("merged", "chamfered", "pad_entries", "duplicate_vias") and v] + \
-            ([f"re-seated references: {', '.join(pol['silk']['moved'][:20])}"] if (pol.get("silk") or {}).get("moved") else [])
+            _silk_changed_lines(pol)
         findings = _findings(d)
         if pol.get("reverted"):
             findings.insert(0, {"severity": "warning", "code": "POLISH_REVERTED", "message": pol["reverted"]})
@@ -1211,7 +1266,7 @@ def pcb_route(project=None, mode=None, tracks=None, passes=30, timeout=600, igno
     d = r.pop("drc")
     if polish and not r.get("nothing_to_route") and not r.get("reverted"):
         try:
-            pol = setup_ext.polish(pr, before_uuids=uu0, drc_before=d, while_open=while_open, silk_hide="if_auto")
+            pol = setup_ext.polish(pr, before_uuids=uu0, drc_before=d, silk=not nets, while_open=while_open, silk_hide="if_auto")
             d = pol.pop("drc", d)
             r["polish"] = {k: v for k, v in pol.items() if k != "checkpoint"}
         except ToolError as e:       # the routed board stands; say why the clean-up did not run
@@ -1233,7 +1288,8 @@ def pcb_route(project=None, mode=None, tracks=None, passes=30, timeout=600, igno
                    if r.get("finish_ripup") else [])
                 + [f"opened {o['layer']} to signals" + "".join(
                     f"; {s_['net']} pour on it shrunk {s_.get('area_before_mm2')} -> {s_['area_after_mm2']} mm2"
-                    for s_ in o.get("shrunk") or []) for o in r.get("planes_opened") or []],
+                    for s_ in o.get("shrunk") or []) for o in r.get("planes_opened") or []]
+                + _silk_changed_lines(r.get("polish")),
                 verify={"drc": _drc_brief(d)}, findings=_findings(d))
     if r.get("reverted"):
         data["findings"].insert(0, {"severity": "warning", "code": "ROUTE_REVERTED", "message": r["reverted"],
@@ -1361,6 +1417,8 @@ def pcb_pour(project=None, net="GND", layers=None, clearance=0.3, min_width=0.25
                 pass   # zones may still carry a net that no pad uses any more
         ops.append({"op": "delete", "zone_nets": [net]})
     elif not fill_only:
+        clearance = rules_mod._require_finite_mm(clearance, "clearance", allow_zero=True)
+        min_width = rules_mod._require_finite_mm(min_width, "min_width", allow_zero=False)
         net = _resolve_net(pr, net)
         ops.append({"op": "zone", "net": net, "layers": layers or ["F.Cu", "B.Cu"], "clearance": clearance,
                     "min_width": min_width, "thermal_gap": thermal_gap, "thermal_spoke": thermal_spoke,

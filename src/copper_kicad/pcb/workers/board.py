@@ -1067,6 +1067,9 @@ def op_sync(b, a, ctx):
             fp.SetPosition(V(round((x + (tomm(pos.x) - bb[0])) * 2) / 2, round((y + (tomm(pos.y) - bb[1])) * 2) / 2))
             x += w + 1.0
             row_h = max(row_h, h)
+    report["has_outline"] = bool(outline_info(b))
+    report["tracks"] = sum(1 for t in b.GetTracks() if t.GetClass() != "PCB_VIA")
+    report["vias"] = sum(1 for t in b.GetTracks() if t.GetClass() == "PCB_VIA")
     ctx["modified"] = True
     ctx["needs_fill"] = True
     return report
@@ -1994,6 +1997,12 @@ def op_zone(b, a, ctx):
     for ln in layers:
         if not P.IsCopperLayer(layer_id(b, ln)):
             raise WorkerError("'%s' is not a copper layer" % ln, "BAD_LAYER", "use F.Cu, B.Cu or In1.Cu ...")
+    clearance = a.get("clearance", 0.3)
+    min_width = a.get("min_width", 0.25)
+    if isinstance(clearance, bool) or not isinstance(clearance, (int, float)) or not math.isfinite(float(clearance)) or float(clearance) < 0:
+        raise WorkerError("clearance must be a finite number >= 0 (mm)", "BAD_ARGUMENT")
+    if isinstance(min_width, bool) or not isinstance(min_width, (int, float)) or not math.isfinite(float(min_width)) or float(min_width) <= 0:
+        raise WorkerError("min_width must be a finite number > 0 (mm)", "BAD_ARGUMENT")
     # every outline is worked out (and validated) before an existing pour is deleted; region='auto' gets one hull
     # per layer: each layer's pour must reach that layer's copper of the net (bottom-side pads, B.Cu tracks ...)
     restricted = a.get("region") is not None or bool(a.get("refs"))

@@ -119,6 +119,7 @@ What the tools do with it:
 * References that are unreadable by the definition above are re-seated next to their part (0 or 90
   degrees). Readable and locked references are not moved. Only on a layout that is entirely
   KiChow's own (`placed=auto`) may a reference that fits nowhere be hidden, at most 15 % of them.
+  With `nets`, silkscreen is left unchanged.
 * `pcb_pour` turns a thermal relief that cannot form two spokes (a pad squeezed by the board edge)
   into a solid connection instead of leaving a `starved_thermal` DRC error.
 

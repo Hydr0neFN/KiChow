@@ -191,6 +191,7 @@ def project_summary(project=None):
 
 
 @tool("checkpoint", """Snapshot / list / diff / restore the project's design files (.kicad_sch, .kicad_pcb, .kicad_pro, rules, lib tables) in .copper/snapshots.
+Library tables are saved; local .kicad_sym and .kicad_mod files are not. Back those up separately.
 action: 'create' (label optional) · 'list' · 'diff' (id optional, default newest: what changed since) · 'restore' (id required;
 snapshots the current state first, refuses if the file is open in KiCad). Mutating tools snapshot by themselves before they write.
 Example: checkpoint(action='diff')""",
@@ -204,6 +205,8 @@ Example: checkpoint(action='diff')""",
           hier_labels_added / hier_labels_removed by name. A removed hierarchical label cuts the sheet off from the
           parent's sheet pin of that name, so check it was intended.
         - boards: footprints_added / removed / moved / swapped and items_delta (tracks, vias, zones, arcs).
+
+        Library tables are saved; local .kicad_sym and .kicad_mod files are not. Back those up separately.
 
         ## Examples
         checkpoint(action='create', label='before-routing')

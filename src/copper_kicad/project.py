@@ -2,12 +2,14 @@
 and checkpoints. Every tool that touches a design goes through here."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -153,6 +155,10 @@ def _resolve(project: str | None, must_exist: bool) -> Project:
             schs = sorted(p.glob("*.kicad_sch"))
             if schs:
                 return Project(p, schs[0].stem)
+            if sorted(p.glob("*.pro")) or sorted(p.glob("*.sch")):
+                raise ToolError("KiCad 5/6 project: open and save it once in KiCad 10, then open the .kicad_pro",
+                                code="LEGACY_PROJECT",
+                                fix="open the .pro in KiCad 10, save it to convert to .kicad_pro, then run project_open")
             raise ToolError(f"no .kicad_pro in {p}", code="NO_PROJECT",
                             fix="project_create(name=..., dir=...) to start one here")
         return Project(p, pros[0].stem)
@@ -340,10 +346,20 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
             compat.guard_write(p, inst)
     lk = lock_file(p) if is_open_in_kicad(p) else None
     if lk is None and p.suffix == ".kicad_sch":
-        # eeschema locks only the root sheet; a sub-sheet is open if any root next to it is
+        # eeschema locks only the root sheet; a sub-sheet is open if a locked root's sheet tree contains it
+        from .kicad import compat
+        target = os.path.normcase(os.path.realpath(str(p)))
         for cand in p.parent.glob("~*.kicad_sch.lck"):
             try:
-                if time.time() - cand.stat().st_mtime < 3 * 86400:
+                if time.time() - cand.stat().st_mtime >= 3 * 86400:
+                    continue
+                if not (cand.name.startswith("~") and cand.name.endswith(".lck")):
+                    continue
+                root_sch = cand.parent / cand.name[1:-4]
+                if not root_sch.is_file():
+                    continue
+                tree = {os.path.normcase(os.path.realpath(f)) for f in compat._sheet_tree(root_sch)}
+                if target in tree:
                     lk = cand
                     break
             except OSError:
@@ -366,6 +382,76 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
             code="FILE_OPEN_IN_KICAD",
             fix=("Save & close that editor in KiCad, then retry — or retry with while_open='revert' and use File ▸ Revert in KiCad "
                  f"afterwards. If KiCad is not running (stale lock after a crash), delete {lk}."))
+
+
+_HELD_LOCKS = threading.local()
+
+
+@contextmanager
+def project_lock(pr: Project, timeout: float = 0.0):
+    """Cross-process exclusive lock for mutating edits of a project.
+
+    Reentrant within the same thread so callers may hold the lock from pre-read
+    through save and auto-layout while inner helpers also guard themselves.
+    Raises ToolError(code='PROJECT_BUSY') if another process or thread holds it.
+    """
+    lock_path = pr.copper_dir / ".edit.lock"
+    key = os.path.normcase(os.path.realpath(str(lock_path)))
+    held = getattr(_HELD_LOCKS, "keys", None)
+    if held is None:
+        held = _HELD_LOCKS.keys = set()
+    if key in held:
+        yield
+        return
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o666)
+    acquired = False
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"0")
+            while True:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise ToolError("another edit is in progress on this project",
+                                        code="PROJECT_BUSY",
+                                        fix="Wait for the other edit, then retry") from None
+                    time.sleep(0.05)
+        else:
+            import fcntl
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                except (BlockingIOError, OSError):
+                    if time.monotonic() >= deadline:
+                        raise ToolError("another edit is in progress on this project",
+                                        code="PROJECT_BUSY",
+                                        fix="Wait for the other edit, then retry") from None
+                    time.sleep(0.05)
+        held.add(key)
+        yield
+    finally:
+        held.discard(key)
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        os.close(fd)
 
 
 def atomic_write(path: Path, text: str, base_revision: str | None = None):
@@ -523,14 +609,52 @@ def list_checkpoints(pr: Project) -> list[dict]:
     return [{"id": s.name, "files": snapshot_files(s)} for s in sorted(d.iterdir(), reverse=True)]
 
 
+def _reject_restore_path():
+    raise ToolError("Restore requires local snapshot and project files", code="BAD_PATH")
+
+
+def _check_local_restore(copper_dir: Path, snapshots: Path, src: Path, proj_dir: Path, files: list[str]) -> None:
+    if any(os.path.islink(_long(p)) for p in (copper_dir, snapshots, src)):
+        _reject_restore_path()
+    snaps_real = os.path.realpath(_long(snapshots))
+    src_real = os.path.realpath(_long(src))
+    proj_real = os.path.realpath(_long(proj_dir))
+    if os.path.commonpath([snaps_real, src_real]) != snaps_real or src_real == snaps_real:
+        _reject_restore_path()
+    for root, dirs, names in os.walk(_long(src)):
+        for name in dirs + names:
+            if os.path.islink(os.path.join(root, name)):
+                _reject_restore_path()
+    for f in files:
+        p_rel = Path(f)
+        if not f or os.path.isabs(f) or p_rel.is_absolute() or ".." in p_rel.parts:
+            _reject_restore_path()
+        cur_src = src
+        cur_dst = proj_dir
+        for part in p_rel.parts:
+            cur_src = cur_src / part
+            cur_dst = cur_dst / part
+            if os.path.islink(_long(cur_src)) or os.path.islink(_long(cur_dst)):
+                _reject_restore_path()
+        if os.path.commonpath([src_real, os.path.realpath(_long(cur_src))]) != src_real:
+            _reject_restore_path()
+        if os.path.commonpath([proj_real, os.path.realpath(_long(cur_dst))]) != proj_real:
+            _reject_restore_path()
+
+
 def restore_checkpoint(pr: Project, cid: str) -> list[str]:
-    src = pr.copper_dir / "snapshots" / str(cid)
-    if not cid or not os.path.isdir(_long(src)) or src.parent != pr.copper_dir / "snapshots":
+    snapshots = pr.copper_dir / "snapshots"
+    src = snapshots / str(cid)
+    if not cid or os.path.islink(_long(src)) or os.path.islink(_long(snapshots)) or os.path.islink(_long(pr.copper_dir)):
+        if cid and (os.path.islink(_long(src)) or os.path.islink(_long(snapshots)) or os.path.islink(_long(pr.copper_dir))):
+            _reject_restore_path()
+    if not cid or not os.path.isdir(_long(src)) or src.parent != snapshots:
         raise ToolError(f"no checkpoint '{cid}'", code="NOT_FOUND", fix="checkpoint(action='list')")
     files = snapshot_files(src)
     if not files:
         raise ToolError(f"checkpoint '{cid}' is empty (an interrupted snapshot)", code="NOT_FOUND",
                         fix="checkpoint(action='list') and pick another id")
+    _check_local_restore(pr.copper_dir, snapshots, src, pr.dir, files)
     for f in files:  # check everything first so a restore never stops half-way
         guard_writable(pr.dir / f, format_check=False)
     guard_writable(pr.sch, format_check=False)  # KiCad locks only the root sheet

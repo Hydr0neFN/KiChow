@@ -252,19 +252,27 @@ def sch_apply(ops, project=None, dry_run=False, while_open="refuse", sheet=None,
     if verify and not dry_run:
         _erc_baseline(pr)
     from ..sch.pro import tool as SP
-    pre_layout = SP.pre_state(pr, sheet, ops) if not dry_run and layout != "keep" and isinstance(ops, list) else None
-    r = O.apply_ops(pr, ops, dry_run=dry_run, while_open=while_open, sheet=sheet)
-    from pathlib import Path
-    f = Path(r["file"])
-    changed = r["changed"]
-    data = {"changed": changed[:MAX_CHANGED], "refs": r["refs"], "revision": r.get("revision")}
-    if not dry_run and layout != "keep" and isinstance(ops, list):
-        lay = SP.after_apply(pr, f, ops, pre_layout, layout, while_open, refs=r.get("refs"))
-        if lay:
-            data["layout"] = lay["note"]
-            if lay.get("relaid"):
-                data["revision"] = lay["revision"]
-                r["region"] = None
+    if dry_run:
+        r = O.apply_ops(pr, ops, dry_run=True, while_open=while_open, sheet=sheet)
+        from pathlib import Path
+        f = Path(r["file"])
+        changed = r["changed"]
+        data = {"changed": changed[:MAX_CHANGED], "refs": r["refs"], "revision": r.get("revision")}
+    else:
+        with P.project_lock(pr):
+            pre_layout = SP.pre_state(pr, sheet, ops) if layout != "keep" and isinstance(ops, list) else None
+            r = O.apply_ops(pr, ops, dry_run=False, while_open=while_open, sheet=sheet)
+            from pathlib import Path
+            f = Path(r["file"])
+            changed = r["changed"]
+            data = {"changed": changed[:MAX_CHANGED], "refs": r["refs"], "revision": r.get("revision")}
+            if layout != "keep" and isinstance(ops, list):
+                lay = SP.after_apply(pr, f, ops, pre_layout, layout, while_open, refs=r.get("refs"))
+                if lay:
+                    data["layout"] = lay["note"]
+                    if lay.get("relaid"):
+                        data["revision"] = lay["revision"]
+                        r["region"] = None
     if len(changed) > MAX_CHANGED:
         data["changed_truncated"] = len(changed) - MAX_CHANGED
     if r["warnings"]:

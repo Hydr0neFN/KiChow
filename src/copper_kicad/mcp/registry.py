@@ -302,7 +302,8 @@ def call_tool(name: str, args: dict, progress: Callable[[float, str], None] | No
         if progress is not None and "_progress" in inspect.signature(t.fn).parameters:
             a["_progress"] = progress
         _kicad_begin()
-        stamp = not t.read_only and t.name not in _NO_STAMP
+        stamp = not t.read_only and t.name not in _NO_STAMP and not (
+            t.name == "checkpoint" and a.get("action") == "restore")
         started = time.time()
         before = _stamp_target(a) if stamp else None
         state = _design_state(before) if before is not None else None

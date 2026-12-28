@@ -2723,6 +2723,13 @@ def apply_ops(pr, ops: list[dict], dry_run=False, while_open="refuse", sheet: st
                         fix="split the batch per sheet")
     sheet = sheet or (sheets.pop() if sheets else None)
     f, _ = sheet_file(pr, sheet)
+    if dry_run:
+        return _apply_ops_locked(pr, f, ops, dry_run=True, while_open=while_open, sheet=sheet)
+    with P.project_lock(pr):
+        return _apply_ops_locked(pr, f, ops, dry_run=False, while_open=while_open, sheet=sheet)
+
+
+def _apply_ops_locked(pr, f, ops: list[dict], dry_run=False, while_open="refuse", sheet: str | None = None) -> dict:
     if not dry_run:
         _guard(pr, f, while_open)
     base_rev = P.revision(f) if f.exists() else None
