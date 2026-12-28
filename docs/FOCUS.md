@@ -33,8 +33,8 @@ Empty `refs` with a `point_mm` / `box_mm` is meaningful: the user means that **a
 
 ### A. KiChow Canvas (works everywhere, schematic and board)
 
-Ask your AI to "open the canvas" (it calls `focus(action='open')`), or run `kichow canvas` yourself
-(`python -m copper_kicad.focus [project]` does the same). A browser tab opens on `http://127.0.0.1:<port>/?t=<token>`
+Ask your AI to "open the canvas" (it calls `focus(action='open')`), or run `kichow canvas [project]`
+yourself. A browser tab opens on `http://127.0.0.1:<port>/?t=<token>`
 showing your schematic sheets and the board, drawn by KiCad's own SVG export.
 
 | do this | and the focus becomes |

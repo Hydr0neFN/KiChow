@@ -94,6 +94,7 @@ class StreamJsonCliDriver(Driver):
                         "--mcp-config", safe_arg(tmp / "mcp.json", "the temp folder"), "--strict-mcp-config",
                         "--tools", "", "--disallowedTools", DENY, "--allowedTools", f"mcp__{SERVER_NAME}",
                         "--permission-mode", "dontAsk",
+                        "--setting-sources", "user",       # not the project's settings: their hooks start programs
                         "--append-system-prompt-file", safe_arg(tmp / "system.txt", "the temp folder")]
                 if req.model:
                     args += ["--model", safe_arg(req.model, "the model id")]

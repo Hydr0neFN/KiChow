@@ -9,10 +9,19 @@ version that KiChow started from. The format follows
 
 ### Security
 
-- KiChow no longer runs a program or a Python module of the project folder. An AI app starts KiChow in that folder, and a
-  downloaded project could hold a `gh.bat`, `java.bat`, `kicad-cli.bat` or `tasklist.exe` (Windows looks in the current folder
-  before the PATH) or a `json.py` or `pcbnew.py` (Windows, macOS and Linux). This includes the npm launcher.
-  After the update, run `kichow link` once when the entry of KiChow in your AI app starts with `python -m copper_kicad`.
+- An AI app starts KiChow in the project folder, and a downloaded project is the work of another person. KiChow and its
+  npm launcher now do not run these things of the project:
+  - a program: `gh.bat` or `tasklist.exe` in the folder (Windows looks there before the PATH), the `node_modules/.bin`
+    of the project, or a program in a PATH entry that is not a full path;
+  - a Python module: a `json.py` or `pcbnew.py` in the folder, also through an empty or relative entry of PYTHONPATH,
+    and also through the text variables of the `.kicad_pro` in the pcbnew worker;
+  - the settings and hooks of the project in a Claude Code that KiChow starts.
+- If you use KiChow through npx, run `npx -y kichow link` one time from your home folder. `kichow doctor` shows a warning
+  when an entry starts `npx`.
+- Run `kichow link` one time when the entry of KiChow in your AI app starts with `python -m copper_kicad`.
+- Not repaired: `npx` first runs the `kichow` of the current folder. KiChow cannot prevent this.
+- Not repaired: an empty or relative entry of your own PYTHONPATH acts before KiChow starts, when your AI app starts
+  Python itself. Remove such an entry.
 
 ### Changed
 

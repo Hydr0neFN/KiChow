@@ -273,7 +273,8 @@ class SecretTool(SecretStore):
 
     def _run(self, args, stdin: str | None = None):
         try:
-            return subprocess.run(["secret-tool", *args], input=stdin, capture_output=True, text=True, timeout=8)
+            return subprocess.run([programs.which("secret-tool") or "/usr/bin/secret-tool", *args], input=stdin,
+                                  capture_output=True, text=True, timeout=8)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise StoreError(f"the system keyring did not answer ({e}); unlock your keyring and try again") from None
 

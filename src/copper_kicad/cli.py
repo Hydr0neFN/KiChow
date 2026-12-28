@@ -627,9 +627,9 @@ def _open(path: str):
         if IS_WIN:
             os.startfile(path)  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            os.spawnlp(os.P_NOWAIT, "open", "open", path)
+            os.spawnl(os.P_NOWAIT, programs.which("open") or "/usr/bin/open", "open", path)
         else:
-            os.spawnlp(os.P_NOWAIT, "xdg-open", "xdg-open", path)
+            os.spawnl(os.P_NOWAIT, programs.which("xdg-open") or "/usr/bin/xdg-open", "xdg-open", path)
     except Exception:  # noqa: BLE001
         pass
 

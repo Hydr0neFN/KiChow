@@ -89,8 +89,8 @@ def processes() -> list[tuple[int, int, str]]:
     if IS_WIN:
         return [(pid, parent, _win_path(pid)) for pid, parent, _ in _win_processes() or []]
     try:
-        out = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,ppid=,args="], capture_output=True, text=True,
-                             errors="replace", timeout=15).stdout
+        out = subprocess.run([programs.which("ps") or "/bin/ps", "-A", "-ww", "-o", "pid=,ppid=,args="],
+                             capture_output=True, text=True, errors="replace", timeout=15).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     rows = [line.split(None, 2) for line in out.splitlines()]
@@ -120,7 +120,8 @@ def running_kicad() -> list[str]:
                 if name.endswith(".exe") and name[:-4] in KICAD_PROCS:
                     found.add(name[:-4])
         else:
-            out = subprocess.run(["ps", "-A", "-o", "comm="], capture_output=True, text=True, timeout=15).stdout
+            out = subprocess.run([programs.which("ps") or "/bin/ps", "-A", "-o", "comm="], capture_output=True, text=True,
+                                 timeout=15).stdout
             for line in out.splitlines():
                 n = Path(line.strip()).name.lower()
                 if n in KICAD_PROCS:

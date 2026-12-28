@@ -19,7 +19,7 @@ Contents: 1 transport, 2 lifecycle and ordering, 3 errors, 4 app -> agent, 5 age
 
 | | |
 |---|---|
-| Process | The app starts one agent per app process: `<python> -m copper_kicad.agent`, working directory = the folder that contains the `copper_kicad` package (KiCad's bundled Python ignores `PYTHONPATH`). |
+| Process | The app starts one agent per app process: `<python> -m copper_kicad.agent`, working directory = the folder that contains the `copper_kicad` package (KiCad's bundled Python ignores `PYTHONPATH`), never a project folder: `-m` loads modules from the working directory. |
 | Channel | The child's stdin (app -> agent) and stdout (agent -> app). |
 | Framing | One JSON-RPC 2.0 object per line, UTF-8, terminated by `\n`. No embedded newlines (JSON escapes them). No length prefix, no batches (a JSON array is answered with `-32600`). A leading UTF-8 BOM and blank lines are ignored. |
 | stderr | The agent's log. The app redirects it to `<user data>/copper/logs/agent.log`. It never carries protocol data, request params or secrets. |

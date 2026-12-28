@@ -3,6 +3,7 @@
 // Pillow; KiCad's own Python is preferred because it is always there when KiCad is
 // and (on Windows) already carries Pillow. The candidate list is a pure function of
 // (platform, env, filesystem) so it can be unit-tested for every OS on any OS.
+const fs = require('fs');
 const path = require('path');
 
 const MIN = [3, 10];
@@ -82,8 +83,43 @@ function candidates(platform, env, io) {
   return out;
 }
 
-// `python -c` looks for modules in the current folder first, and a project can hold a json.py
-const NO_CWD = 'import sys; sys.path[:] = [p for p in sys.path if p]; ';
+// `python -c` looks for modules in the current folder first, and a project can hold a json.py. An empty or "." entry of
+// PYTHONPATH is in sys.path as the full path of that folder.
+const NO_CWD = 'import os, sys; sys.path[:] = [p for p in sys.path if p and os.path.abspath(p) != os.getcwd()]; ';
+
+/**
+ * Take the folders of the project out of PATH and PYTHONPATH of env (in place): relative ones, and on the PATH the
+ * node_modules/.bin of the current folder and of its parents (npx puts them there).
+ */
+function cleanEnv(platform, env, cwd) {
+  const win = platform === 'win32';
+  const p = win ? path.win32 : path.posix;
+  const under = (d) => {
+    let real = d;
+    try { real = fs.realpathSync(d); } catch (_) { /* not there */ }
+    return p.join(real, p.sep).toLowerCase();
+  };
+  const here = under(cwd);
+  const projectBin = (d) => {
+    const modules = p.dirname(p.normalize(d));
+    return p.basename(d).toLowerCase() === '.bin' && p.basename(modules).toLowerCase() === 'node_modules'
+      && here.startsWith(under(p.dirname(modules)));
+  };
+  for (const key of Object.keys(env)) {
+    const name = win ? key.toUpperCase() : key;
+    if (name !== 'PATH' && name !== 'PYTHONPATH') continue;
+    let dirs = String(env[key]).split(p.delimiter);
+    if (name === 'PATH') {
+      if (win) dirs = dirs.map((d) => d.replace(/"/g, ''));
+      dirs = dirs.filter((d) => p.isAbsolute(d) && !projectBin(d));
+    } else {
+      dirs = dirs.filter((d) => p.isAbsolute(d));
+    }
+    // removed, not empty: an empty PATH is the current folder
+    if (dirs.length) env[key] = dirs.join(p.delimiter); else delete env[key];
+  }
+  return env;
+}
 const PROBE = [
   NO_CWD + 'import json, importlib.util as u',
   'print(json.dumps({"v": list(sys.version_info[:2]), "exe": sys.executable,',
@@ -113,4 +149,4 @@ function choose(platform, cands, probe) {
   return { pick: firstOk, tried };
 }
 
-module.exports = { candidates, choose, versionOk, versionKey, NO_CWD, PROBE, MIN };
+module.exports = { candidates, choose, cleanEnv, versionOk, versionKey, NO_CWD, PROBE, MIN };

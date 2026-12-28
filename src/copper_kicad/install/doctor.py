@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .. import __version__, programs
 
@@ -323,6 +323,14 @@ def check_network(timeout=4.0) -> list[Check]:
         return list(ex.map(lambda f: f(), jobs))
 
 
+def _starts_npx(entry: dict | None) -> bool:
+    """The entry of an app starts npx, also as ``cmd /c npx``."""
+    if not entry:
+        return False
+    return any(PureWindowsPath(str(a)).stem.lower() == "npx"
+               for a in [entry.get("command"), *list(entry.get("args") or [])[:2]])
+
+
 def check_clients() -> list[Check]:
     from . import clients
     out = []
@@ -353,6 +361,11 @@ def check_clients() -> list[Check]:
     dup = _claude_code_plugin_duplicate(by_client.get("claude-code", []))
     if dup:
         out.append(dup)
+    npx = sorted({e["name"] for es in by_client.values() for e in es if _starts_npx(e["entry"])})
+    if npx:
+        out.append(Check("client_npx", "KiChow through npx", "warn",
+                         f"{', '.join(npx)}: npx runs a kichow of the project folder first",
+                         "in your home folder, run `npx -y kichow link`", "clients"))
     for b in clients.beside_copper():
         out.append(Check(f"client_{b['client']}_copper", b["name"], "warn", clients.BESIDE_COPPER,
                          f"remove 'copper' from {b['path']} if you no longer use it", "clients"))

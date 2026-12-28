@@ -12,19 +12,15 @@ boards from the same design intent.
 This npm package is a small launcher inherited from Copper for KiCad. It runs KiChow (pure Python) <!-- old name: Copper for KiCad -->
 on the Python that comes with KiCad, so you need **KiCad 10** and **Node.js 18+**.
 
-```json
-{
-  "mcpServers": {
-    "kichow": { "command": "npx", "args": ["-y", "kichow"] }
-  }
-}
-```
-
-Paste that into Cursor, Windsurf or Claude Desktop, or run:
+Connect your AI apps. Run this command one time, from your home folder:
 
 ```bash
 npx -y kichow setup
 ```
+
+`npx -y kichow link` only connects the apps. Always run `npx` from your home folder: `npx` first runs a `kichow` of the
+current folder, and that folder can be a project of another person. For the same reason, do not put `npx` in the entry
+of an AI app. The two commands write an entry that starts the copy of KiChow in `~/.kichow/runtime`.
 
 Every other argument goes to the `kichow` command line: `npx -y kichow doctor`, `... link --verify`, `... --help`.
 
