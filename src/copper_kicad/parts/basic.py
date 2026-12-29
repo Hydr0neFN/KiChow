@@ -296,9 +296,10 @@ def parse_spec(text: str) -> dict:
         bare = None
     if bare is not None and spec.get("value") is None and not spec.get("mpn") and re.fullmatch(r"\d{3,}", bare_tok or "") \
             and (spec.get("kind") in _SEMI_KINDS
+                 or (spec.get("kind") is None and spec.get("pins") is not None)
                  or (spec.get("kind") is None and spec.get("package") and spec["package"] not in C.CHIP_SIZES)):
-        # '7805 TO-220' / 'LM317 regulator' style: a bare part number on a semiconductor package (or with
-        # a non-passive kind word) is an MPN, never a 7805 Ω resistor
+        # '7805 TO-220' / '7805 8pin' / 'LM317 regulator' style: a bare part number on a semiconductor package,
+        # with an explicit pin count, or with a non-passive kind word is an MPN, never a 7805 Ω resistor
         spec["mpn"] = bare_tok
         bare = None
     if bare is not None and spec.get("value") is None:
