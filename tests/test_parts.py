@@ -397,6 +397,58 @@ def test_regress_spec_parsing():
     assert basic.parse_spec("5,6K")["value"] == 5600 and basic.parse_spec("4,7uF 0805")["value"] == 4.7e-6
 
 
+def test_regress_spaced_tolerance_and_fractional_power():
+    # '10k 0603 1 %' and '10k 1/4W' used to overwrite value with 1 ohm
+    cases = [
+        ("10k 0603 1 %", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "package": "0603", "tolerance": 0.01}),
+        ("10k 0.5 %", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "tolerance": 0.005}),
+        ("10k ± 1 %", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "tolerance": 0.01}),
+        ("10k +/- 1 %", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "tolerance": 0.01}),
+        ("10k +/-1%", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "tolerance": 0.01}),
+        ("10k 1/4W", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.25}),
+        ("10k 1 / 4 W", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.25}),
+        ("10k 1/8 W", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.125}),
+        ("10k 1/4 W 1 % 0603", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "package": "0603", "tolerance": 0.01, "power": 0.25}),
+        ("10k 100 mW", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.1}),
+        ("10k 0.25W", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.25}),
+        ("1k 0603 1 %", {"kind": "resistor", "value": 1000.0, "unit": "ohm", "package": "0603", "tolerance": 0.01}),
+        ("4k7 1/4W", {"kind": "resistor", "value": 4700.0, "unit": "ohm", "power": 0.25}),
+        ("10R 1 %", {"kind": "resistor", "value": 10.0, "unit": "ohm", "tolerance": 0.01}),
+        ("1R 1/4W", {"kind": "resistor", "value": 1.0, "unit": "ohm", "power": 0.25}),
+        ("0R 0603 1 %", {"kind": "resistor", "value": 0.0, "unit": "ohm", "package": "0603", "tolerance": 0.01}),
+        ("100 1/4 W 5 %", {"kind": "resistor", "value": 100.0, "unit": "ohm", "power": 0.25, "tolerance": 0.05}),
+        ("100/2W", {"kind": "resistor", "value": 100.0, "unit": "ohm", "power": 2.0}),
+        ("100nF 10 % 16V", {"kind": "capacitor", "value": 1e-7, "unit": "F", "tolerance": 0.10, "voltage": 16.0}),
+        ("1uF 0603 20 %", {"kind": "capacitor", "value": 1e-6, "unit": "F", "package": "0603", "tolerance": 0.20}),
+        ("10k/1/4W/1%", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.25, "tolerance": 0.01}),
+        ("1/4W 10k 1 %", {"kind": "resistor", "value": 10000.0, "unit": "ohm", "power": 0.25, "tolerance": 0.01}),
+    ]
+    for text, want in cases:
+        got = basic.parse_spec(text)
+        for k, v in want.items():
+            if isinstance(v, float):
+                assert k in got and abs(got[k] - v) <= 1e-12 * max(1.0, abs(v)), (text, k, got)
+            else:
+                assert got.get(k) == v, (text, k, got)
+        assert "%" not in got["keywords"], (text, got)
+    # malformed fractional ratings must not become power=0.0/4.0 or bogus MPNs
+    for bad in ("10k 1/0W", "10k 0/4W", "10k 1/4MW"):
+        got = basic.parse_spec(bad)
+        assert got["value"] == 10000.0 and "power" not in got and "mpn" not in got, (bad, got)
+    # sourcing.infer_spec must agree for resistors with spaced % and fractional watts
+    from copper_kicad.parts import sourcing as S
+    for val in ("10k 0603 1 %", "10k 1/4W", "10k 1/8 W", "4k7 0.5 % 1/4 W"):
+        inf = S.infer_spec({"ref": "R1", "lib_id": "Device:R", "footprint": "Resistor_SMD:R_0603_1608Metric", "value": val})
+        assert inf["value"] in (10000.0, 4700.0), (val, inf)
+        assert inf["unit"] == "ohm", (val, inf)
+    # invalid numerator or denominator must not produce bogus values or crash parse_si
+    from copper_kicad.parts import common as C
+    assert C.parse_si("1/0W", "W") is None
+    assert C.parse_si("0/4W", "W") is None
+    assert abs(C.parse_si("1/4W", "W") - 0.25) < 1e-12
+    assert abs(C.parse_si("100mW", "W") - 0.1) < 1e-12
+
+
 def test_regress_footprint_package():
     from copper_kicad.parts import sourcing as S
     cases = {"Resistor_SMD:R_0603_1608Metric": "0603", "footprints:1005_C": "0402", "footprints:R_1005_C": "0402",

@@ -341,9 +341,13 @@ def parse_si(text: str, unit: str | None = None) -> float | None:
     s = str(text).strip().replace(",", ".").replace(" ", "").replace("Ω", "ohm").replace("Ω", "ohm")
     if not s:
         return None
-    m = re.fullmatch(r"(\d+)/(\d+)([Ww])", s)
+    m = re.fullmatch(r"(\d+)/(\d+)(m?[Ww])", s)
     if m and unit in (None, "W"):
-        return int(m.group(1)) / int(m.group(2))
+        num, den = int(m.group(1)), int(m.group(2))
+        if num == 0 or den == 0:
+            return None
+        scale = 1e-3 if m.group(3).startswith("m") else 1.0
+        return (num / den) * scale
     units = _UNIT_ALIASES.get(unit, ()) if unit else sum(_UNIT_ALIASES.values(), ())
     # 4k7 / 4R7 / 2u2 / 4n7 style
     m = re.fullmatch(r"(\d+)([pnuµμmkKMGRr])(\d+)(ohms?|Ohm|[FfHhVv]|Hz)?", s)
