@@ -120,6 +120,8 @@ def safe_url(url: str) -> str:
     except ValueError:
         return "<url>"
     host = u.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
     if u.port:
         host += f":{u.port}"
     q = "&".join(f"{k}=…" for k, _ in urllib.parse.parse_qsl(u.query, keep_blank_values=True))

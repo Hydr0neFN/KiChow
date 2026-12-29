@@ -84,6 +84,8 @@ def test_parse_spec():
     assert s["kind"] == "usb_connector" and s["pins"] == 16
     assert basic.parse_spec("AMS1117-3.3")["mpn"] == "AMS1117-3.3"
     assert basic.parse_spec("LDO 3.3V")["vout"] == 3.3
+    s = basic.parse_spec("7805 8pin")
+    assert s.get("mpn") == "7805" and s.get("kind") != "resistor" and s.get("pins") == 8
 
 
 def test_pick_offline():
