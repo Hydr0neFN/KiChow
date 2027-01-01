@@ -560,12 +560,14 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
                 "unrouted_before": 0, "unrouted_after": 0, "tracks_added": 0, "vias_added": 0,
                 "track_length_mm": snap0.get("track_length_mm"), "drc": board.drc(pr, parity=True),
                 "revision": projmod.revision(pcb)}
-    if only and not clear_existing:
+    if (only or ignore) and not clear_existing:
+        # the router gets no wiring when only ignored nets are open (a ground left for the pour): it then writes no session
         by_net = _board_stats(pcb).get("unconnected_by_net")
-        if by_net is not None and not any(by_net.get(n) for n in only):
+        if by_net is not None and not any(v for n, v in by_net.items() if (n in only if only else n not in ignore)):
             return {"checkpoint": None, "rounds": [], "router": None, "seconds": round(time.time() - t_start, 1),
                     "timed_out": False, "nets_left_to_pour": 0, "copper_graphic_keepouts": 0, "nothing_to_route": True,
-                    "nets_routed": sorted(only), "unrouted_before": before["unconnected"],
+                    "nets_routed": sorted(only) if only else None,
+                    "nets_left_open": sorted(n for n, v in by_net.items() if v) or None, "unrouted_before": before["unconnected"],
                     "unrouted_after": before["unconnected"], "tracks_added": 0, "vias_added": 0,
                     "track_length_mm": snap0.get("track_length_mm"), "drc": board.drc(pr, parity=True),
                     "revision": projmod.revision(pcb)}

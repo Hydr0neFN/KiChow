@@ -111,7 +111,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.4](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.4), the latest | security: KiChow runs no program and no Python module of the project folder. About 70 repairs after tests with users played by AI agents |
+| [1.2.5](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.5), the latest | `parts_import` warns when the pads of a footprint are too near its holes. Repairs: dead track ends after the router, ground pads that the pour left open, near values and oscillators in the parts search |
+| [1.2.4](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.4) | security: KiChow runs no program and no Python module of the project folder. About 70 repairs after tests with users played by AI agents |
 | [1.2.3](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.3) | `kichow uninstall --all` removes KiChow in one step. Repair: on Linux, the tools for the board work when KiChow starts through `uvx`, as the plugins do |
 | [1.2.2](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.2) | KiChow is on PyPI: `uv tool install kichow`, without Git. The tools are those of 1.2.1 |
 | [1.2.1](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.1) | repairs: KiCad 10.0.7 and later dropped the board note of KiChow at each save, and the chat in KiCad could lose its last answer |
