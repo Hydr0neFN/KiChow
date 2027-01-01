@@ -12,7 +12,7 @@ $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\KiChow'
 # an AI app with a server of its own
 $cfg = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
 New-Item -ItemType Directory -Force (Split-Path $cfg) | Out-Null
-[IO.File]::WriteAllText($cfg, "{\n  ""mcpServers"": {\n    ""other"": { ""command"": ""other.exe"", ""args"": [] }\n  },\n  ""theme"": ""dark""\n}\n".Replace('\n', [char]10))
+[IO.File]::WriteAllText($cfg, "{\n  ""mcpServers"": {\n    ""other"": { ""command"": ""other.exe"", ""args"": [] }\n  },\n  ""theme"": ""dark""\n}\n".Replace('\n', "`n"))
 $cfgBefore = (Get-FileHash $cfg).Hash; $pathBefore = UserPath
 Check 'not installed before' (-not (Entry))
 
@@ -32,7 +32,6 @@ Check 'the other server is still there' ((Get-Content $cfg -Raw) -match '"other"
 & $exe status | Select-Object -First 14 | Write-Host
 
 # an AI app has KiChow running while the user removes it
-$srv = Start-Process $exe 'serve' -PassThru -WindowStyle Hidden -RedirectStandardInput (New-TemporaryFile) -RedirectStandardOutput (New-TemporaryFile).FullName
 $psi = [Diagnostics.ProcessStartInfo]::new($exe, 'serve'); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
 $live = [Diagnostics.Process]::Start($psi); Start-Sleep 3
 Check 'a server runs' (-not $live.HasExited)
