@@ -132,7 +132,8 @@ def _clear_leftovers() -> None:
             pass
 
 
-RESUME_WAITS = (1, 2, 4)      # seconds before a download that broke off goes on
+RESUME_WAITS = (1, 2, 4)      # seconds before the next try when a try brought nothing new
+MAX_RESUMES = 60              # a network that cuts each answer still gets the file, piece by piece
 
 
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
@@ -146,17 +147,18 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
         except OSError:
             pass
     h = hashlib.sha256()
-    got, last = 0, 0.0
+    got, last, idle = 0, 0.0, 0
     try:
         with open(tmp, "wb") as f:
-            for wait in (*RESUME_WAITS, None):
+            for turn in range(MAX_RESUMES + 1):
+                before = got
                 req = urllib.request.Request(url, headers={**UA, **({"Range": f"bytes={got}-"} if got else {})})
                 try:
                     with urllib.request.urlopen(req, timeout=60) as r:
                         if got and getattr(r, "status", 200) != 206:      # the server sends the whole file again
                             f.seek(0)
                             f.truncate()
-                            h, got = hashlib.sha256(), 0
+                            h, got, before = hashlib.sha256(), 0, float("inf")      # no progress: it cannot go on
                         total = got + int(r.headers.get("Content-Length") or 0)
                         while True:
                             chunk = r.read(1 << 20)
@@ -172,9 +174,10 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
                         raise OSError(f"the connection closed after {got} of {total} bytes")
                     break
                 except (OSError, HTTPException):
-                    if wait is None or not got:       # nothing arrived: no connection at all, so say it at once
+                    idle = 0 if got > before else idle + 1
+                    if not got or idle > len(RESUME_WAITS) or turn == MAX_RESUMES:   # nothing at all: say it at once
                         raise
-                    time.sleep(wait)                  # the connection broke off: go on from the last byte
+                    time.sleep(RESUME_WAITS[idle - 1] if idle else 0.2)     # it broke off: go on from the last byte
         if sha256 and h.hexdigest().lower() != sha256.lower():
             raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT",
                             fix="retry once. When it fails again, the file on the server is not the known one: do not use it, "
