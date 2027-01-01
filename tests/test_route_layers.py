@@ -326,6 +326,8 @@ def _fake_autoroute(shrink_by_net, layers_by_net, ignore=("+5V",)):
 
     def run(kind, args, **k):
         names = [o["op"] for o in args["ops"]]
+        if not names:             # the question which nets are open, before the router starts
+            return {"results": [], "after": {"tracks": 3, "unconnected_by_net": {"/A": 4}}}
         if "export_dsn" in names:
             Path(args["ops"][-1]["path"]).write_text("(pcb)", encoding="utf-8")
             return {"results": [{"nets": ["/A", "+5V", "GND"], "copper_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
