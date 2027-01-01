@@ -34,15 +34,19 @@ def board_lock(pr):
     return projmod.project_lock(pr, timeout=BUSY_WAIT_S, name=".board.lock")
 
 
-def one_writer(fn):
-    """For a router: it reads and saves the board many times, so it holds the lock from its start to its end."""
-    @functools.wraps(fn)
-    def run(pr, *args, **kw):
-        if kw.get("dry_run"):
-            return fn(pr, *args, **kw)
-        with board_lock(pr):
-            return fn(pr, *args, **kw)
-    return run
+def one_writer(check):
+    """For a router: it reads and saves the board many times, so it holds the lock from its start to its end.
+    check(pr, ...) gets the same arguments first: a wrong argument is answered at once, not after a wait."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(pr, *args, **kw):
+            check(pr, *args, **kw)
+            if kw.get("dry_run") or kw.get("compare"):      # these write a scratch copy only
+                return fn(pr, *args, **kw)
+            with board_lock(pr):
+                return fn(pr, *args, **kw)
+        return run
+    return wrap
 
 
 def board_path(pr) -> Path:

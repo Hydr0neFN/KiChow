@@ -489,7 +489,15 @@ def _preflight(pr, ignore, only, cap_s: float) -> dict | None:
         return {"ok": True, "skipped": f"preflight could not run: {str(e)[:160]}"}
 
 
-@board.one_writer
+def _check_autoroute(pr, *_args, layer_policy="planes_only", **_kw):
+    if layer_policy not in ("planes_only", "auto"):
+        raise ToolError(f"layer_policy must be 'planes_only' or 'auto', not {layer_policy!r}", code="BAD_ARGUMENT",
+                        fix="layer_policy='auto' opens non-ground inner pours to signals when connections remain")
+    if not pr.pcb.exists():
+        raise ToolError("no board yet", code="NO_BOARD", fix="pcb_sync() then pcb_setup() and pcb_place(auto=true)")
+
+
+@board.one_writer(_check_autoroute)
 def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = False,
               ignore_nets: list[str] | None = None, while_open: str = "refuse", progress=None,
               rounds: int = 3, signal_layers: list[str] | None = None, keep_worse: bool = False,
@@ -530,11 +538,6 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
     not rise, else the previous board is restored."""
     t_start = time.time()
     pcb = pr.pcb
-    if layer_policy not in ("planes_only", "auto"):
-        raise ToolError(f"layer_policy must be 'planes_only' or 'auto', not {layer_policy!r}", code="BAD_ARGUMENT",
-                        fix="layer_policy='auto' opens non-ground inner pours to signals when connections remain")
-    if not pcb.exists():
-        raise ToolError("no board yet", code="NO_BOARD", fix="pcb_sync() then pcb_setup() and pcb_place(auto=true)")
     projmod.guard_writable(pcb, while_open)
     if progress:
         progress(0.02, "checking unrouted connections")
