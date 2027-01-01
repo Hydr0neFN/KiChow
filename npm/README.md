@@ -9,6 +9,8 @@ Not published yet.
 An MCP server that connects your AI app to KiCad, so it can draw readable schematics and lay out
 boards from the same design intent.
 
+From a clone of the repository, run `node scripts/vendor.js` in this folder one time. It copies the Python sources into the package.
+
 This npm package is a small launcher inherited from Copper for KiCad. It runs KiChow (pure Python) <!-- old name: Copper for KiCad -->
 on the Python that comes with KiCad, so you need **KiCad 10** and **Node.js 18+**.
 

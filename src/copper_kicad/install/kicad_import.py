@@ -748,6 +748,9 @@ def _merge_table(run: _Run, kind: str, src_dir: Path | None, target: Path, same:
         nl = "\r\n" if "\r\n" in text else "\n"
         text = body[:-1].rstrip() + nl + nl.join(_lib_line(x) for x in add) + nl + ")" + nl
         sexpr.loads(text)        # must still parse
+    if created and not add and not have:
+        return {"error": "KiCad's default library table was not found next to this KiCad "
+                         f"(share/kicad/template/{kind}-lib-table), so nothing was written. Start KiCad once: it makes the table itself"}
     changed = run.write(dst, text.encode("utf-8"), item) if (add or created) else False
     if changed and add and not created and not run.dry:
         # lets undo take exactly these entries out again after KiCad (or the user) has re-saved the table

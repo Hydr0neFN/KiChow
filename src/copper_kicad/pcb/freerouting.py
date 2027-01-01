@@ -30,6 +30,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from http.client import HTTPException
 import uuid
 import zipfile
 from pathlib import Path
@@ -131,6 +132,9 @@ def _clear_leftovers() -> None:
             pass
 
 
+RESUME_WAITS = (1, 2, 4)      # seconds before a download that broke off goes on
+
+
 def _download(url: str, dest: Path, sha256: str | None = None, progress=None, label=""):
     # a temporary file of its own: two processes (two AI apps, or one app and the shell) can download the same file
     tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:12]}.part")
@@ -141,31 +145,43 @@ def _download(url: str, dest: Path, sha256: str | None = None, progress=None, la
                 old.unlink()
         except OSError:
             pass
-    req = urllib.request.Request(url, headers=UA)
     h = hashlib.sha256()
+    got, last = 0, 0.0
     try:
-        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
-            total = int(r.headers.get("Content-Length") or 0)
-            got, last = 0, 0.0
-            while True:
-                chunk = r.read(1 << 20)
-                if not chunk:
+        with open(tmp, "wb") as f:
+            for wait in (*RESUME_WAITS, None):
+                req = urllib.request.Request(url, headers={**UA, **({"Range": f"bytes={got}-"} if got else {})})
+                try:
+                    with urllib.request.urlopen(req, timeout=60) as r:
+                        if got and getattr(r, "status", 200) != 206:      # the server sends the whole file again
+                            f.seek(0)
+                            f.truncate()
+                            h, got = hashlib.sha256(), 0
+                        total = got + int(r.headers.get("Content-Length") or 0)
+                        while True:
+                            chunk = r.read(1 << 20)
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            h.update(chunk)
+                            got += len(chunk)
+                            if progress and total and time.time() - last > 1:
+                                last = time.time()
+                                progress(got / total, f"downloading {label} {got >> 20}/{total >> 20} MB")
+                    if got < total:
+                        raise OSError(f"the connection closed after {got} of {total} bytes")
                     break
-                f.write(chunk)
-                h.update(chunk)
-                got += len(chunk)
-                if progress and total and time.time() - last > 1:
-                    last = time.time()
-                    progress(got / total, f"downloading {label} {got >> 20}/{total >> 20} MB")
-        if got < total:
-            raise OSError(f"the connection closed after {got} of {total} bytes")
+                except (OSError, HTTPException):
+                    if wait is None or not got:       # nothing arrived: no connection at all, so say it at once
+                        raise
+                    time.sleep(wait)                  # the connection broke off: go on from the last byte
         if sha256 and h.hexdigest().lower() != sha256.lower():
             raise ToolError(f"checksum mismatch for {label}", code="DOWNLOAD_CORRUPT",
                             fix="retry once. When it fails again, the file on the server is not the known one: do not use it, "
                                 "set COPPER_JAVA / COPPER_FREEROUTING_JAR to files that you trust")
         # Windows refuses it when another process was first and its Java has the file open. It is the same file.
         put_in_place(tmp, dest, lambda d: d.is_file() and d.stat().st_size == got)
-    except OSError as e:
+    except (OSError, HTTPException) as e:
         raise ToolError(f"download failed for {label or url}: {e}", code="DOWNLOAD_FAILED",
                         fix="check the network connection (or set COPPER_JAVA / COPPER_FREEROUTING_JAR to local files) and retry")
     finally:

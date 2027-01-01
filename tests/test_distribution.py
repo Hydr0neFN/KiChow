@@ -1223,6 +1223,82 @@ def test_java_and_the_router_are_known_files():
                 os.environ["COPPER_FREEROUTING_JAR"] = jar
 
 
+def test_a_download_that_breaks_off_goes_on_from_the_last_byte():
+    import hashlib
+    import urllib.request
+    from copper_kicad.pcb import freerouting as fr
+    data, asked = b"0123456789" * 50, []
+
+    class R:
+        def __init__(self, body, size, status):
+            self.body, self.status, self.headers = body, status, {"Content-Length": str(size)}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, n=-1):
+            out, self.body = self.body, b""
+            return out
+    for ranges in (True, False):
+        asked.clear()
+
+        def urlopen(req, timeout=None):
+            rng = req.get_header("Range")
+            asked.append(rng)
+            if rng and ranges:
+                at = int(rng[6:-1])
+                return R(data[at:], len(data) - at, 206)
+            return R(data if len(asked) > 1 else data[:170], len(data), 200)
+        orig, waits = urllib.request.urlopen, fr.RESUME_WAITS
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                urllib.request.urlopen, fr.RESUME_WAITS = urlopen, (0,)
+                fr._download("https://example.invalid/x.jar", Path(d) / "x.jar", hashlib.sha256(data).hexdigest())
+            finally:
+                urllib.request.urlopen, fr.RESUME_WAITS = orig, waits
+            assert (Path(d) / "x.jar").read_bytes() == data and asked == [None, "bytes=170-"], asked
+
+
+def test_an_argument_with_a_json_mistake_names_the_place():
+    from copper_kicad.mcp import registry
+    ToolError = registry.ToolError
+    sch = {"type": "array", "items": {"type": "object"}}
+    assert registry._check('[{"op": "place"}]', sch, "ops") == [{"op": "place"}]
+    try:
+        registry._check('[{"op":"place", bad json', sch, "ops")
+        raise AssertionError("accepted")
+    except ToolError as e:
+        assert "not valid JSON" in str(e) and "bad json" in e.fix, (str(e), e.fix)
+
+
+def test_setup_writes_no_empty_library_table():
+    from copper_kicad.install import kicad_import as K
+    orig = K.env.kicad
+
+    def none():
+        raise RuntimeError("no KiCad here")
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            K.env.kicad = none
+            r = K._merge_table(None, "sym", None, Path(d), False)
+        finally:
+            K.env.kicad = orig
+        assert "nothing was written" in r["error"] and not list(Path(d).iterdir()), r
+
+
+def test_a_footprint_filter_with_a_library_part():
+    from types import SimpleNamespace
+    from copper_kicad.sch import ops
+    ctx = SimpleNamespace(warnings=[])
+    ops._check_fp_filters(ctx, "J2", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", "Connector*:*_1x??_*", "x:y")
+    assert not ctx.warnings, ctx.warnings
+    ops._check_fp_filters(ctx, "J2", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "Connector*:*_1x??_*", "x:y")
+    assert len(ctx.warnings) == 1, ctx.warnings
+
+
 def test_a_failed_download_says_what_to_do():
     with Sandbox() as sb:
         home = str(sb.home)

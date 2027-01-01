@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 from .. import programs
 from . import load_links, now, redact, save_links, store as storemod
@@ -280,7 +281,7 @@ def _post(url: str, fields: dict, timeout: float = 15) -> dict:
         if body.get("error"):
             return body
         raise LinkError(f"GitHub answered HTTP {e.code} at {redact.safe_url(url)}", "http") from None
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except (urllib.error.URLError, OSError, ValueError, HTTPException) as e:
         raise LinkError(f"GitHub could not be reached ({getattr(e, 'reason', e)})", "network",
                         "check your internet connection and try again") from None
 

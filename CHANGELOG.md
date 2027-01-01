@@ -13,6 +13,10 @@ version that KiChow started from. The format follows
   empty result.
 - When a parts server did not answer, an empty `parts_search` says so and tells you to try again. Before, it told you to
   write the query in other words.
+- The download of Java and Freerouting goes on from the last byte when the connection breaks off.
+- `kichow setup` no longer writes an empty library table when the default table of KiCad is missing. It says so.
+- No more footprint warning for a symbol whose filter names the library too, such as a pin header on `Conn_01x02`.
+- An argument with a JSON mistake gives the place of the mistake. Before, the message was "must be array, got str".
 - `kichow doctor` without KiCad no longer proposes `kichow setup` and `kichow kicad-api enable`. Both need KiCad first.
 
 ## [KiChow 1.2.5] - 2027-01-01

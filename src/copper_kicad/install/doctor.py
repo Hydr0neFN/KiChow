@@ -205,9 +205,9 @@ def check_lib_tables() -> Check:
         return Check("lib_tables", "Global library tables", "warn",
                      f"missing in {s['config_dir']} ({missing}) — KiCad's first-run setup never ran; KiChow reads "
                      "KiCad's default tables meanwhile, but the KiCad GUI will not see KiChow-added libraries",
-                     "run `kichow setup` (creates them from KiCad's defaults)")
+                     "run `kichow setup` (creates them from KiCad's defaults; without questions: `kichow setup --yes --import sym_libs,fp_libs`)")
     return Check("lib_tables", "Global library tables", "fail", f"missing: {missing}",
-                 "run `kichow setup` (creates them from KiCad's defaults)")
+                 "run `kichow setup` (creates them from KiCad's defaults; without questions: `kichow setup --yes --import sym_libs,fp_libs`)")
 
 
 def check_api() -> Check:

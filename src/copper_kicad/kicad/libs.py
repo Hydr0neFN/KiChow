@@ -367,7 +367,7 @@ def search_footprints(query: str, project_dir: Path | None = None, limit: int = 
     for lname, (name, descr, tags), scope in footprint_index(project_dir):
         if (lib and lname != lib) or (qlib and lname.lower() != qlib.lower()):
             continue
-        if fres and not any(r.match(name) for r in fres):
+        if fres and not any(r.match(f"{lname}:{name}" if ":" in r.pattern else name) for r in fres):
             continue
         nl, nn = name.lower(), _norm(name)
         if not q:
