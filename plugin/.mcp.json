@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.5/kichow-1.2.5-py3-none-any.whl",
+        "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.6/kichow-1.2.6-py3-none-any.whl",
         "kichow",
         "serve"
       ],

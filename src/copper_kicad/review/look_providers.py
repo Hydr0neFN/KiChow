@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 DECISIONS_MODEL = "gemini-decision-2"
@@ -56,7 +57,7 @@ def _post(url: str, headers: dict, body: dict) -> dict:
             again = e.code == 429 or e.code >= 500
             if not again or wait is None or "no vision" in text.lower():
                 raise LookError(f"HTTP {e.code} {text}".strip(), fatal=not again or "no vision" in text.lower()) from None
-        except (OSError, ValueError) as e:       # URLError and timeouts are OSErrors; ValueError = not JSON
+        except (OSError, ValueError, HTTPException) as e:   # URLError, timeouts = OSError; not JSON = ValueError; cut = the last
             if wait is None:
                 raise LookError(f"{type(e).__name__}: {e}"[:200], fatal=isinstance(e, OSError)) from None
         time.sleep(wait)

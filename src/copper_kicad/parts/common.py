@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 from .. import __version__
@@ -231,6 +232,9 @@ def http(url: str, *, data: bytes | None = None, headers: dict | None = None, ti
                 last.trip = None
                 raise last
             trip = f"HTTP {e.code}" if e.code >= 500 or e.code == 408 else None
+        except (HTTPException, EOFError) as e:      # the answer broke off half-way (IncompleteRead, cut gzip): ask again
+            last = NetError(f"{url}: the answer broke off ({type(e).__name__})")
+            trip = None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             reason = getattr(e, "reason", e)
             last = NetError(f"{url}: {reason}")

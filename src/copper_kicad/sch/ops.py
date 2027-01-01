@@ -1247,7 +1247,8 @@ def _check_fp_filters(ctx: Ctx, ref: str, fp: str, fp_filters: str, lib_id: str)
     if not pats or not fp:
         return
     fp_name = fp.split(":", 1)[-1]
-    if any(libs._fp_glob_to_re(p).match(fp_name) for p in pats):
+    # a filter with a colon (Connector*:*_1x??_*) is for the library and the name together
+    if any(libs._fp_glob_to_re(p).match(fp if ":" in p else fp_name) for p in pats):
         return
     ctx.warnings.append(f"footprint '{fp}' does not match {lib_id}'s fp_filters ({' '.join(pats[:6])}) on {ref} — check the pinout")
 

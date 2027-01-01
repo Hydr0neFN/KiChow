@@ -241,6 +241,13 @@ def _check(value, schema, path):
                     break
             except ValueError:
                 pass
+    if not ok and isinstance(value, str) and value.lstrip()[:1] in ("[", "{") and {"array", "object"} & set(types):
+        try:
+            json.loads(value)
+        except ValueError as e:
+            at = getattr(e, "pos", 0)
+            raise ToolError(f"argument '{path}' is not valid JSON: {e}", code="BAD_ARGUMENT",
+                            fix=f"correct the JSON near {value[max(0, at - 20):at + 20]!r}")
     if not ok:
         ex = {"string": '"text"', "integer": "3", "number": "1.5", "boolean": "true", "array": "[...]", "object": "{...}"}
         raise ToolError(f"argument '{path}' must be {t}, got {type(value).__name__}", code="BAD_ARGUMENT",

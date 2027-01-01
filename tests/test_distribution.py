@@ -355,6 +355,19 @@ def test_kicad_api_toggle_in_sandbox():
 
 
 # ── doctor + CLI ──────────────────────────────────────────────────────────
+def test_doctor_without_kicad_gives_no_hint_about_its_settings():
+    from copper_kicad.install import doctor
+    orig = doctor.check_kicad
+    doctor.check_kicad = lambda fast=False: [doctor.Check("kicad", "KiCad", "fail", "not found", "install KiCad 10")]
+    try:
+        with Sandbox():
+            c = {x.id: x for x in doctor.run(fast=True, network=False, clients=False)}
+    finally:
+        doctor.check_kicad = orig
+    assert c["kicad"].status == "fail" and c["lib_tables"].status == c["kicad_api"].status == "skip", c
+    assert not c["lib_tables"].fix and not c["kicad_api"].fix, c
+
+
 def test_doctor_shape():
     from copper_kicad.install import doctor
     with Sandbox():
@@ -1208,6 +1221,147 @@ def test_java_and_the_router_are_known_files():
             os.environ.pop("COPPER_HOME") if home is None else os.environ.update(COPPER_HOME=home)
             if jar is not None:
                 os.environ["COPPER_FREEROUTING_JAR"] = jar
+
+
+def test_a_download_that_breaks_off_goes_on_from_the_last_byte():
+    import hashlib
+    import urllib.request
+    from copper_kicad.pcb import freerouting as fr
+    data, asked = b"0123456789" * 50, []
+
+    class R:
+        def __init__(self, body, size, status):
+            self.body, self.status, self.headers = body, status, {"Content-Length": str(size)}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, n=-1):
+            out, self.body = self.body, b""
+            return out
+    for ranges in (True, False):
+        asked.clear()
+
+        def urlopen(req, timeout=None):
+            rng = req.get_header("Range")
+            asked.append(rng)
+            if rng and ranges:
+                at = int(rng[6:-1])
+                return R(data[at:], len(data) - at, 206)
+            return R(data if len(asked) > 1 else data[:170], len(data), 200)
+        orig, waits = urllib.request.urlopen, fr.RESUME_WAITS
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                urllib.request.urlopen, fr.RESUME_WAITS = urlopen, (0,)
+                fr._download("https://example.invalid/x.jar", Path(d) / "x.jar", hashlib.sha256(data).hexdigest())
+            finally:
+                urllib.request.urlopen, fr.RESUME_WAITS = orig, waits
+            assert (Path(d) / "x.jar").read_bytes() == data and asked == [None, "bytes=170-"], asked
+
+
+def test_a_network_that_cuts_every_answer_still_gets_the_file():
+    import hashlib
+    import urllib.error
+    import urllib.request
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import freerouting as fr
+    data, n = bytes(range(256)) * 400, [0]
+
+    class R:
+        status = 206
+
+        def __init__(self, at, keep):
+            self.body, self.headers = data[at:at + keep], {"Content-Length": str(len(data) - at)}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, size=-1):
+            out, self.body = self.body, b""
+            return out
+
+    def cut(req, timeout=None):                     # each answer loses a third of its rest
+        n[0] += 1
+        at = int((req.get_header("Range") or "bytes=0-")[6:-1])
+        return R(at, max(1, (len(data) - at) * 2 // 3))
+
+    def dead(req, timeout=None):                    # a first piece, then nothing
+        n[0] += 1
+        if n[0] > 1:
+            raise urllib.error.URLError("refused")
+        return R(0, 100)
+    orig = urllib.request.urlopen, fr.RESUME_WAITS, fr.time.sleep
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            fr.RESUME_WAITS, fr.time.sleep = (0, 0), lambda s: None
+            urllib.request.urlopen = cut
+            fr._download("https://example.invalid/x.jar", Path(d) / "x.jar", hashlib.sha256(data).hexdigest())
+            assert (Path(d) / "x.jar").read_bytes() == data and n[0] > 6, n
+            n[0], urllib.request.urlopen = 0, dead
+            try:
+                fr._download("https://example.invalid/y.jar", Path(d) / "y.jar")
+                raise AssertionError("accepted")
+            except ToolError as e:
+                assert e.code == "DOWNLOAD_FAILED" and n[0] == 4, n
+        finally:
+            urllib.request.urlopen, fr.RESUME_WAITS, fr.time.sleep = orig
+        assert [x.name for x in Path(d).iterdir()] == ["x.jar"]
+
+
+def test_linux_python_beside_a_pinned_kicad_cli():
+    from copper_kicad.kicad import env
+    orig = env._has_pcbnew
+    with tempfile.TemporaryDirectory() as d:
+        py = Path(d) / "python3"
+        py.write_text("", encoding="utf-8")
+        try:
+            env._has_pcbnew = lambda p: p == py
+            assert env._linux_python(Path(d)) == py
+        finally:
+            env._has_pcbnew = orig
+
+
+def test_an_argument_with_a_json_mistake_names_the_place():
+    from copper_kicad.mcp import registry
+    ToolError = registry.ToolError
+    sch = {"type": "array", "items": {"type": "object"}}
+    assert registry._check('[{"op": "place"}]', sch, "ops") == [{"op": "place"}]
+    try:
+        registry._check('[{"op":"place", bad json', sch, "ops")
+        raise AssertionError("accepted")
+    except ToolError as e:
+        assert "not valid JSON" in str(e) and "bad json" in e.fix, (str(e), e.fix)
+
+
+def test_setup_writes_no_empty_library_table():
+    from copper_kicad.install import kicad_import as K
+    orig = K.env.kicad
+
+    def none():
+        raise RuntimeError("no KiCad here")
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            K.env.kicad = none
+            r = K._merge_table(None, "sym", None, Path(d), False)
+        finally:
+            K.env.kicad = orig
+        assert "nothing was written" in r["error"] and not list(Path(d).iterdir()), r
+
+
+def test_a_footprint_filter_with_a_library_part():
+    from types import SimpleNamespace
+    from copper_kicad.sch import ops
+    ctx = SimpleNamespace(warnings=[])
+    ops._check_fp_filters(ctx, "J2", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", "Connector*:*_1x??_*", "x:y")
+    assert not ctx.warnings, ctx.warnings
+    ops._check_fp_filters(ctx, "J2", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "Connector*:*_1x??_*", "x:y")
+    assert len(ctx.warnings) == 1, ctx.warnings
 
 
 def test_a_failed_download_says_what_to_do():

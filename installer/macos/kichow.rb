@@ -19,7 +19,7 @@ class Kichow < Formula
 
   desc "MCP server that lets AI agents design real, orderable KiCad boards"
   homepage "https://github.com/Hydr0neFN/KiChow"
-  url "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.5/kichow-1.2.5-py3-none-any.whl",
+  url "https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.6/kichow-1.2.6-py3-none-any.whl",
       using: :nounzip
   sha256 "0000000000000000000000000000000000000000000000000000000000000000" # placeholder: stamp at release
   license all_of: ["Apache-2.0", "MIT"]

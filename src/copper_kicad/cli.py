@@ -736,6 +736,7 @@ def cmd_setup(args) -> int:
         ui.line("fail", "KiCad", str(getattr(e, "message", e)), getattr(e, "fix", None))
         k = None
 
+    step = None
     # 2. coming from KiCad: libraries, themes, hotkeys, plugins, recent projects, design rules, IPC API.
     #    Asked item by item; --yes applies only what leaves KiCad's own files alone.
     if k is not None:
@@ -744,9 +745,12 @@ def cmd_setup(args) -> int:
         if quiet:
             import io
             sink = UI(io.StringIO(), color=False)
-            linkcli.import_step(sink, yes, args.imports, args.source, args.no_libs, args.api)
+            step = linkcli.import_step(sink, yes, args.imports, args.source, args.no_libs, args.api)
         else:
-            linkcli.import_step(ui, yes, args.imports, args.source, args.no_libs, args.api)
+            step = linkcli.import_step(ui, yes, args.imports, args.source, args.no_libs, args.api)
+
+    # an import that was asked for by name and failed is a failure of the command too
+    bad = 1 if args.imports is not None and any(r.get("error") for r in ((step or {}).get("results") or {}).values()) else 0
 
     # 3. AI clients: one answer connects every client found, then each is launch-tested
     if args.clients != "none":
@@ -806,13 +810,13 @@ def cmd_setup(args) -> int:
 
     # 6. doctor, then one real call through the registered command
     if args.no_doctor:
-        return 0
+        return bad
     if not quiet:
         ui.section("Checking everything")
     checks = doctor.run(fast=False, network=True)
     if quiet:
-        return _print_doctor(ui, checks)
-    rc = _print_doctor(ui, checks, compact=True)
+        return _print_doctor(ui, checks) or bad
+    rc = _print_doctor(ui, checks, compact=True) or bad
     t = None
     if rc == 0:
         from .link import apps
