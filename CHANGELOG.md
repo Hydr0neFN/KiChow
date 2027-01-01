@@ -5,6 +5,25 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow unreleased]
+
+### Added
+
+- `parts_import` measures the gap between the pads and the holes of the footprint. It gives a warning with the pads, the
+  gap and the limit when the footprint breaks the rule of the project. Before, only the DRC of the finished board showed it.
+
+### Fixed
+
+- `pcb_route` removes the dead track ends that the router leaves on finished nets, and cuts a track back to its last
+  junction when it runs past it. Copper from before the call stays as it is.
+- `parts_search` and placement by value say when a part only comes near the value ("5k" gives 4.99k). `parts_source_bom`
+  does not assign such a part by itself; it shows the part as an option.
+- A powered oscillator is no longer listed as a crystal, and "25MHz oscillator" finds oscillators.
+- `parts_alternatives` finds the other memory sizes of a radio module (ESP32-C3-MINI-1-N4 and -H4).
+- Imported capacitors, crystals and other passive parts get passive pins.
+- `parts_source_bom(boards=0)` and a negative `min_stock` give an error. They were accepted without a message.
+- The fab data of a board without tracks no longer show a minimum track width of 2147 mm.
+
 ## [KiChow 1.2.4] - 2027-01-01
 
 ### Security

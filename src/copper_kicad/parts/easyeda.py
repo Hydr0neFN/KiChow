@@ -446,6 +446,7 @@ _KIND_PREFIX = {"header": "J", "connector": "J", "usb_connector": "J", "switch":
 # flag an unpowered VDD. First name alias decides ('VDDA/DDA' → VDDA).
 _PWR_IN = re.compile(r"^(?:\w*VDD\w*|\w*VCC\w*|\w*VSS\w*|[A-Z]?GND\w*|VBAT|VREG_VIN|V\d+V\d*|V\d+P\d+|V?IN)$", re.I)
 _PWR_OUT = re.compile(r"^(?:VOUT\w*|VO|OUT)$", re.I)
+_TWO_LEAD = ("resistor", "capacitor", "electrolytic", "tantalum", "inductor", "ferrite", "crystal", "fuse")
 _IC_KINDS = ("ic", "mcu", "memory", "opamp", "interface", "ldo", "dcdc", "module", "other", "esd", "oscillator")
 
 
@@ -456,6 +457,10 @@ def _infer_pin_types(pins: list[dict], kind: str, connector: bool) -> None:
     """In place: when EasyEDA typed every pin 'passive' on an IC, make supply/ground pins power_in (and a
     regulator's VOUT power_out). Pins EasyEDA did type are left alone; connectors/passives untouched;
     exposed pads, VBUS (often a sense input) and SW/LX nodes stay passive."""
+    if kind in _TWO_LEAD:
+        for p in pins:
+            p["type"] = "passive"      # EasyEDA draws some capacitors and crystals with 'input' pins
+        return
     if connector or kind not in _IC_KINDS or any(p["type"] != "passive" for p in pins):
         return
     for p in pins:

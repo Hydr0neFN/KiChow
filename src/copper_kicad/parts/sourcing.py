@@ -385,6 +385,10 @@ def _choose(spec: dict, policy: dict, live: bool) -> tuple[dict | None, str, lis
             seen.add(r["lcsc"])
             uniq.append(r)
     if not uniq:
+        near = [c for c in cands if basic.near_value(c, spec)]
+        if near:
+            return None, (f"no in-stock JLC part has exactly this value ({basic.near_value(near[0], spec)}: "
+                          f"{near[0]['lcsc']}); change the Value or set LCSC if that is close enough"), near[:3], notes
         return None, "no in-stock JLC part matches this Value/footprint", [], notes
     best = uniq[0]
     if not (best["basic"] or best["preferred"]) and not policy.get("allow_extended", True):
@@ -800,7 +804,8 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
     k = rec.get("kind")
     t = rec.get("typed") or {}
     passive_val = {"resistor": ("ohm", "ohm"), "capacitor": ("F", "F"), "electrolytic": ("F", "F"), "tantalum": ("F", "F"),
-                   "inductor": ("H", "H"), "ferrite": ("ohm", "ohm"), "crystal": ("Hz", "Hz")}
+                   "inductor": ("H", "H"), "ferrite": ("ohm", "ohm"), "crystal": ("Hz", "Hz"), "oscillator": ("Hz", "Hz")}
+    variant = None          # a module's base name when the target names a flash size ('…-N4')
     if k in passive_val and t.get(passive_val[k][0]) is not None:
         spec.update(kind=k, value=t[passive_val[k][0]], unit=passive_val[k][1])
         if t.get("V"):
@@ -818,6 +823,8 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
         mpn = rec.get("mfr") or ""
         spec["mpn"] = re.sub(r"[-/#](TR|T|R|RL|PBF|NOPB|G4|E3|13|7)$", "", mpn, flags=re.I)
         spec["kind"] = k if k not in ("ic", "other") else None
+        if k == "module" and _MODULE_MEMORY.search(mpn):
+            variant = spec["mpn"] = _MODULE_MEMORY.sub("", mpn)
     if same_package and rec.get("package"):
         spec["package"] = C.norm_pkg(rec["package"])
     pool = {r["lcsc"]: r for r in basic.candidates(spec)}
@@ -838,8 +845,12 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
         if r["lcsc"] == code:
             continue
         s = basic.spec_matches(r, spec)
-        if s >= 2:
-            continue
+        if s >= 2 or (k in ("crystal", "oscillator") and r.get("kind") != k):
+            continue          # a powered oscillator never replaces a crystal, or the other way round
+        if variant:
+            if basic._alnum(_MODULE_MEMORY.sub("", r.get("mfr") or "")) != basic._alnum(variant):
+                continue      # '-02U' has an antenna connector: another module, not another memory size
+            s = max(s, 1)
         if (r.get("stock") or 0) <= 0:
             continue
         out.append((basic._rank(dict(r, _score=s), spec), r, s))
@@ -873,10 +884,15 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
             note_extra = (" No same-MPN part is stocked, so these match by parameters (kind, package, "
                           f"{', '.join(sk for _, sk in _PARAMETRIC[k])}) — compare datasheets (polarity/pinout/capacitance) before swapping.")
     return {"target": code, "original": search.present(rec), "spec": {k: v for k, v in spec.items() if v not in (None, [], "")},
-            "alternatives": [search.present(r, s) for _, r, s in out[:limit]], "sources": status,
+            "alternatives": [search.present(r, s, [x for x in (basic.near_value(r, spec),
+                                                               "flash size / temperature grade" if variant else None) if x])
+                             for _, r, s in out[:limit]], "sources": status,
             "note": "same package, in JLC assembly stock; Basic > Preferred > Extended, then stock. "
                     "For ICs, check the pinout/datasheet before swapping makers." + note_extra}
 
+
+# the memory / grade suffix of a radio module: ESP32-C3-WROOM-02-N4, -H4, -N8R8, -H4X
+_MODULE_MEMORY = re.compile(r"-[NH]\d{1,2}(?:R\d{1,2})?[A-Z]{0,2}$", re.I)
 
 _PARAMETRIC = {"esd": [("V", "vz")], "tvs": [("V", "vz")], "zener": [("V", "vz")],
                "diode": [("A", "current")], "schottky": [("A", "current")],
