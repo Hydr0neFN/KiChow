@@ -1552,7 +1552,7 @@ def test_installer_offers_every_client_and_autorouting():
     init = nsi[nsi.index("Function .onInit"):]
     assert 'ReadEnvStr $R3 "COPPER_HOME"' in init and "UnselectSection ${SecFreerouting}" in init
     finish = nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
-    assert "KiChow setup" in finish and "Settings › Apps" in finish, finish
+    assert "KiChow setup" in finish and "open it again" in finish and "MUI_FINISHPAGE_TEXT_LARGE" in nsi, finish
 
 
 def test_one_liners_ask_before_changing_things():

@@ -50,8 +50,8 @@ $ok = Walk 'KiChow*Setup*' 'setup'
 Write-Host "setup clicked through: $ok"; Start-Sleep 12; Shot 'after-setup'
 Start-Process 'ms-settings:appsfeatures'; Start-Sleep 10
 try {   # the list filtered for KiChow, as a user types it
-    $s = $A::RootElement.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)) | Where-Object { $_.Current.Name -eq 'Search apps' } | Select-Object -First 1
-    $s.SetFocus(); [Windows.Forms.SendKeys]::SendWait('KiChow'); Start-Sleep 4
+    $s = $A::RootElement.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)) | Where-Object { $_.Current.Name -like '*Search*apps*' } | Select-Object -First 1
+    $s.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('KiChow'); Start-Sleep 4
 } catch { Write-Host "the search field was not found: $_" }
 Shot 'settings-apps'
 $e = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'KiChow*' }
