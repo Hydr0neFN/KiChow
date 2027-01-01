@@ -5,6 +5,25 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.7] - 2027-01-01
+
+### Added
+
+- `KiChow-Setup.exe` for Windows is part of the release. It installs KiChow without a terminal, Python or uv, and Windows lists KiChow
+  in Settings → Apps, where you remove it. CI installs, uses, updates and removes it on a clean Windows.
+- `kichow update` shows the newest version and the step that updates your kind of installation. It changes nothing.
+
+### Changed
+
+- The install part of the README starts with the download for Windows, and it names how to update and how to remove KiChow.
+- `kichow doctor` and `kichow status` propose `kichow link`, as the README does. Before, they proposed `kichow install --client`.
+
+### Fixed
+
+- `kichow doctor` without KiCad no longer reports a missing Python of KiCad.
+- `kichow uninstall --all` says that the download cache of uv stays, and how to empty it.
+- The uninstaller for Windows gives back the user's PATH exactly. Before, it dropped a `;` at the end.
+
 ## [KiChow 1.2.6] - 2027-01-01
 
 ### Fixed

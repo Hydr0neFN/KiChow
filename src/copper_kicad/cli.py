@@ -476,6 +476,45 @@ def cmd_config(args) -> int:
     return 0
 
 
+def cmd_update(args) -> int:
+    """Name the installed and the newest version, and the one step that updates this kind of installation."""
+    import re
+    import urllib.request
+    from .install import remove
+    how = remove.program()["how"]
+    newest = ""
+    if not os.environ.get("COPPER_NO_UPDATE_CHECK"):
+        try:
+            with urllib.request.urlopen("https://pypi.org/pypi/kichow/json", timeout=10) as r:
+                v = str(json.load(r)["info"]["version"])
+                newest = v if re.fullmatch(r"\d+(\.\d+)*", v) else ""
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def key(v: str) -> tuple:
+        return tuple(int(x) for x in re.findall(r"\d+", v))
+
+    step = {"uv": "uv tool upgrade kichow", "pipx": "pipx upgrade kichow",
+            "setup": "download KiChow-Setup.exe and open it, it replaces this version: "
+                     "https://github.com/Hydr0neFN/KiChow/releases/latest",
+            "uvx": "in the Claude Code plugin: claude plugin update kichow@kichow",
+            "checkout": "git pull in the source folder"}.get(how, f"{sys.executable} -m pip install --upgrade kichow")
+    current = bool(newest) and key(newest) <= key(__version__)
+    if args.json:
+        print(json.dumps({"installed": __version__, "newest": newest or None, "up_to_date": current if newest else None,
+                          "how": how, "step": step}, indent=1))
+        return 0
+    ui = UI()
+    ui.banner("update")
+    ui.line("ok" if current else "info", "Installed", __version__ + (", the newest version" if current else ""), width=10)
+    if not current:
+        ui.line("info", "Newest", newest or "unknown: pypi.org was not asked or did not answer", width=10)
+        ui.p(f"   {ui.accent('→')} {step}")
+        ui.p("   Close your AI apps first and open them again after it: they keep the old version running.")
+    ui.p()
+    return 0
+
+
 def cmd_status(args) -> int:
     from .install import clients
     ui = UI()
@@ -525,7 +564,7 @@ def cmd_status(args) -> int:
         ui.line("info", "Project", str(data["active_project"]), width=16)
     ui.section("Registered with")
     if not data["clients"]:
-        ui.p(f"   {ui.dim('nothing yet —')} kichow install --client all")
+        ui.p(f"   {ui.dim('nothing yet —')} kichow link")
     for e in data["clients"]:
         ui.line(e["status"], e["client"], e["path"], width=16)
     ui.p()
@@ -844,6 +883,21 @@ def cmd_setup(args) -> int:
     return rc
 
 
+def _path_value(cur: str, action: str, d: str) -> str:
+    """PATH with ``d`` added or removed. The rest stays as it is, a ";" at the end too: remove gives back what was before add."""
+    def same(p: str) -> bool:
+        return bool(p) and os.path.normcase(os.path.normpath(p)) == os.path.normcase(os.path.normpath(d))
+
+    parts = cur.split(";")
+    if action == "remove":
+        return ";".join(p for p in parts if not same(p))
+    if any(map(same, parts)):
+        return cur
+    if not cur:
+        return d
+    return ";".join([*parts[:-1], d, ""] if not parts[-1] else [*parts, d])
+
+
 def cmd_winpath(args) -> int:
     """Add/remove a directory on the per-user PATH (Windows installer helper)."""
     if not IS_WIN:
@@ -856,18 +910,11 @@ def cmd_winpath(args) -> int:
             cur, typ = winreg.QueryValueEx(key, "Path")
         except FileNotFoundError:
             cur, typ = "", winreg.REG_EXPAND_SZ
-        parts = [p for p in cur.split(";") if p]
-        norm = [os.path.normcase(os.path.normpath(p)) for p in parts]
-        changed = False
-        if args.action == "add" and os.path.normcase(d) not in norm:
-            parts.append(d)
-            changed = True
-        elif args.action == "remove" and os.path.normcase(d) in norm:
-            parts = [p for p, n in zip(parts, norm) if n != os.path.normcase(d)]
-            changed = True
+        new = _path_value(cur, args.action, d)
+        changed = new != cur
         if changed:
             winreg.SetValueEx(key, "Path", 0, typ if typ in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) else winreg.REG_EXPAND_SZ,
-                              ";".join(parts))
+                              new)
             try:
                 ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, None)
             except Exception:  # noqa: BLE001
@@ -1008,6 +1055,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("credits", help="estimated AI-credit cost of KiChow's tool traffic in recent sessions")
     s.add_argument("--last", type=int, default=5, help="how many recent sessions to print (default 5)")
     s.set_defaults(fn=cmd_credits)
+
+    s = sub.add_parser("update", help="show the newest version and how to get it (changes nothing)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_update)
 
     s = sub.add_parser("version", help="print version")
     s.add_argument("--verbose", "-v", action="store_true")

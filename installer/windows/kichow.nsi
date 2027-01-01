@@ -14,7 +14,7 @@
 ;  for each AI app the user ticked.
 ;
 ;  Built by scripts/build_release.py, which passes:
-;    /DVERSION=1.2.6 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
+;    /DVERSION=1.2.7 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
 ;
 ;  Test mode: if the environment variable COPPER_CONFIG_HOME_OVERRIDE is set
 ;  (or /NOSYSTEM is passed) the installer skips everything outside the install
@@ -103,7 +103,8 @@ Var KiCadFound
 !define MUI_DIRECTORYPAGE_TEXT_TOP "KiChow installs into this folder, with its own private Python. The default needs no administrator rights, and uninstalling removes the whole folder."
 
 !define MUI_FINISHPAGE_TITLE "${PRODUCT} is ready"
-!define MUI_FINISHPAGE_TEXT "KiChow is installed and connected to the AI apps you picked.$\r$\n$\r$\nNext, KiChow setup opens in your browser. It brings your KiCad libraries, theme and hotkeys along (only what you tick) and makes one real test call.$\r$\n$\r$\nThen restart your AI app (quit Claude Desktop from the tray icon) and ask:$\r$\n“Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”$\r$\n$\r$\nAdded an AI app later? Start menu › KiChow setup, or run: kichow install --client cursor"
+!define MUI_FINISHPAGE_TEXT_LARGE   ; without it, the check boxes cover all but the first five lines
+!define MUI_FINISHPAGE_TEXT "Three steps are left:$\r$\n$\r$\n1. Click Finish. KiChow setup opens in your browser.$\r$\n2. Close your AI app and open it again (Claude Desktop: quit it from the tray icon).$\r$\n3. Ask it: “Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Open KiChow setup in my browser (recommended)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunSetup
@@ -172,7 +173,11 @@ Function ${UN}StopRunningKiChow
   ${EndIf}
   IntOp $1 $1 + 0
   ${If} $1 > 0
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "KiChow is running in $1 process(es) started by your AI apps (Claude Desktop, Cursor, Codex …), which locks its files.$\r$\n$\r$\nClick OK to stop them now (the apps reconnect to KiChow when you restart them), or Cancel to quit those apps yourself and run Setup again." /SD IDOK IDOK +2
+    !if "${UN}" == "un."
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your AI apps (Claude Desktop, Cursor, Codex …) still use KiChow.$\r$\n$\r$\nClick OK to stop KiChow and remove it. With Cancel, KiChow stays installed." /SD IDOK IDOK +2
+    !else
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Your AI apps (Claude Desktop, Cursor, Codex …) still use KiChow, and that locks its files.$\r$\n$\r$\nClick OK to stop KiChow now, and open those apps again after Setup. With Cancel, you can close the apps yourself and run Setup again." /SD IDOK IDOK +2
+    !endif
       Abort "Close your AI apps, then run Setup again."
     DetailPrint "Stopping $1 running KiChow process(es)…"
     nsExec::ExecToLog `$R8 $$p | Stop-Process -Force"`
@@ -361,7 +366,7 @@ Section "-Register clients" SecRegister
     nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" install --client $Clients'
     Pop $0
     ${If} $0 != 0
-      DetailPrint "Some apps could not be registered — run: kichow doctor"
+      DetailPrint "Some apps could not be connected — open Start menu › KiChow doctor"
     ${EndIf}
   ${EndIf}
 SectionEnd
@@ -457,7 +462,7 @@ Function .onInit
     StrCpy $KiCadPython ""
   ${EndIf}
   ${If} $KiCadFound == "0"
-    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. You can install KiChow now and KiCad later (kicad.org/download), then run 'kichow doctor'." /SD IDOK IDOK +2
+    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. Click OK to install KiChow now, and get KiCad 10 from kicad.org/download after it. Start menu › KiChow doctor shows if all is in place." /SD IDOK IDOK +2
       Abort
   ${EndIf}
 

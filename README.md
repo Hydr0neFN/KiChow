@@ -29,22 +29,31 @@ simulates it and helps to debug the real board.
 
 ## Install
 
-You need [KiCad 10](https://www.kicad.org/download/) and [uv](https://docs.astral.sh/uv/). The same two commands work on
-Windows, macOS and Linux:
+First install [KiCad 10](https://www.kicad.org/download/) and your AI app (Claude, Cursor, Codex, VS Code and others).
+
+**Windows:** download [KiChow-Setup.exe](https://github.com/Hydr0neFN/KiChow/releases/latest/download/KiChow-Setup.exe) and open it.
+It connects the AI apps that it finds. Windows can show "Windows protected your PC", because the file has no paid signature:
+choose **More info**, then **Run anyway**.
+
+**macOS and Linux:** install [uv](https://docs.astral.sh/uv/getting-started/installation/), a small program that installs Python tools. Then:
 
 ```sh
 uv tool install kichow
-claude mcp add kichow -s user -- kichow serve
+kichow setup
 ```
 
-For another AI app, paste the output of `kichow config --client generic` into its MCP config, or run `kichow link` for a supported app. The bare command below only works if the app's `PATH` contains KiChow:
+`kichow setup` opens a page in your browser that checks KiCad and connects your AI apps. If the terminal does not find `kichow`, run
+`uv tool update-shell` and open a new terminal. These commands work on Windows too.
 
-```json
-{ "mcpServers": { "kichow": { "command": "kichow", "args": ["serve"] } } }
-```
+Then open your AI app again and ask it, for example: "Use KiChow to draw a 5 V to 3.3 V regulator in KiCad".
 
-`kichow doctor` checks the setup. [docs/INSTALL.md](docs/INSTALL.md) has the Claude Code plugin, the setup page and the entries for
-other apps.
+| Later | Windows with KiChow-Setup.exe | macOS, Linux, or installed with uv |
+|---|---|---|
+| Something does not work | Start menu → KiChow doctor | `kichow doctor` |
+| Update | download the new KiChow-Setup.exe and open it | `uv tool upgrade kichow` |
+| Remove | Settings → Apps → KiChow → Uninstall | `kichow uninstall --all` |
+
+[docs/INSTALL.md](docs/INSTALL.md) has the Claude Code plugin, the setup page and the entries for other apps.
 
 **You had kicad-intent-mcp or Copper before?** KiChow installs next to it and leaves its files alone. With both connected, your
 AI sees each tool twice, so remove the one that you no longer use:
@@ -111,7 +120,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.6](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.6), the latest | repairs for slow and broken connections: searches ask again, and downloads go on where they stopped. Clearer messages from `kichow setup` and `kichow doctor` |
+| [1.2.7](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.7), the latest | KiChow-Setup.exe for Windows: install with a few clicks, remove in Settings → Apps. `kichow update` names the newest version and how to get it |
+| [1.2.6](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.6) | repairs for slow and broken connections: searches ask again, and downloads go on where they stopped. Clearer messages from `kichow setup` and `kichow doctor` |
 | [1.2.5](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.5) | `parts_import` warns when the pads of a footprint are too near its holes. Repairs: dead track ends after the router, ground pads that the pour left open, near values and oscillators in the parts search |
 | [1.2.4](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.4) | security: KiChow runs no program and no Python module of the project folder. About 70 repairs after tests with users played by AI agents |
 | [1.2.3](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.3) | `kichow uninstall --all` removes KiChow in one step. Repair: on Linux, the tools for the board work when KiChow starts through `uvx`, as the plugins do |
@@ -160,7 +170,7 @@ The server has 33 tools and works with any MCP app and any model. The model is y
 - **macOS, KiCad 10.0.8:** the example board above was made there. The full suite is not part of CI on macOS. In the last full run
   (2026-12-22), 132 of about 1,380 tests failed on the test machine, many of them because KiCad's demo projects were not installed.
 - **Windows:** no KiCad is installed in CI, so drawing and routing on Windows are not tested yet. CI installs the package, starts the
-  command and runs the intent, second-look and MCP protocol tests, on macOS too. Reports are welcome.
+  command and runs the intent, second-look and MCP protocol tests, on macOS too. It also installs, uses and removes KiChow-Setup.exe. Reports are welcome.
 - **Not tested:** a board made at a factory, and whether tracks are wide enough for their current. Check both yourself.
 
 ## Docs
@@ -175,6 +185,7 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 - send pictures of a schematic to Google (`gemini-decision-2`) or to a server you name, if you turn on the second look (off by default)
 - search and download parts: LCSC, JLCPCB and EasyEDA, with the jlcsearch.tscircuit.com mirror as a fallback
 - check for a newer KiCad (gitlab.com) during `setup`, `doctor` and `status`; `COPPER_NO_UPDATE_CHECK=1` turns only this check off
+- ask pypi.org for the newest KiChow, only when you run `kichow update`
 - unless run with `--offline`, `doctor` probes JLCPCB, EasyEDA and the `jlcsearch.tscircuit.com` mirror when LCSC is enabled
 - download Freerouting and a Java runtime (Eclipse Temurin) from GitHub, about 120 MB once, when you ask for autorouting
 - sign in to GitHub, if you link it without the GitHub CLI

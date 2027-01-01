@@ -1,21 +1,36 @@
 # Installing KiChow
 
-KiChow needs **[KiCad 10](https://www.kicad.org/download/)** (10.0.x) and **[uv](https://docs.astral.sh/uv/)**.
+KiChow needs **[KiCad 10](https://www.kicad.org/download/)** (10.0.x).
 KiCad 9 can view and check designs but not edit them ([COMPATIBILITY.md](COMPATIBILITY.md)). Everything installs per user,
 without admin rights.
 
-- [Install with uv](#install-with-uv) · [Claude Code plugin](#claude-code-plugin) · [Other AI apps](#other-ai-apps) ·
+- [Windows](#windows-kichow-setupexe) · [Install with uv](#install-with-uv) · [Claude Code plugin](#claude-code-plugin) · [Other AI apps](#other-ai-apps) ·
   [Updating and migrating](#updating-and-migrating) · [Setup and linking](#setup-and-linking) ·
   [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall)
 
+## Windows: KiChow-Setup.exe
+
+1. Download [KiChow-Setup.exe](https://github.com/Hydr0neFN/KiChow/releases/latest/download/KiChow-Setup.exe) and open it. It needs no
+   administrator rights, no Python and no uv.
+2. The file has no paid signature, so Windows can show "Windows protected your PC": choose **More info**, then **Run anyway**. To check the file
+   first, compare `Get-FileHash KiChow-Setup.exe` with `SHA256SUMS.txt` of the
+   [release](https://github.com/Hydr0neFN/KiChow/releases/latest). If Smart App Control blocks it without a choice, install with uv (below).
+3. Your AI apps are ticked in the list. At the end, the setup page opens in your browser.
+4. Close your AI app and open it again.
+
+Remove it in Settings → Apps → KiChow → Uninstall. For a new version, open the new file.
+
 ## Install with uv
 
-The same commands work on Windows, macOS and Linux:
+The same commands work on Windows, macOS and Linux. They need [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 uv tool install kichow
 kichow setup
 ```
+
+If the terminal does not find `kichow`, run `uv tool update-shell` and open a new terminal. uv also names a second command, `kichoww`:
+it is KiChow without a console window, for shortcuts on Windows.
 
 Or connect your AI apps without opening the setup page:
 
@@ -73,6 +88,9 @@ To update an existing installation:
 ```bash
 uv tool upgrade kichow
 ```
+
+With KiChow-Setup.exe, open the new file: it replaces the old version. `kichow update` shows the newest version and the step for your
+installation. Close your AI apps first, they keep the old version running.
 
 An installation from GitHub (the way before 1.2.2) stays with GitHub. To change it to the releases on PyPI, run
 `uv tool install --upgrade kichow` once.
@@ -154,13 +172,15 @@ kichow config --client generic                     # plain stdio JSON for any ot
 
 ## Uninstall
 
+With KiChow-Setup.exe: Windows Settings → Apps → KiChow → Uninstall. With uv or pipx, on every system (Windows does not list KiChow under Apps then):
+
 ```bash
 kichow uninstall --all    # shows what goes and asks first; --dry-run only shows
 ```
 
 It puts back what `kichow setup` changed in KiCad, takes KiChow out of your AI apps, stops the KiChow that they run,
-deletes its sign-ins and data, and removes the program. With Setup.exe, remove KiChow in Windows Settings > Apps; with the portable zip, run its
-uninstall file and delete the folder.
+deletes its sign-ins and data, and removes the program. The download cache of uv stays, because uv shares
+it between programs: `uv cache clean` empties it.
 
 What stays: your projects (`.copper/` in a project holds your checkpoints and chats), your own files in `~/.kichow` <!-- old name -->
 (`parts.csv`, `parts.json`, `fabs/`, `config.json`; `--delete-my-data` deletes them too), and each file that you

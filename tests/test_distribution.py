@@ -1374,6 +1374,23 @@ def test_a_failed_download_says_what_to_do():
         assert "Traceback" not in r.stdout + r.stderr and "ToolError" not in r.stdout, r.stdout + r.stderr
 
 
+def test_winpath_gives_the_path_back_exactly():
+    from copper_kicad import cli
+    d = os.path.join(os.sep, "x", "KiChow", "bin")
+    for before in ("", "a", "a;b", "a;b;", ";a", "a;;b"):
+        with_it = cli._path_value(before, "add", d)
+        assert d in with_it.split(";") and cli._path_value(with_it, "add", d) == with_it, (before, with_it)
+        assert cli._path_value(with_it, "remove", d) == before, (before, with_it)
+        assert cli._path_value(before, "remove", d) == before
+
+
+def test_update_names_the_step_and_changes_nothing():
+    with Sandbox():
+        r = _cli("update", "--json", env_extra={"COPPER_NO_UPDATE_CHECK": "1"})
+        d = json.loads(r.stdout)
+        assert r.returncode == 0 and d["step"] and d["newest"] is None and r.stdout.count(d["installed"]) == 1, r.stdout
+
+
 def test_help_hides_internal_winpath():
     from copper_kicad import cli
     r = _cli("--help")
@@ -1534,7 +1551,8 @@ def test_installer_offers_every_client_and_autorouting():
     assert fr and not fr.group(1), "Freerouting must be ticked by default"
     init = nsi[nsi.index("Function .onInit"):]
     assert 'ReadEnvStr $R3 "COPPER_HOME"' in init and "UnselectSection ${SecFreerouting}" in init
-    assert "kichow install --client" in nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
+    finish = nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
+    assert "KiChow setup" in finish and "open it again" in finish and "MUI_FINISHPAGE_TEXT_LARGE" in nsi, finish
 
 
 def test_one_liners_ask_before_changing_things():
