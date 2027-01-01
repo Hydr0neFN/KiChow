@@ -14,7 +14,7 @@
 ;  for each AI app the user ticked.
 ;
 ;  Built by scripts/build_release.py, which passes:
-;    /DVERSION=1.2.7 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
+;    /DVERSION=1.2.8 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
 ;
 ;  Test mode: if the environment variable COPPER_CONFIG_HOME_OVERRIDE is set
 ;  (or /NOSYSTEM is passed) the installer skips everything outside the install
@@ -70,6 +70,7 @@ VIAddVersionKey "LegalCopyright" "Apache-2.0 AND MIT"
 !include "Sections.nsh"
 !include "FileFunc.nsh"
 !include "WinMessages.nsh"
+!include "WordFunc.nsh"
 
 Var Clients      ; comma list of client ids to register
 Var NoSystem     ; 1 = test mode: touch nothing outside $INSTDIR
@@ -79,6 +80,11 @@ Var RoamDir      ; %APPDATA%      (or override)
 Var LocalDir     ; %LOCALAPPDATA% (or override)
 Var KiCadPython  ; KiCad's bundled python.exe, used as an offline fallback
 Var KiCadFound
+Var OldVersion   ; the version that is installed now, "" = none
+Var Mode         ; "" = first install, update, repair (it does not start), again (same version), older (this file is older)
+Var WelcomeText
+Var FinishText
+Var NextText
 
 ; ── look & feel ────────────────────────────────────────────────────────────
 !define MUI_ICON   "assets\kichow.ico"
@@ -94,7 +100,7 @@ Var KiCadFound
 
 !define MUI_WELCOMEPAGE_TITLE "Welcome to the ${PRODUCT} ${VERSION} Setup"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
-!define MUI_WELCOMEPAGE_TEXT "KiChow lets the AI apps you already use (Claude, Codex, Cursor and others) design real circuit boards in KiCad: schematics, LCSC/JLCPCB parts, layout, routing and fabrication files. KiCad checks every change.$\r$\n$\r$\nSetup takes about a minute and needs no administrator rights. It installs for you only, in its own folder, and does not change your KiCad installation.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "$WelcomeText"      ; .onInit: first install, update or repair
 
 !define MUI_LICENSEPAGE_TEXT_TOP "KiChow is free, open-source software (Apache License 2.0; code from KiChow under MIT)."
 
@@ -104,7 +110,7 @@ Var KiCadFound
 
 !define MUI_FINISHPAGE_TITLE "${PRODUCT} is ready"
 !define MUI_FINISHPAGE_TEXT_LARGE   ; without it, the check boxes cover all but the first five lines
-!define MUI_FINISHPAGE_TEXT "Three steps are left:$\r$\n$\r$\n1. Click Finish. KiChow setup opens in your browser.$\r$\n2. Close your AI app and open it again (Claude Desktop: quit it from the tray icon).$\r$\n3. Ask it: “Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”"
+!define MUI_FINISHPAGE_TEXT "$FinishText"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Open KiChow setup in my browser (recommended)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunSetup
@@ -115,11 +121,17 @@ Var KiCadFound
 !define MUI_FINISHPAGE_LINK_LOCATION "${WEBSITE}"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
+; KiChow is there already: Welcome goes straight to the installation. Folder and AI apps stay as they are.
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW NameNextButton
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenInstalled
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE.txt"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenInstalled
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenInstalled
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW UntickSetupPage
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -135,6 +147,76 @@ Var KiCadFound
 !macro AddClient ID
   StrCpy $Clients "$Clients,${ID}"
 !macroend
+
+Function SkipWhenInstalled
+  ${If} $Mode != ""
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function NameNextButton
+  ${If} $NextText != ""
+    GetDlgItem $0 $HWNDPARENT 1
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:$NextText"
+  ${EndIf}
+FunctionEnd
+
+Function UntickSetupPage
+  ${If} $Mode != ""
+    SendMessage $mui.FinishPage.Run ${BM_SETCHECK} ${BST_UNCHECKED} 0
+  ${EndIf}
+FunctionEnd
+
+; What is installed, and does it start? Sets $OldVersion, $Mode and the texts of the first and the last page.
+Function DetectInstalled
+  StrCpy $OldVersion ""
+  StrCpy $Mode ""
+  StrCpy $NextText ""
+  StrCpy $WelcomeText "KiChow lets the AI apps you already use (Claude, Codex, Cursor and others) design real circuit boards in KiCad: schematics, LCSC/JLCPCB parts, layout, routing and fabrication files. KiCad checks every change.$\r$\n$\r$\nSetup takes about a minute and needs no administrator rights. It installs for you only, in its own folder, and does not change your KiCad installation.$\r$\n$\r$\nClick Next to continue."
+  StrCpy $FinishText "Three steps are left:$\r$\n$\r$\n1. Click Finish. KiChow setup opens in your browser.$\r$\n2. Close your AI app and open it again (Claude Desktop: quit it from the tray icon).$\r$\n3. Ask it: “Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”"
+  ${If} $NoSystem == "1"
+    Return
+  ${EndIf}
+  ReadRegStr $OldVersion HKCU "${APP_KEY}" "Version"
+  ${If} $OldVersion == ""
+    ${If} ${FileExists} "$PROFILE\.local\bin\kichow.exe"
+      StrCpy $WelcomeText "KiChow is on this PC already, installed with uv in a terminal. Setup installs ${VERSION} as a Windows app and removes the other copy. Your settings and your AI apps stay connected.$\r$\n$\r$\nAfter that, Windows lists KiChow in Settings › Apps.$\r$\n$\r$\nClick Next to continue."
+    ${EndIf}
+    Return
+  ${EndIf}
+
+  ${VersionCompare} "$OldVersion" "${VERSION}" $0       ; 0 = same, 1 = the installed one is newer, 2 = older
+  StrCpy $1 "1"
+  ${If} ${FileExists} "$INSTDIR\bin\kichow.exe"
+    nsExec::ExecToStack '"$INSTDIR\bin\kichow.exe" version'
+    Pop $1
+    Pop $2
+  ${EndIf}
+  ${If} $0 == "1"
+    StrCpy $Mode "older"
+    MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "KiChow $OldVersion is installed. This file has the older version ${VERSION}.$\r$\n$\r$\nReplace it with the older version?" /SD IDNO IDYES +3
+      SetErrorLevel 3
+      Quit
+    StrCpy $WelcomeText "Setup replaces KiChow $OldVersion with the older version ${VERSION}."
+    StrCpy $NextText "Replace"
+  ${ElseIf} $1 != "0"
+    StrCpy $Mode "repair"
+    StrCpy $WelcomeText "KiChow $OldVersion is installed, but it does not start. Setup repairs it with version ${VERSION}."
+    StrCpy $NextText "Repair"
+  ${ElseIf} $0 == "0"
+    StrCpy $Mode "again"
+    MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONINFORMATION "KiChow ${VERSION} is installed already, and it works.$\r$\n$\r$\nInstall it again?" /SD IDYES IDYES +2
+      Quit
+    StrCpy $WelcomeText "Setup installs KiChow ${VERSION} again."
+    StrCpy $NextText "Install"
+  ${Else}
+    StrCpy $Mode "update"
+    StrCpy $WelcomeText "KiChow $OldVersion is installed. Setup updates it to ${VERSION}."
+    StrCpy $NextText "Update"
+  ${EndIf}
+  StrCpy $WelcomeText "$WelcomeText$\r$\n$\r$\nYour settings, your own parts and the connected AI apps stay as they are.$\r$\n$\r$\nClick $NextText to start. It takes about a minute."
+  StrCpy $FinishText "KiChow ${VERSION} is installed and starts.$\r$\n$\r$\nClose your AI app and open it again (Claude Desktop: quit it from the tray icon). Until then it has no KiChow."
+FunctionEnd
 
 ; kichoww.exe is the windowless launcher (PE subsystem GUI): no console flashes up.
 ; It serves the setup page on 127.0.0.1 and opens the default browser on it.
@@ -369,6 +451,10 @@ Section "-Register clients" SecRegister
       DetailPrint "Some apps could not be connected — open Start menu › KiChow doctor"
     ${EndIf}
   ${EndIf}
+  ${If} $NoSystem != "1"      ; a copy from `uv tool install`: its AI apps move here, then it goes
+    nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _takeover "$INSTDIR\uv.exe"'
+    Pop $0
+  ${EndIf}
 SectionEnd
 
 ; ── component descriptions (shown under the list, like KiCad's installer) ──
@@ -445,6 +531,8 @@ Function .onInit
     ${EndIf}
   ${EndIf}
 
+  Call DetectInstalled
+
   ; KiCad (only a warning — KiChow can be installed before KiCad)
   StrCpy $KiCadFound "0"
   StrCpy $KiCadPython ""
@@ -462,6 +550,7 @@ Function .onInit
     StrCpy $KiCadPython ""
   ${EndIf}
   ${If} $KiCadFound == "0"
+  ${AndIf} $Mode == ""
     MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. Click OK to install KiChow now, and get KiCad 10 from kicad.org/download after it. Start menu › KiChow doctor shows if all is in place." /SD IDOK IDOK +2
       Abort
   ${EndIf}
@@ -509,6 +598,21 @@ Function .onInit
 
   !insertmacro DetectPath $R4 "$HomeDir\.copilot\*.*"
   !insertmacro ShowIf ${SecCopilotCli} $R4 "GitHub Copilot CLI"
+
+  ; an update connects no app that the user disconnected, and turns nothing on that the user turned off
+  ${If} $Mode != ""
+    !insertmacro UnselectSection ${SecClaudeDesktop}
+    !insertmacro UnselectSection ${SecClaudeCode}
+    !insertmacro UnselectSection ${SecCodex}
+    !insertmacro UnselectSection ${SecCursor}
+    !insertmacro UnselectSection ${SecVSCode}
+    !insertmacro UnselectSection ${SecWindsurf}
+    !insertmacro UnselectSection ${SecZed}
+    !insertmacro UnselectSection ${SecGemini}
+    !insertmacro UnselectSection ${SecCopilotCli}
+    !insertmacro UnselectSection ${SecApi}
+    !insertmacro UnselectSection ${SecFreerouting}
+  ${EndIf}
 FunctionEnd
 
 ; ── uninstaller ────────────────────────────────────────────────────────────

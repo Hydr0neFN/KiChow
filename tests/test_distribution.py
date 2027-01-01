@@ -1384,6 +1384,35 @@ def test_winpath_gives_the_path_back_exactly():
         assert cli._path_value(before, "remove", d) == before
 
 
+def test_takeover_moves_the_apps_and_removes_the_copy_of_uv():
+    from copper_kicad.install import takeover
+    with tempfile.TemporaryDirectory() as tmp:
+        tools, bins = Path(tmp) / "tools", Path(tmp) / "bin"
+        old = tools / "kichow"
+        old.mkdir(parents=True)
+        exe = str(bins / ("kichow.exe" if os.name == "nt" else "kichow"))
+        entries = lambda: [{"client": "cursor", "entry": {"command": exe}}, {"client": "zed", "entry": {"command": "/else/kichow"}},  # noqa: E731
+                           {"client": "codex", "entry": None}, {"client": "gemini", "entry": {"command": [str(old / "bin" / "python")]}}]
+        calls, moved = [], []
+
+        def call(uv, *args):
+            calls.append(args)
+            return 0, {("tool", "dir"): str(tools), ("tool", "dir", "--bin"): str(bins)}.get(args, "")
+
+        def go(action="updated"):
+            calls.clear()
+            moved.clear()
+            return takeover.run("uv", lambda names: moved.extend(names) or {"changes": [{"action": action}]}, entries, call, lambda: [])
+
+        gone = ("tool", "uninstall", "kichow")
+        assert go() == "" and gone not in calls                      # no receipt: not made by uv
+        (old / "uv-receipt.toml").write_text('requirements = [{ name = "kichow", editable = "/src" }]', encoding="utf-8")
+        assert go().startswith("kept") and gone not in calls and not moved
+        (old / "uv-receipt.toml").write_text('requirements = [{ name = "kichow" }]', encoding="utf-8")
+        assert "removed" in go() and gone in calls and moved == ["cursor", "gemini"], (calls, moved)
+        assert go("error").startswith("kept") and gone not in calls  # an app still needs the old copy
+
+
 def test_update_names_the_step_and_changes_nothing():
     with Sandbox():
         r = _cli("update", "--json", env_extra={"COPPER_NO_UPDATE_CHECK": "1"})
@@ -1551,8 +1580,12 @@ def test_installer_offers_every_client_and_autorouting():
     assert fr and not fr.group(1), "Freerouting must be ticked by default"
     init = nsi[nsi.index("Function .onInit"):]
     assert 'ReadEnvStr $R3 "COPPER_HOME"' in init and "UnselectSection ${SecFreerouting}" in init
-    finish = nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
-    assert "KiChow setup" in finish and "open it again" in finish and "MUI_FINISHPAGE_TEXT_LARGE" in nsi, finish
+    texts = nsi[nsi.index("Function DetectInstalled"):nsi.index("FunctionEnd", nsi.index("Function DetectInstalled"))]
+    assert "KiChow setup opens" in texts and "open it again" in texts and "MUI_FINISHPAGE_TEXT_LARGE" in nsi, texts
+    # an update must connect no app that the user disconnected: each app is unticked
+    update = init[init.index("an update connects no app"):]
+    for sec in re.findall(r"Section \"[^\"]+\" (Sec\w+)\n\s+!insertmacro AddClient", nsi) + ["SecApi", "SecFreerouting"]:
+        assert "UnselectSection ${" + sec + "}" in update, sec
 
 
 def test_one_liners_ask_before_changing_things():

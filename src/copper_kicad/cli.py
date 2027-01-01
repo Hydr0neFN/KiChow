@@ -1241,6 +1241,9 @@ def _enter_demo(argv: list[str]) -> None:
 def _main(argv: list[str]) -> int:
     if argv and argv[0] == "_winpath":
         return cmd_winpath(_winpath_parser().parse_args(argv[1:]))
+    if argv and argv[0] == "_takeover":              # Setup.exe: see install/takeover.py
+        from .install import takeover
+        return takeover.main(argv[1:])
     _enter_demo(argv)
     try:
         from .install import prefs

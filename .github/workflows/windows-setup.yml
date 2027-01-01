@@ -2,7 +2,7 @@ name: windows-setup
 # KiChow-<v>-Setup.exe on a clean Windows: install, look at Settings > Apps, use, remove the way Windows removes it
 on:
   push:
-    branches: [main, "feat/windows-apps"]
+    branches: [main, "feat/setup-update"]
   pull_request:
     paths: ["installer/windows/**", "scripts/build_release.py", "scripts/windows_setup_*.ps1", "src/copper_kicad/install/**", ".github/workflows/windows-setup.yml"]
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 jobs:
   setup-exe:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       COPPER_NO_UPDATE_CHECK: "1"
       PYTHONUTF8: "1"
@@ -26,11 +26,15 @@ jobs:
       - name: Install, use, remove
         shell: pwsh
         run: ./scripts/windows_setup_check.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName
+      - name: Update, repair, take over
+        if: always()
+        shell: pwsh
+        run: ./scripts/windows_setup_update.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName
       - name: Click through it, with pictures
         if: always()
         shell: pwsh
         timeout-minutes: 12
-        run: ./scripts/windows_setup_look.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName look
+        run: ./scripts/windows_setup_look.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName look 1.2.7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

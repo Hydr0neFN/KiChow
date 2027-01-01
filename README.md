@@ -50,7 +50,7 @@ Then open your AI app again and ask it, for example: "Use KiChow to draw a 5 V t
 | Later | Windows with KiChow-Setup.exe | macOS, Linux, or installed with uv |
 |---|---|---|
 | Something does not work | Start menu → KiChow doctor | `kichow doctor` |
-| Update | download the new KiChow-Setup.exe and open it | `uv tool upgrade kichow` |
+| Update or repair | download KiChow-Setup.exe again and open it: it finds your version | `uv tool upgrade kichow` |
 | Remove | Settings → Apps → KiChow → Uninstall | `kichow uninstall --all` |
 
 [docs/INSTALL.md](docs/INSTALL.md) has the Claude Code plugin, the setup page and the entries for other apps.
@@ -120,7 +120,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.7](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.7), the latest | KiChow-Setup.exe for Windows: install with a few clicks, remove in Settings → Apps. `kichow update` names the newest version and how to get it |
+| [1.2.8](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.8), the latest | KiChow-Setup.exe finds an installed version and updates or repairs it with one click |
+| [1.2.7](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.7) | KiChow-Setup.exe for Windows: install with a few clicks, remove in Settings → Apps. `kichow update` names the newest version and how to get it |
 | [1.2.6](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.6) | repairs for slow and broken connections: searches ask again, and downloads go on where they stopped. Clearer messages from `kichow setup` and `kichow doctor` |
 | [1.2.5](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.5) | `parts_import` warns when the pads of a footprint are too near its holes. Repairs: dead track ends after the router, ground pads that the pour left open, near values and oscillators in the parts search |
 | [1.2.4](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.4) | security: KiChow runs no program and no Python module of the project folder. About 70 repairs after tests with users played by AI agents |
