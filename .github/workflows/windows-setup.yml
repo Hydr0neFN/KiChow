@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "feat/windows-apps"]
   pull_request:
-    paths: ["installer/windows/**", "scripts/build_release.py", "scripts/windows_setup_check.ps1", "src/copper_kicad/install/**", ".github/workflows/windows-setup.yml"]
+    paths: ["installer/windows/**", "scripts/build_release.py", "scripts/windows_setup_*.ps1", "src/copper_kicad/install/**", ".github/workflows/windows-setup.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,17 @@ jobs:
       - name: Install, use, remove
         shell: pwsh
         run: ./scripts/windows_setup_check.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName
+      - name: Click through it, with pictures
+        if: always()
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./scripts/windows_setup_look.ps1 (Get-Item dist/KiChow-*-Setup.exe).FullName look
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: look/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

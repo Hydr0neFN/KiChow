@@ -347,7 +347,7 @@ def check_clients() -> list[Check]:
         if not reg:
             if detected:
                 out.append(Check(f"client_{cid}", c.name, "warn", "installed but KiChow is not registered",
-                                 f"kichow install --client {cid}", "clients"))
+                                 f"kichow link {cid}", "clients"))
             continue
         worst = "ok"
         for e in reg:
@@ -374,7 +374,7 @@ def check_clients() -> list[Check]:
                          f"remove 'copper' from {b['path']} if you no longer use it", "clients"))
     if not out:
         out.append(Check("clients", "AI clients", "warn", "no supported AI client found or registered",
-                         "install your AI app, then `kichow install --client <id>` (claude-desktop, claude-code, "
+                         "install your AI app, then `kichow link` (it knows claude-desktop, claude-code, "
                          "codex, cursor, vscode, windsurf, zed, gemini, copilot-cli)", "clients"))
     return out
 
@@ -499,7 +499,9 @@ def run(fast: bool = False, network: bool = True, clients: bool = True) -> list[
         checks.append(check_lib_tables() if not no_kicad else
                       Check("lib_tables", "Global library tables", "skip", "checked after KiCad is installed"))
         if fut_p:
-            checks.append(fut_p.result())
+            pcb = fut_p.result()
+            checks.append(pcb if not no_kicad or pcb.status == "ok" else
+                          Check("pcbnew", "KiCad Python + pcbnew", "skip", "checked after KiCad is installed", group="pcb"))
         checks.append(check_api() if not no_kicad else
                       Check("kicad_api", "KiCad IPC API", "skip", "checked after KiCad is installed", group="optional"))
         checks.append(check_tools())

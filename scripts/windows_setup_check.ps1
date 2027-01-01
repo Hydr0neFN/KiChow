@@ -31,6 +31,12 @@ Check 'Claude Desktop is connected' ((Get-Content $cfg -Raw) -match '"kichow"')
 Check 'the other server is still there' ((Get-Content $cfg -Raw) -match '"other"')
 & $exe status | Select-Object -First 14 | Write-Host
 
+# the same file again is what an update does
+$p = Start-Process $Setup '/S' -Wait -PassThru
+Check 'setup over an installed KiChow ends with 0' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
+Check 'still one entry, and it starts' ((@(Entry).Count -eq 1) -and ((& $exe --version) -match '^kichow \d'))
+Check 'PATH names it once' (@((UserPath) -split ';' | Where-Object { $_ -like "*KiChow*" }).Count -eq 1)
+
 # an AI app has KiChow running while the user removes it
 $psi = [Diagnostics.ProcessStartInfo]::new($exe, 'serve'); $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false
 $live = [Diagnostics.Process]::Start($psi); Start-Sleep 3

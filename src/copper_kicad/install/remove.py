@@ -630,3 +630,5 @@ def _program(do: bool, out: _Report, undone: bool):
         remove_program(info, out)
     else:
         out["remove"].append(f"the program ({'; '.join(' '.join(c) for c in info['commands'])})")
+    if info["how"] == "uv" and info["tool"]:
+        out.keep("the download cache of uv", "uv shares it between programs; `uv cache clean` empties it")
