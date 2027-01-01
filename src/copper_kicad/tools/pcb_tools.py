@@ -1278,6 +1278,8 @@ def pcb_route(project=None, mode=None, tracks=None, passes=30, timeout=600, igno
         return Result(dict(r, changed=[], verify={"drc": _drc_brief(d)}, findings=_findings(d)),
                       summary=("pcb_route: nothing to route (the named nets are complete; "
                                f"{d['unconnected']} unrouted elsewhere); board unchanged" if r.get("nets_routed") else
+                               f"pcb_route: nothing to route (only ignored nets are open: {', '.join(r['nets_left_open'])}; "
+                               "pcb_pour joins a ground net); board unchanged" if r.get("nets_left_open") else
                                "pcb_route: nothing to route (0 unrouted connections); board unchanged"))
     r = {k: v for k, v in r.items() if v is not None}
     data = dict(r, changed=[] if r.get("reverted") else

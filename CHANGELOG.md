@@ -5,7 +5,7 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [KiChow unreleased]
+## [KiChow 1.2.5] - 2027-01-01
 
 ### Added
 
@@ -22,6 +22,10 @@ version that KiChow started from. The format follows
 - `parts_alternatives` finds the other memory sizes of a radio module (ESP32-C3-MINI-1-N4 and -H4).
 - Imported capacitors, crystals and other passive parts get passive pins.
 - `parts_source_bom(boards=0)` and a negative `min_stock` give an error. They were accepted without a message.
+- `pcb_route` with only ignored nets open (a ground that waits for the pour) says that there is nothing to route. Before,
+  it failed with "Freerouting produced no session file".
+- `pcb_pour` finds the place for the via in a narrow island of the pour. Before, a ground pad between tracks could stay
+  open although there was room.
 - The fab data of a board without tracks no longer show a minimum track width of 2147 mm.
 
 ## [KiChow 1.2.4] - 2027-01-01

@@ -2625,7 +2625,13 @@ def op_pour_repair(b, a, ctx):
         return sum(p.x for p in ps) / len(ps), sum(p.y for p in ps) / len(ps)
 
     def join(i):
-        """A via in fragment i that lands in a heavier group on another layer. Returns that group's fragment, or None."""
+        """A via in fragment i that lands in a heavier group on another layer. Returns that group's fragment, or None.
+        First a coarse grid with the whole via inside the fragment. In a narrow fragment the only free place can lie
+        between the points of that grid, so a fine grid follows; there the clearance check alone decides."""
+        hit = join_at(i, 0.25, r + 0.08, 4000)
+        return join_at(i, 0.1, r / 2, 1500) if hit is None else hit
+
+    def join_at(i, pitch, inside, limit):
         f = frags[i]
         unit, own = f["unit"], weight[find(i)]
         goal = [j for j, g in enumerate(frags) if g["lay"] != f["lay"] and find(j) != find(i)
@@ -2634,7 +2640,7 @@ def op_pour_repair(b, a, ctx):
             return None
         goal.sort(key=lambda j: find(j) != find(main))
         bb = unit.BBox()
-        step = mm(0.25)
+        step = mm(pitch)
         cands = []
         x = bb.GetLeft() + step // 2
         while x < bb.GetRight():
@@ -2645,11 +2651,11 @@ def op_pour_repair(b, a, ctx):
             x += step
         tx, ty = centre(f)
         cands.sort(key=lambda q: (q.x - tx) ** 2 + (q.y - ty) ** 2)
-        for q in cands[:4000]:
+        for q in cands[:limit]:
             if not unit.Contains(q):
                 continue
-            ring = [P.VECTOR2I(int(q.x + mm(r + 0.08) * math.cos(k * math.pi / 4)),
-                               int(q.y + mm(r + 0.08) * math.sin(k * math.pi / 4))) for k in range(8)]
+            ring = [P.VECTOR2I(int(q.x + mm(inside) * math.cos(k * math.pi / 4)),
+                               int(q.y + mm(inside) * math.sin(k * math.pi / 4))) for k in range(8)]
             if not all(unit.Contains(c) for c in ring):
                 continue
             hit = next((j for j in goal if frags[j]["unit"].Collide(q, mm(r))), None)
