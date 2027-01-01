@@ -13,32 +13,47 @@ function Shot($name) {
     $script:n++; $i.Save((Join-Path (Resolve-Path $Out) ('{0:d2}-{1}.png' -f $script:n, $name))); $g.Dispose(); $i.Dispose()
 }
 $A = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.TreeScope]
-function Win($like) { $A::RootElement.FindAll($T::Children, [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $like } | Select-Object -First 1 }
-function Buttons($w) { $w.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.IsEnabled } }
+Add-Type -Namespace K -Name W -MemberDefinition @'
+public delegate bool P(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] public static extern bool EnumWindows(P p, IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr w, P p, IntPtr l);
+[DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+public static string Text(IntPtr h) { var s = new System.Text.StringBuilder(300); GetWindowText(h, s, 300); return s.ToString(); }
+public static System.Collections.Generic.List<IntPtr> Top() { var r = new System.Collections.Generic.List<IntPtr>(); EnumWindows((h, l) => { if (IsWindowVisible(h)) r.Add(h); return true; }, IntPtr.Zero); return r; }
+public static System.Collections.Generic.List<IntPtr> Buttons(IntPtr w) { var r = new System.Collections.Generic.List<IntPtr>(); EnumChildWindows(w, (h, l) => { var c = new System.Text.StringBuilder(50); GetClassName(h, c, 50); if (c.ToString() == "Button" && IsWindowVisible(h) && IsWindowEnabled(h)) r.Add(h); return true; }, IntPtr.Zero); return r; }
+'@
+function Win($like) { [K.W]::Top() | Where-Object { [K.W]::Text($_) -like $like } | Select-Object -First 1 }   # a message box lies above its window: first
+function Buttons($w) { [K.W]::Buttons($w) | ForEach-Object { [pscustomobject]@{ H = $_; Name = [K.W]::Text($_).Replace('&', '') } } }
 function Press($w, $like) {
-    $b = Buttons $w | Where-Object { $_.Current.Name -like $like } | Select-Object -First 1
+    $b = Buttons $w | Where-Object { $_.Name -like $like } | Select-Object -First 1
     if (-not $b) { return $false }
-    $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true
+    [K.W]::PostMessage($b.H, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)    # BM_CLICK
 }
 function Walk($title, $prefix) {
-    $end = (Get-Date).AddSeconds(240); $last = ''
+    $end = (Get-Date).AddSeconds(300); $last = ''
     while ((Get-Date) -lt $end) {
         Start-Sleep 2
         $w = Win $title; if (-not $w) { if ($last) { return $true }; continue }
-        $names = (Buttons $w | ForEach-Object { $_.Current.Name }) -join ' | '
-        if ($names -ne $last) { Write-Host "  $prefix : $names" }
-        $last = $names
-        if ($names -match 'Finish|Close(?! )' -and $names -notmatch 'Next|Install|Uninstall') { Shot "$prefix-end"; $null = (Press $w '*Finish*') -or (Press $w 'Close'); continue }
-        foreach ($b in '*Next*', '*Agree*', 'Install', '&Install', 'Uninstall', '&Uninstall', 'OK') {
-            if ((Buttons $w | Where-Object { $_.Current.Name -like $b })) { Shot "$prefix-page"; $null = Press $w $b; break }
-        }
+        $names = (Buttons $w | ForEach-Object { $_.Name }) -join ' | '
+        $new = $names -ne $last; $last = $names
+        if ($new) { Write-Host "  $prefix : $names"; Shot $prefix }
+        foreach ($b in 'Finish', 'Next*', 'I Agree', 'Install', 'Uninstall', 'OK', 'Close') { if (Press $w $b) { break } }
     }
     $false
 }
 Start-Process $Setup
 $ok = Walk 'KiChow*Setup*' 'setup'
 Write-Host "setup clicked through: $ok"; Start-Sleep 12; Shot 'after-setup'
-Start-Process 'ms-settings:appsfeatures'; Start-Sleep 12; Shot 'settings-apps'
+Start-Process 'ms-settings:appsfeatures'; Start-Sleep 10
+try {   # the list filtered for KiChow, as a user types it
+    $s = $A::RootElement.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)) | Where-Object { $_.Current.Name -eq 'Search apps' } | Select-Object -First 1
+    $s.SetFocus(); [Windows.Forms.SendKeys]::SendWait('KiChow'); Start-Sleep 4
+} catch { Write-Host "the search field was not found: $_" }
+Shot 'settings-apps'
 $e = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'KiChow*' }
 if (-not $e) { Write-Host 'FAIL no entry after the click-through'; exit 1 }
 Start-Process ($e.UninstallString.Trim('"'))

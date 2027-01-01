@@ -1551,7 +1551,8 @@ def test_installer_offers_every_client_and_autorouting():
     assert fr and not fr.group(1), "Freerouting must be ticked by default"
     init = nsi[nsi.index("Function .onInit"):]
     assert 'ReadEnvStr $R3 "COPPER_HOME"' in init and "UnselectSection ${SecFreerouting}" in init
-    assert "kichow install --client" in nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
+    finish = nsi[nsi.index("MUI_FINISHPAGE_TEXT"):nsi.index("MUI_FINISHPAGE_RUN")]
+    assert "KiChow setup" in finish and "Settings › Apps" in finish, finish
 
 
 def test_one_liners_ask_before_changing_things():

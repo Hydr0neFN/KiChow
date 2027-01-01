@@ -103,7 +103,7 @@ Var KiCadFound
 !define MUI_DIRECTORYPAGE_TEXT_TOP "KiChow installs into this folder, with its own private Python. The default needs no administrator rights, and uninstalling removes the whole folder."
 
 !define MUI_FINISHPAGE_TITLE "${PRODUCT} is ready"
-!define MUI_FINISHPAGE_TEXT "KiChow is installed and connected to the AI apps you picked.$\r$\n$\r$\nNext, KiChow setup opens in your browser. It brings your KiCad libraries, theme and hotkeys along (only what you tick) and makes one real test call.$\r$\n$\r$\nThen restart your AI app (quit Claude Desktop from the tray icon) and ask:$\r$\n“Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”$\r$\n$\r$\nAdded an AI app later? Start menu › KiChow setup, or run: kichow install --client cursor"
+!define MUI_FINISHPAGE_TEXT "KiChow is installed and connected to the AI apps you picked.$\r$\n$\r$\nNext, KiChow setup opens in your browser. It brings your KiCad libraries, theme and hotkeys along (only what you tick) and makes one real test call.$\r$\n$\r$\nThen restart your AI app (quit Claude Desktop from the tray icon) and ask:$\r$\n“Use KiChow to design a USB-C powered ESP32-C3 board with a status LED.”$\r$\n$\r$\nAdded an AI app later? Start menu › KiChow setup. Remove KiChow: Settings › Apps."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Open KiChow setup in my browser (recommended)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunSetup
@@ -361,7 +361,7 @@ Section "-Register clients" SecRegister
     nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" install --client $Clients'
     Pop $0
     ${If} $0 != 0
-      DetailPrint "Some apps could not be registered — run: kichow doctor"
+      DetailPrint "Some apps could not be connected — open Start menu › KiChow doctor"
     ${EndIf}
   ${EndIf}
 SectionEnd
@@ -457,7 +457,7 @@ Function .onInit
     StrCpy $KiCadPython ""
   ${EndIf}
   ${If} $KiCadFound == "0"
-    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. You can install KiChow now and KiCad later (kicad.org/download), then run 'kichow doctor'." /SD IDOK IDOK +2
+    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "KiCad 9 or 10 was not found on this PC.$\r$\n$\r$\nKiChow needs KiCad to work. Click OK to install KiChow now, and get KiCad 10 from kicad.org/download after it. Start menu › KiChow doctor shows if all is in place." /SD IDOK IDOK +2
       Abort
   ${EndIf}
 
