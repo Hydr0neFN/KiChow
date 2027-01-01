@@ -7,7 +7,7 @@ import sys
 if sys.argv[:1] == ["-m"] and sys.path and sys.path[0] in ("", os.getcwd()):
     del sys.path[0]
 
-__version__ = "1.2.3"
+__version__ = "1.2.4"
 SERVER_NAME = "kichow"
 DISPLAY_NAME = "KiChow"
 BRAND_ACCENT = "#C8783C"

@@ -14,6 +14,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+os.environ["COPPER_HOME"] = tempfile.mkdtemp(prefix="copper-test-k6-home-")
 
 from copper_kicad import project as P
 from copper_kicad.mcp import ledger, registry, server as mcp_server

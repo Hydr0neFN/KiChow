@@ -339,6 +339,15 @@ def _lock_owner_file(lk: Path) -> str:
     return n
 
 
+def _root_contains(root: Path, sheet: Path) -> bool:
+    """True when the sheet tree of the schematic root holds this sheet."""
+    from .kicad import compat
+    if not root.is_file():
+        return False
+    target = os.path.normcase(os.path.realpath(str(sheet)))
+    return target in {os.path.normcase(os.path.realpath(f)) for f in compat._sheet_tree(root)}
+
+
 def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
     """Return (fresh_lock, is_root_for_leaf, stale_lock) for a KiCad document."""
     p = Path(path)
@@ -356,6 +365,8 @@ def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
         # eeschema locks only the root sheet; a sub-sheet is open if any root next to it is
         for cand in sorted(p.parent.glob("~*.kicad_sch.lck")):
             try:
+                if _lock_owner_file(cand) != p.name and not _root_contains(cand.with_name(_lock_owner_file(cand)), p):
+                    continue          # the open root of another design in this folder
                 if time.time() - cand.stat().st_mtime < 3 * 86400:
                     fresh = cand
                     is_root = _lock_owner_file(cand) != p.name
@@ -648,12 +659,21 @@ def _reject_restore_path():
     raise ToolError("Restore requires local snapshot and project files", code="BAD_PATH")
 
 
+def _real(p: Path) -> str:
+    """The real path without the long-path prefix of Windows: realpath keeps the prefix only on some paths, and
+    commonpath takes the two forms for two drives."""
+    r = os.path.realpath(_long(p))
+    if r.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + r[8:]
+    return r[4:] if r.startswith("\\\\?\\") else r
+
+
 def _check_local_restore(copper_dir: Path, snapshots: Path, src: Path, proj_dir: Path, files: list[str]) -> None:
     if any(os.path.islink(_long(p)) for p in (copper_dir, snapshots, src)):
         _reject_restore_path()
-    snaps_real = os.path.realpath(_long(snapshots))
-    src_real = os.path.realpath(_long(src))
-    proj_real = os.path.realpath(_long(proj_dir))
+    snaps_real = _real(snapshots)
+    src_real = _real(src)
+    proj_real = _real(proj_dir)
     if os.path.commonpath([snaps_real, src_real]) != snaps_real or src_real == snaps_real:
         _reject_restore_path()
     for root, dirs, names in os.walk(_long(src)):
@@ -671,9 +691,9 @@ def _check_local_restore(copper_dir: Path, snapshots: Path, src: Path, proj_dir:
             cur_dst = cur_dst / part
             if os.path.islink(_long(cur_src)) or os.path.islink(_long(cur_dst)):
                 _reject_restore_path()
-        if os.path.commonpath([src_real, os.path.realpath(_long(cur_src))]) != src_real:
+        if os.path.commonpath([src_real, _real(cur_src)]) != src_real:
             _reject_restore_path()
-        if os.path.commonpath([proj_real, os.path.realpath(_long(cur_dst))]) != proj_real:
+        if os.path.commonpath([proj_real, _real(cur_dst)]) != proj_real:
             _reject_restore_path()
 
 

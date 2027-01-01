@@ -134,7 +134,8 @@ def _config_fix(c: dict) -> str | None:
 def next_step(d: dict) -> str:
     if not d["capabilities"]["kicad_cli"]:
         prob = (d.get("kicad") or {}).get("problem") or {}
-        if prob.get("fix"):
+        # a KiCad that is there but cannot run has its own repair; a missing one gets the install step
+        if isinstance(prob, dict) and prob.get("fix") and (prob.get("error") or prob.get("code")) != "KICAD_NOT_FOUND":
             return prob["fix"]
         return "Install KiCad 10 (https://www.kicad.org/download/), then copper_status again"
     a = d.get("active_project")

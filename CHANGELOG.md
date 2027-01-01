@@ -5,7 +5,7 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [KiChow 1.2.4] - not released
+## [KiChow 1.2.4] - 2027-01-01
 
 ### Security
 
@@ -61,6 +61,28 @@ version that KiChow started from. The format follows
 - An unconnected pair of pads with the same number no longer gets the advice to route the pad to itself.
 - Files of KiCad 5 to 8 are named with their own version. Before, KiChow called them files of KiCad 9.
 - Fab check: the limit for plugged vias is compared with the hole, not with the outer diameter. The `via_in_pad` row counts pads.
+- An empty or missing `HOME` on Linux gives the advice to set `HOME`, not to install KiCad again.
+- A `COPPER_KICAD_CLI` that points to a missing file is refused with `KICAD_CLI_BROKEN`. Before, KiChow took another KiCad.
+- `export` refuses to replace a file outside its own folder without `overwrite=true`. It never replaces a design file.
+- Two edits of one project at the same time: the second `sch_apply` stops with `PROJECT_BUSY`. Before, one edit was lost.
+- `checkpoint(action='restore')` refuses links and paths outside the project, and no longer changes the `.kicad_pro` after it.
+- `project_open` refuses an empty path, and a project of KiCad 5 or 6 with `LEGACY_PROJECT` and what to do.
+- `pcb_setup`, `pcb_pour` and `pcb_place` refuse wrong sizes, positions and angles before they change the board.
+- `fab_export` reads a relative `out_dir` from the project folder, and names parts with pads of both kinds for the assembly.
+- `board_build` no longer calls a board without pads ready for the fab.
+- `pcb_route` with `nets` leaves the silkscreen as it was. Without `nets` it lists the references that it moved, shrank or hid.
+- Plane fan-out takes the track and via sizes of the net class. `reduced_escapes` lists the pads that got smaller ones.
+- Boards of KiCad 7: `project_open`, `project_summary` and the checkpoint comparison count footprints, tracks and vias correctly.
+- `sch_read(query='unconnected')` lists pins alone on a named net separately (`single_pin_nets`).
+- A sub-sheet is protected when its root sheet is open in KiCad, and the message names the root. Another design in the same folder
+  no longer blocks the edit.
+- `design_review` no longer proposes a ceramic capacitor for each regulator. It asks for the value and ESR of the data sheet.
+- Footprints from EasyEDA: arcs turn the right way. Before, a rounded outline could become much too large.
+- `parts_alternatives` keeps the tolerance, the load capacitance of a crystal and the current rating.
+- `parts_source_bom` lists unknown part numbers as a risk, and says when stock and prices are not live.
+- `verify` names the part and its position for silkscreen findings, asks for a look at the DRC warnings before `fab_export`, and
+  gives repairs that can work when the two pads belong to one footprint.
+- `kichow serve` ends cleanly when the AI app closes the connection.
 
 ## [KiChow 1.2.3] - 2026-12-27
 
