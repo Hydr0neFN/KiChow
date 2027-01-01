@@ -235,6 +235,12 @@ def _search_one(query, category=None, package=None, basic_only=False, in_stock=N
             others = sorted(set(PV.available(cfg)) - set(asked))
             if others:
                 hint += f"; other providers: {others} (provider=…)"
+        down = sorted(failed) + sorted(k for k, v in (r.get("sources") or {}).items()
+                                       if str(v).startswith("unavailable") and "offline mode" not in str(v))
+        if down:                       # an empty list after an outage says nothing about the query
+            return dict(r, next=f"{', '.join(down)} did not answer, so this list is incomplete: run the same search again in a "
+                                "minute; kichow doctor checks the network"), \
+                f"no result for '{query}', because {', '.join(down)} did not answer — try again"
         what = "in-stock JLC parts" if asked == ["lcsc"] else f"parts in {asked}"
         if r.get("match_note"):
             what += f" ({r['match_note']})"

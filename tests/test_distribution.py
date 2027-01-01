@@ -355,6 +355,19 @@ def test_kicad_api_toggle_in_sandbox():
 
 
 # ── doctor + CLI ──────────────────────────────────────────────────────────
+def test_doctor_without_kicad_gives_no_hint_about_its_settings():
+    from copper_kicad.install import doctor
+    orig = doctor.check_kicad
+    doctor.check_kicad = lambda fast=False: [doctor.Check("kicad", "KiCad", "fail", "not found", "install KiCad 10")]
+    try:
+        with Sandbox():
+            c = {x.id: x for x in doctor.run(fast=True, network=False, clients=False)}
+    finally:
+        doctor.check_kicad = orig
+    assert c["kicad"].status == "fail" and c["lib_tables"].status == c["kicad_api"].status == "skip", c
+    assert not c["lib_tables"].fix and not c["kicad_api"].fix, c
+
+
 def test_doctor_shape():
     from copper_kicad.install import doctor
     with Sandbox():

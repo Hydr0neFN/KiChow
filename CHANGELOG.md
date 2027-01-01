@@ -5,6 +5,16 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.6] - 2027-01-01
+
+### Fixed
+
+- A parts search or an import asks again when the answer of a server breaks off half-way. Before, one cut answer gave an
+  empty result.
+- When a parts server did not answer, an empty `parts_search` says so and tells you to try again. Before, it told you to
+  write the query in other words.
+- `kichow doctor` without KiCad no longer proposes `kichow setup` and `kichow kicad-api enable`. Both need KiCad first.
+
 ## [KiChow 1.2.5] - 2027-01-01
 
 ### Added

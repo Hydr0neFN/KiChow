@@ -491,6 +491,66 @@ def test_tool_text_mentions_batch():
     assert catalogue.slim_for(t) and "queries:" in catalogue.slim_for(t)          # slim text still current
 
 
+def test_an_answer_that_breaks_off_is_asked_again():
+    from http.client import IncompleteRead
+
+    class Cut:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            raise IncompleteRead(b"half")
+    orig, calls = C._urlopen, []
+
+    def once(req, timeout):
+        calls.append(req.full_url)
+        return Cut() if len(calls) == 1 else _Resp(b'{"a": 1}')
+    try:
+        C._urlopen = once
+        assert C.http_json("https://cut.invalid/x", backoff=0) == {"a": 1} and len(calls) == 2, calls
+        C._urlopen = lambda req, timeout: Cut()
+        try:
+            C.http("https://cut.invalid/x", backoff=0, retries=1)
+            raise AssertionError("a cut answer was accepted")
+        except C.NetError as e:
+            assert "broke off" in str(e), e
+    finally:
+        C._urlopen = orig
+
+
+def test_no_result_after_an_outage_says_try_again():
+    from copper_kicad.parts import providers as PV
+    from copper_kicad.tools import parts_tools as T
+
+    class P:
+        name = "lcsc"
+
+        def __init__(self, status):
+            self.status = status
+
+        def search(self, *a, **k):
+            return {"results": [], "sources": {"jlc": self.status}}
+
+    class Cfg:
+        policy = {}
+    orig, clean, avail = T._providers, PV.clean_results, PV.available
+    try:
+        PV.clean_results, PV.available = (lambda p, r: r), (lambda cfg: ["lcsc"])
+        T._providers = lambda *a: (PV, Cfg, [P("unavailable: the answer broke off")])
+        r, summ = T._search_one("25MHz oscillator 3225")
+        assert "again" in r["next"] and "rephrase" not in r["next"] and "jlc did not answer" in summ, (r, summ)
+        T._providers = lambda *a: (PV, Cfg, [P("ok (0 rows)")])
+        r, summ = T._search_one("no such thing")
+        assert "rephrase" in r["next"], r
+    finally:
+        T._providers, PV.clean_results, PV.available = orig, clean, avail
+
+
 if __name__ == "__main__":
     passed = failed = 0
     for name, fn in sorted((k, v) for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)):

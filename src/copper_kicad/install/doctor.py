@@ -495,10 +495,13 @@ def run(fast: bool = False, network: bool = True, clients: bool = True) -> list[
             checks += [Check(**r) for r in compat_report.update_check(network=network)]
         except Exception:  # noqa: BLE001
             pass
-        checks.append(check_lib_tables())
+        no_kicad = any(c.id == "kicad" and c.status == "fail" for c in checks)   # then a hint about its settings is no help yet
+        checks.append(check_lib_tables() if not no_kicad else
+                      Check("lib_tables", "Global library tables", "skip", "checked after KiCad is installed"))
         if fut_p:
             checks.append(fut_p.result())
-        checks.append(check_api())
+        checks.append(check_api() if not no_kicad else
+                      Check("kicad_api", "KiCad IPC API", "skip", "checked after KiCad is installed", group="optional"))
         checks.append(check_tools())
         checks.append(check_config())
         if clients:
