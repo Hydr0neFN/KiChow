@@ -32,8 +32,7 @@ New board, short path:
 Existing project: project_open(path), then project_summary.
 
 Results already carry KiCad's ERC/DRC counts, a `fix` per finding and `next`: do not call verify or render
-after each step. A completed board_build attaches a top view by default; pass image='none' to omit it.
-Other previews are on request. Single-step tools
+after each step. board_build attaches a top view (image='none': no picture); others are on request. Single-step tools
 (pcb_place, pcb_route, pcb_pour ...) are for fixing what board_build reports.
 Examples for a tool: copper_help(tool=...). Trouble: copper_status.
 Assembled parts need the part number the fab profile asks for (default: LCSC); parts placed by spec get it.
@@ -81,7 +80,10 @@ class Server:
             if self._closed.is_set():
                 return
             try:
-                self.stdout.write(line + "\n")
+                try:
+                    self.stdout.write(line + "\n")
+                except UnicodeEncodeError:      # half an emoji, or a file name that is not UTF-8: send it escaped
+                    self.stdout.write(json.dumps(msg, ensure_ascii=True, default=str) + "\n")
                 self.stdout.flush()
             except (BrokenPipeError, OSError, ValueError):
                 self._closed.set()

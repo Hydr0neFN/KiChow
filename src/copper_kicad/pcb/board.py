@@ -25,6 +25,9 @@ from . import worker
 from .workers import _note
 
 
+BUSY_WAIT_S = 30.0        # how long a board edit waits for another edit of the project
+
+
 def board_path(pr) -> Path:
     return pr.pcb
 
@@ -40,7 +43,14 @@ def fp_libs(pr) -> dict:
 def run_ops(pr, ops: list[dict], *, save: bool = True, create: bool = False, while_open: str = "refuse",
             label: str = "pcb", timeout: int = 300, refill: bool = True) -> dict:
     """Run worker ops on the project's board. Writes are guarded (board open in
-    KiCad → refuse) and checkpointed first."""
+    KiCad → refuse) and checkpointed first. Two writes at one time wait for each other."""
+    if save:
+        with projmod.project_lock(pr, timeout=BUSY_WAIT_S):
+            return _run_ops(pr, ops, True, create, while_open, label, timeout, refill)
+    return _run_ops(pr, ops, False, create, while_open, label, timeout, refill)
+
+
+def _run_ops(pr, ops, save, create, while_open, label, timeout, refill) -> dict:
     pcb = board_path(pr)
     if save:
         if pcb.exists():

@@ -82,7 +82,12 @@ version that KiChow started from. The format follows
 - `parts_source_bom` lists unknown part numbers as a risk, and says when stock and prices are not live.
 - `verify` names the part and its position for silkscreen findings, asks for a look at the DRC warnings before `fab_export`, and
   gives repairs that can work when the two pads belong to one footprint.
-- `kichow serve` ends cleanly when the AI app closes the connection.
+- `kichow serve` ends cleanly when the AI app closes the connection. One answer with a broken character
+  no longer stops the later answers.
+- A checkpoint refuses a `.copper` folder that is a link to another folder. Before, a downloaded project with such a link could
+  make KiChow delete folders outside the project.
+- Two board edits of one project at the same time wait for each other. Before, one of them could be lost.
+- `pcb_setup` keeps what KiCad saved in the `.kicad_pro` while the board was changed.
 
 ## [KiChow 1.2.3] - 2026-12-27
 

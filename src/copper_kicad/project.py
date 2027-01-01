@@ -362,8 +362,10 @@ def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
         except OSError:
             pass
     if fresh is None and p.suffix == ".kicad_sch":
-        # eeschema locks only the root sheet; a sub-sheet is open if any root next to it is
-        for cand in sorted(p.parent.glob("~*.kicad_sch.lck")):
+        # eeschema locks only the root sheet: next to this sheet, or in the project folder above it
+        from .kicad import compat
+        folders = dict.fromkeys((p.parent, Path(compat._project_dir_of(str(p)))))
+        for cand in [c for d in folders for c in sorted(d.glob("~*.kicad_sch.lck"))]:
             try:
                 if _lock_owner_file(cand) != p.name and not _root_contains(cand.with_name(_lock_owner_file(cand)), p):
                     continue          # the open root of another design in this folder
@@ -441,6 +443,7 @@ def project_lock(pr: Project, timeout: float = 0.0):
     through save and auto-layout while inner helpers also guard themselves.
     Raises ToolError(code='PROJECT_BUSY') if another process or thread holds it.
     """
+    _own_store(pr)
     lock_path = pr.copper_dir / ".edit.lock"
     key = os.path.normcase(os.path.realpath(str(lock_path)))
     held = getattr(_HELD_LOCKS, "keys", None)
@@ -605,6 +608,16 @@ def _same_as(snap: Path, files: list[Path], d: Path | None = None) -> bool:
         return False
 
 
+def _own_store(pr: Project) -> None:
+    """Refuse a .copper or .copper/snapshots that leads to another folder (a link or a junction). A downloaded project can
+    bring one, and the clean-up of old snapshots would delete what is in that folder."""
+    home = pr.copper_dir
+    want = os.path.join(_real(home.parent), home.name, "snapshots")
+    if os.path.normcase(_real(home / "snapshots")) != os.path.normcase(want):
+        raise ToolError(f"{home.name} of {pr.name} leads to another folder. Nothing was written.", code="BAD_PATH",
+                        fix=f"replace the link {home} (or snapshots in it) with a normal folder, then retry")
+
+
 def checkpoint(pr: Project, label: str = "", dedupe: bool = True) -> str:
     """Snapshot design files to .copper/snapshots/<ts>-<label>. Cheap (text files).
 
@@ -615,6 +628,7 @@ def checkpoint(pr: Project, label: str = "", dedupe: bool = True) -> str:
     from .host import route
     if route.is_shadow(pr.dir):
         return ""        # a live host's shadow checkout: a throwaway copy whose undo is the app's (host/live.py)
+    _own_store(pr)
     root = pr.copper_dir / "snapshots"
     files = _design_files(pr.dir)
     if dedupe and root.is_dir():

@@ -68,3 +68,7 @@ def system(name: str) -> str:
     if name == "powershell":
         folder = os.path.join(folder, "WindowsPowerShell", "v1.0")
     return os.path.join(folder, name + ".exe")
+
+
+if "PATH" in os.environ:        # the programs that our programs start must not come from the project either
+    os.environ["PATH"] = os.pathsep.join(path_folders())

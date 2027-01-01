@@ -655,15 +655,17 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     netclass_args = any(v is not None for v in (default_track, power_track, via)) or bool(power_nets)
     if rules and rules != "none":
         rules_cp = "before-pcb-setup-rules"
-        rules_res = rules_mod_apply(pr, rules, default_track, power_track, via, power_nets, silk_text or 1.0,
-                                    while_open, staged=staged_rules)
+        write_rules = lambda staged: rules_mod_apply(pr, rules, default_track, power_track, via, power_nets,  # noqa: E731
+                                                     silk_text or 1.0, while_open, staged=staged)
+        rules_res = write_rules(staged_rules)
         changed.append(f"design rules '{rules}' + net classes Default {rules_res['netclasses']['Default']['track']} mm / "
                        f"Power {rules_res['netclasses']['Power']['track']} mm → {pr.pro.name}, {Path(rules_res['dru']).name}")
     elif netclass_args:
         rules_cp = "before-pcb-setup-netclasses"
-        nc = rules_mod.set_netclasses(pr, default_track=default_track, power_track=power_track,
-                                      via=tuple(via) if via else None, extra_power=power_nets,
-                                      while_open=while_open, staged=staged_rules)
+        write_rules = lambda staged: rules_mod.set_netclasses(  # noqa: E731
+            pr, default_track=default_track, power_track=power_track, via=tuple(via) if via else None,
+            extra_power=power_nets, while_open=while_open, staged=staged)
+        nc = write_rules(staged_rules)
         rules_res = {"netclasses": {"Default": nc["Default"], "Power": dict(nc["Power"], patterns=len(nc["Power"]["patterns"]))}}
         changed.append(f"net classes Default {nc['Default']['track']} mm / Power {nc['Power']['track']} mm"
                        + (f", Power patterns + {', '.join(power_nets)}" if power_nets else "") + f" → {pr.pro.name}")
@@ -674,8 +676,9 @@ def pcb_setup(project=None, width=None, height=None, radius=0.0, origin=None, po
     if staged_rules:
         if rules_cp:
             projmod.checkpoint(pr, rules_cp)
-        for path, text in staged_rules.items():
-            projmod.atomic_write(path, text)
+        # the staged texts proved that the values are good. Write from the files as they are now: the board worker took
+        # seconds, and KiCad or the user can have saved the .kicad_pro in that time
+        write_rules(None)
     if res is not None:
         for o, r in zip(ops, res["results"]):
             if o["op"] == "outline":

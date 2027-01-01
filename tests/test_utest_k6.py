@@ -358,8 +358,7 @@ def test_ldoagent_p7_instructions_and_board_build_image():
     mcp_server.Server(stdin=stdin, stdout=stdout).serve()
     msg = json.loads(stdout.getvalue().splitlines()[0])
     ins = msg["result"]["instructions"]
-    assert "A completed board_build attaches a top view by default; pass image='none' to omit it." in ins, ins
-    assert "Other previews are on request." in ins, ins
+    assert "board_build attaches a top view (image='none': no picture); others are on request." in ins, ins
 
     # Verify board_build respects default image vs image='none'
     pr = _fresh_project("k6-ldo-")
