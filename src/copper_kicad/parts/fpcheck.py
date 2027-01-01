@@ -1,4 +1,4 @@
-"""Copper-to-hole gaps inside one footprint, read from the .kicad_mod text (no pcbnew needed).
+"""Pad-to-hole gaps inside one footprint, read from the .kicad_mod text (no pcbnew needed).
 
 Supplier footprints can put a pad closer to a locating hole than the project's rule allows. Every board with that
 part then fails DRC (hole_clearance), whatever the layout. parts_import says so before the part is placed."""

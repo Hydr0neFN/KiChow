@@ -858,7 +858,7 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
         entry["total_seconds"] = round(time.time() - t0, 1)
 
     def drop_stubs() -> int:
-        """Delete the dead track ends the routers left on finished nets. Copper from before this call stays."""
+        """Delete the dead track ends the routers left on finished nets. Tracks from before this call stay."""
         nonlocal best
         open_nets = best[2].get("unconnected_by_net")
         if open_nets is None and best[0]:

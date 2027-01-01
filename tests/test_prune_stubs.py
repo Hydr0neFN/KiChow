@@ -1,12 +1,14 @@
 """The clean-up of dead track ends after pcb_route, on a board written by this test (needs KiCad's pcbnew)."""
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
 import uuid
 from pathlib import Path
 
+os.environ.setdefault("COPPER_HOME", tempfile.mkdtemp(prefix="copper-test-home-"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from copper_kicad.mcp.registry import ToolError  # noqa: E402
