@@ -89,6 +89,8 @@ class Server:
 
     def log(self, level: str, message: str, data=None):
         order = ["debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"]
+        if level not in order or self.log_level not in order:
+            return
         if order.index(level) < order.index(self.log_level):
             return
         self.notify("notifications/message", {"level": level, "logger": SERVER_NAME,

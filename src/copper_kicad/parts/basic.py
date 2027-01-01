@@ -119,10 +119,14 @@ def parse_spec(text: str) -> dict:
     spec: dict = {"raw": text, "keywords": []}
     s = str(text or "").replace("Ω", "Ω").replace("µ", "u").replace("μ", "u")
     s = re.sub(r"(\d),(\d)", r"\1.\2", s)        # European decimal comma: '5,6K' / '4,7uF' (a separator otherwise)
-    # '10 kOhm' / '4.7 kΩ' / '100 mΩ' / '100 nF' → one token; '10kOhm' → '10kΩ'
-    s = re.sub(r"(\d)\s+([mkKM]?(?:ohms?|Ω)|[pnumkKM]?F|[pnum]?H|[kKM]?Hz|m?[VAW]|%)(?![A-Za-z0-9])", r"\1\2", s, flags=re.I)
-    # '1/4W' / '1 / 4 W' → '0.25W', before '/' separates: '0603/1W' and '100/1W' are no fractions
-    s = re.sub(r"(?<![\w.])(\d)\s*/\s*([2-9]|[1-3]\d)W(?![A-Za-z0-9])", lambda m: f"{int(m[1]) / int(m[2]):g}W", s, flags=re.I)
+    # '10 kOhm' / '4.7 kΩ' / '100 mΩ' / '100 nF' / '1 %' / '100 mW' / '1/4 W' → one token; '10kOhm' → '10kΩ'
+    s = re.sub(r"(\d)\s+([mkKM]?(?:ohms?|Ω)|[pnumkKM]?F|[pnum]?H|[kKM]?Hz|V|mA|A|m?W|%)(?![A-Za-z0-9])", r"\1\2", s, flags=re.I)
+    s = re.sub(r"(?i)(?<![A-Za-z0-9.])(\d+)\s*/\s*(\d+)(m?W)(?![A-Za-z0-9])",
+               lambda m: f"{m.group(1)}/{m.group(2)}{m.group(3)}"
+               if int(m.group(2)) == 0 or int(m.group(1)) < int(m.group(2))
+               else m.group(0), s)
+    s = re.sub(r"\+/-\s*(\d+(?:\.\d+)?%)", r"±\1", s)
+    s = re.sub(r"([±+])\s+(\d+(?:\.\d+)?%)", r"\1\2", s)
     s = re.sub(r"(\d)([mkKM]?)(?:ohms?|Ω)(?![A-Za-z0-9])", lambda m: m.group(1) + m.group(2) + "Ω", s, flags=re.I)
     # multi-word phrases → one token: 'USB A' / 'USB Type-A' / 'Type A' / 'USB-AF' → usb-a; 'USB type C' → usb-c;
     # 'pin header(s)' → pinheader (a male header in LCSC's 'Pin Headers' category); 'female header' → header female
@@ -132,7 +136,22 @@ def parse_spec(text: str) -> dict:
     s = re.sub(r"(?i)(?<![\w-])pin[\s_-]*headers?(?![\w-])", "pinheader", s)
     s = re.sub(r"(?i)(?<![\w-])female[\s_-]*headers?(?![\w-])", "header female", s)
     toks = []
-    for t in re.split(r"[\s,;/]+", s):
+    # Split on whitespace/punctuation, keeping proper-fraction power ratings like '1/4W' intact.
+    raw_toks = []
+    for chunk in re.split(r"[\s,;]+", s):
+        if not chunk:
+            continue
+        pos = 0
+        for m in re.finditer(r"/", chunk):
+            i = m.start()
+            before = re.search(r"(?<![A-Za-z0-9.])(\d+)$", chunk[:i])
+            after = re.match(r"(\d+)(m?W)(?![A-Za-z0-9])", chunk[i + 1:], re.I)
+            if before and after and (int(after.group(1)) == 0 or int(before.group(1)) < int(after.group(1))):
+                continue
+            raw_toks.append(chunk[pos:i])
+            pos = i + 1
+        raw_toks.append(chunk[pos:])
+    for t in raw_toks:
         # 'RED-LED' / 'GREEN_LED' (schematic Values) → 'red', 'led' when both halves are known words
         parts = [x for x in re.split(r"[-_]", t) if x]
         if len(parts) > 1 and t.lower() not in _KIND_WORDS and t.lower() not in _COLOR_WORDS \
@@ -235,7 +254,9 @@ def parse_spec(text: str) -> dict:
             continue
         m = re.fullmatch(r"(\d+(?:\.\d+)?|\d+/\d+)(m?)w", tl)
         if m:
-            spec["power"] = C.parse_si(t, "W")
+            pw = C.parse_si(t, "W")
+            if pw is not None:
+                spec["power"] = pw
             continue
         # bare value: 10k, 4k7, 1M, 100R → resistor; 100n / 4u7 / 22p → capacitor (inductor if kind says so)
         if re.fullmatch(r"\d+(?:\.\d+)?[kKM]|\d+[kKMR]\d+|\d+(?:\.\d+)?", t):
@@ -275,9 +296,10 @@ def parse_spec(text: str) -> dict:
         bare = None
     if bare is not None and spec.get("value") is None and not spec.get("mpn") and re.fullmatch(r"\d{3,}", bare_tok or "") \
             and (spec.get("kind") in _SEMI_KINDS
+                 or (spec.get("kind") is None and spec.get("pins") is not None)
                  or (spec.get("kind") is None and spec.get("package") and spec["package"] not in C.CHIP_SIZES)):
-        # '7805 TO-220' / 'LM317 regulator' style: a bare part number on a semiconductor package (or with
-        # a non-passive kind word) is an MPN, never a 7805 Ω resistor
+        # '7805 TO-220' / '7805 8pin' / 'LM317 regulator' style: a bare part number on a semiconductor package,
+        # with an explicit pin count, or with a non-passive kind word is an MPN, never a 7805 Ω resistor
         spec["mpn"] = bare_tok
         bare = None
     if bare is not None and spec.get("value") is None:
