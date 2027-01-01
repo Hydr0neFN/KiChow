@@ -69,10 +69,15 @@ def board_stats(pr) -> dict:
             return round(float(str(v).split()[0]), 4)
         except (ValueError, IndexError):
             return None
+
+    def smallest(v):
+        # a board without tracks: KiCad prints its largest integer (2147 mm), which is no measurement
+        x = mm(v)
+        return None if x is None or x >= 2000 else x
     b = d.get("board", {})
     res = {"available": True, "has_outline": b.get("has_outline"), "width_mm": mm(b.get("width")),
            "height_mm": mm(b.get("height")), "area_mm2": mm(b.get("area")), "thickness_mm": mm(b.get("board_thickness")),
-           "min_track_width_mm": mm(b.get("min_track_width")), "min_track_clearance_mm": mm(b.get("min_track_clearance")),
+           "min_track_width_mm": smallest(b.get("min_track_width")), "min_track_clearance_mm": smallest(b.get("min_track_clearance")),
            "min_drill_mm": mm(b.get("min_drill_diameter")), "pads": d.get("pads", {}), "vias": d.get("vias", {}),
            "components": (d.get("components") or {}).get("total", {})}
     holes = d.get("drill_holes") or []

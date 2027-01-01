@@ -237,6 +237,9 @@ def parse_spec(text: str) -> dict:
                 v = C.parse_si(t, unit)
                 if v is not None:
                     spec["value"], spec["unit"] = v, unit
+                    if kind == "crystal" and re.search(r"(?i)\bosc(?:illator)?s?\b", spec.get("raw") or "") \
+                            and not re.search(r"(?i)crystal|xtal|resonator", spec.get("raw") or ""):
+                        kind = "oscillator"       # '25MHz oscillator': the word after the value decides too
                     if spec.get("kind") not in (kind,) and not (kind == "capacitor" and spec.get("kind") in ("electrolytic", "tantalum")) \
                             and not (kind == "inductor" and spec.get("kind") == "ferrite") \
                             and not (kind == "crystal" and spec.get("kind") == "oscillator"):
@@ -347,6 +350,26 @@ def _same_family(a: str, b: str) -> bool:
     return any(a in f and b in f for f in _FAMILIES)
 
 
+def _value_of(r: dict, unit: str | None):
+    """The record's main value in the unit of the spec: typed column first, then the description."""
+    have = (r.get("typed") or {}).get({"ohm": "ohm", "F": "F", "H": "H", "Hz": "Hz"}.get(unit) or "")
+    if have is None:
+        for mm in re.finditer(r"(\d+(?:\.\d+)?)\s*([pnuµμmkKMG]?)\s*(Ω|F|H|Hz)\b", r.get("description") or ""):
+            if {"Ω": "ohm"}.get(mm.group(3), mm.group(3)) == unit:
+                return float(mm.group(1)) * C._PREFIX.get(mm.group(2), 1.0)
+    return have
+
+
+def near_value(r: dict, spec: dict) -> str | None:
+    """'asked 5k, this part is 4.99k' when the record is only close to the asked value, else None."""
+    if spec.get("value") is None or not spec.get("unit"):
+        return None
+    have = _value_of(r, spec["unit"])
+    if have is None or C.close(have, spec["value"], 1e-4):
+        return None
+    return f"asked {C.fmt_si(spec['value'], spec['unit'])}, this part is {C.fmt_si(have, spec['unit'])}"
+
+
 def spec_matches(r: dict, spec: dict) -> int:
     """0 strong, 1 partial, 2 keyword-only, 9 = contradicts the spec."""
     score = 0
@@ -380,22 +403,13 @@ def spec_matches(r: dict, spec: dict) -> int:
                 return 9
             score = max(score, 1)
     if spec.get("value") is not None:
-        unit = spec.get("unit")
-        key = {"ohm": "ohm", "F": "F", "H": "H", "Hz": "Hz"}.get(unit)
-        have = typed.get(key) if key else None
-        if have is None and rk == "ferrite" and unit == "ohm":
-            have = typed.get("ohm")
-        if have is None:
-            # try description
-            for mm in re.finditer(r"(\d+(?:\.\d+)?)\s*([pnuµμmkKMG]?)\s*(Ω|F|H|Hz)\b", r.get("description") or ""):
-                u = {"Ω": "ohm"}.get(mm.group(3), mm.group(3))
-                if u == unit:
-                    have = float(mm.group(1)) * C._PREFIX.get(mm.group(2), 1.0)
-                    break
+        have = _value_of(r, spec.get("unit"))
         if have is None:
             score = max(score, 2)
         elif not C.close(have, spec["value"], 0.006):
             return 9
+        elif not C.close(have, spec["value"], 1e-4):
+            score = max(score, 1)         # 4.99k for '5k': usable, but never reported as the asked value
     if spec.get("package"):
         rp = C.norm_pkg(r.get("package"))
         sp = spec["package"]
@@ -616,6 +630,9 @@ def _picked(best: dict, sp: dict, alts: list[dict], source: str) -> dict:
         if alt:
             w += f"; Basic {alt['lcsc']} is {alt.get('package')} — use '{_respec(sp, alt)}' if that package fits"
         out["warning"] = w + ")"
+    near = near_value(best, sp)
+    if near:
+        out["warning"] = near + (f"; {out['warning']}" if out.get("warning") else "")
     return out
 
 

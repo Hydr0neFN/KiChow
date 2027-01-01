@@ -938,7 +938,8 @@ def _search(query, filters, limit, live, sources, raw, expand) -> dict:
     best_score = scored[0][2] if scored else 0
     out = []
     for _, r, s, missing in scored[: max(1, limit)]:
-        out.append(present(r, relevance=s, unconfirmed=missing))
+        near = basic.near_value(r, spec)
+        out.append(present(r, relevance=s, unconfirmed=(list(missing or []) + [near]) if near else missing))
     res = {"results": out, "sources": status,
            "spec": {k: v for k, v in spec.items() if k != "raw" and not k.startswith("_") and v not in (None, "", [])},
            "total_considered": n_considered, "best_relevance": best_score, "note": CLASS_NOTE}

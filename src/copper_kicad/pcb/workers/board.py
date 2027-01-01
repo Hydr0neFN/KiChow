@@ -675,12 +675,45 @@ def _eco_delete(b, t, deleted, seeds=None) -> bool:
     return True
 
 
-def _prune_dangling(b, nets, deleted, seeds=None):
+def _overhang(t, end, pads, vias, tracks):
+    """How far the dead ``end`` of track ``t`` can go back: the nearest place where other copper of its net joins
+    it. None: nothing joins it before its other end (the whole track is dead). False: cannot tell, leave it."""
+    far = t.GetEnd() if t.GetStart() == end else t.GetStart()
+    net, lay = t.GetNetname(), t.GetLayer()
+    dx, dy = far.x - end.x, far.y - end.y
+    ln2 = float(dx * dx + dy * dy)
+    if not ln2:
+        return None
+    mine = t.GetEffectiveShape(lay)
+
+    def along(p):
+        return min(1.0, max(0.0, ((p.x - end.x) * dx + (p.y - end.y) * dy) / ln2))
+    at = []
+    for o in [*pads.get(net, []), *vias, *tracks]:
+        if o is t or o.GetNetname() != net or not o.IsOnLayer(lay) or not mine.Collide(o.GetEffectiveShape(lay), 0):
+            continue
+        if o.GetClass() in ("PCB_TRACK", "PCB_ARC"):
+            pts = [p for p in (o.GetStart(), o.GetEnd()) if t.HitTest(p)]
+        else:
+            pts = [p for p in (o.GetPosition(),) if t.HitTest(p)]
+        if not pts and not o.HitTest(far):
+            return False             # it crosses or only grazes the track: no safe point to cut at
+        at += [along(p) for p in pts]
+    near = min(at, default=1.0)
+    if near >= 1.0 - 1e-6:
+        return None
+    if t.GetClass() == "PCB_ARC" or near <= 0.0:
+        return False
+    return P.VECTOR2I(int(round(end.x + near * dx)), int(round(end.y + near * dy)))
+
+
+def _prune_dangling(b, nets, deleted, seeds=None, keep=None, trimmed=None):
     """Remove the copper of ``nets`` left hanging by a rip-up: tracks with an end that touches nothing
     of their net (no pad, via, other track or pour) and vias that join fewer than two items of a net
     without a pour. Repeats until stable, so a whole dead branch goes back to its junction. With ``seeds``
     only copper hanging where the rip-up removed something (or inside a swapped part's area) is pruned;
-    locked items and a via inside a pad of its own net are never pruned."""
+    locked items, a via inside a pad of its own net and items for which ``keep`` is true are never pruned.
+    With a list ``trimmed``, a track that other copper joins before its dead end is cut back to that place."""
     nets = {n for n in nets if n}
     if not nets:
         return 0
@@ -717,9 +750,9 @@ def _prune_dangling(b, nets, deleted, seeds=None):
             for p in (t.GetStart(), t.GetEnd()):
                 k = (t.GetNetname(), t.GetLayer(), p.x, p.y)
                 ends[k] = ends.get(k, 0) + 1
-        dead = []
+        dead, cut = [], False
         for t in tracks:
-            if _locked(t):
+            if _locked(t) or (keep and keep(t)):
                 continue
             net, lay = t.GetNetname(), t.GetLayer()
             for p in (t.GetStart(), t.GetEnd()):
@@ -735,11 +768,20 @@ def _prune_dangling(b, nets, deleted, seeds=None):
                     continue
                 if not hanging_here(net, p, t.GetWidth() // 2):
                     continue
+                if trimmed is not None:
+                    to = _overhang(t, p, pads, vias, tracks)
+                    if to is False:
+                        continue
+                    if to is not None:
+                        trimmed.append([net, tomm(p.x), tomm(p.y), tomm(to.x), tomm(to.y)])
+                        t.SetStart(to) if t.GetStart() == p else t.SetEnd(to)
+                        cut = True
+                        break
                 dead.append(t)
                 break
         for v in vias:
             net = v.GetNetname()
-            if zones.get(net) or _locked(v):
+            if zones.get(net) or _locked(v) or (keep and keep(v)):
                 continue
             pos = v.GetPosition()
             if any(pd.HitTest(pos) for pd in pads.get(net, [])):
@@ -747,12 +789,39 @@ def _prune_dangling(b, nets, deleted, seeds=None):
             deg = sum(1 for t in tracks if t.GetNetname() == net and v.IsOnLayer(t.GetLayer()) and t.HitTest(pos))
             if deg < 2 and hanging_here(net, pos, v.GetWidth(P.F_Cu) // 2):
                 dead.append(v)
-        if not dead:
+        if not dead and not cut:
             break
         for t in dead:
             if _eco_delete(b, t, deleted, seeds):
                 n_pruned += 1
     return n_pruned
+
+
+def _place_key(t):
+    """Place of a track or via, independent of its uuid (a session import makes new objects)."""
+    if t.GetClass() == "PCB_VIA":
+        p = t.GetPosition()
+        return ("via", p.x, p.y)
+    s, e = t.GetStart(), t.GetEnd()
+    return (t.GetLayer(), *sorted(((s.x, s.y), (e.x, e.y))))
+
+
+@op("track_keys")
+def op_track_keys(b, a, ctx):
+    return {"keys": [repr(_place_key(t)) for t in b.GetTracks()]}
+
+
+@op("prune_stubs")
+def op_prune_stubs(b, a, ctx):
+    """Delete, or cut back to the last junction, the dead ends a routing call left. keep: track_keys of the copper that was there before the call;
+    skip: nets that are not finished or not this call's business."""
+    old, skip = set(a.get("keep") or []), set(a.get("skip") or [])
+    nets = {t.GetNetname() for t in b.GetTracks()} - skip - {""}
+    deleted, trimmed = {}, []
+    n = _prune_dangling(b, nets, deleted, None, (lambda t: repr(_place_key(t)) in old) if old else None, trimmed)
+    if n or trimmed:
+        ctx["modified"] = True
+    return {"pruned": n, "deleted": deleted, "trimmed": trimmed}
 
 
 def _eco_rip(b, rip_nets=(), touch=(), fps=(), prune_nets=(), loose_nets=()):

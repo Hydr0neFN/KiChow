@@ -490,7 +490,7 @@ def classify(category: str = "", subcategory: str = "", desc: str = "", mfr: str
     if "crystal" in c and "oscillator" not in subcategory.lower():
         return "crystal"
     if "oscillator" in c or "resonator" in c:
-        return "oscillator" if "crystal" not in subcategory.lower() else "crystal"
+        return "oscillator"      # JLC's 'Crystal Oscillators' are powered clock sources; passive ones are 'Crystals'
     if "usb" in c and "connector" in c:
         return "usb_connector"
     if "header" in c:

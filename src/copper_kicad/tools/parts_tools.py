@@ -188,6 +188,9 @@ def _search_batch(queries, top: dict):
 def _search_one(query, category=None, package=None, basic_only=False, in_stock=None, min_stock=None, limit=8, live=True,
                 provider=None):
     """One parts search: (payload, summary). Shared by the single and the batched form of parts_search."""
+    if min_stock not in (None, "") and int(min_stock) < 0:
+        raise ToolError(f"min_stock={min_stock}: the stock limit cannot be negative", code="BAD_ARGUMENT",
+                        fix="min_stock=0 or more, or leave it out")
     PV, cfg, provs = _providers(None, provider)
     if in_stock is None:
         in_stock = bool(cfg.policy.get("require_in_stock", True))
@@ -360,6 +363,14 @@ def parts_import(part=None, lcsc=None, provider=None, project=None, prefer="auto
                 r.setdefault("warnings", []).append("KiCad could not load the generated library item — do not place it; report this")
         elif v["errors"]:
             r["preview_note"] = "; ".join(v["errors"])[:300]
+    try:
+        from ..parts import fpcheck
+        tight = fpcheck.check(pr, r.get("footprint") or "")
+    except Exception:  # noqa: BLE001 — a check must never fail an import that worked
+        tight = None
+    if tight:
+        r["hole_clearance"] = tight
+        r.setdefault("warnings", []).append(fpcheck.note(r["footprint"], tight))
     r["changed"] = r.pop("files_written", [])
     if str(r.get("stock_source") or "").startswith(("snapshot", "jlcsearch")):
         r["stock_note"] = f"stock from {r['stock_source']} (not live)"       # same label parts_search uses
@@ -405,6 +416,8 @@ Example: parts_source_bom(write=false) to preview, then parts_source_bom() to ap
 def parts_source_bom(project=None, write=True, basic_only=None, allow_extended=None, overwrite=False, boards=5, live=True,
                      provider=None, while_open="refuse"):
     from ..parts import sourcing
+    if int(boards) < 1:
+        raise ToolError(f"boards={boards}: the build quantity must be 1 or more", code="BAD_ARGUMENT", fix="boards=5")
     pr = P.resolve(project)
     PV, cfg, provs = _providers(str(pr.pro), provider)
     cpol = cfg.policy
@@ -412,7 +425,7 @@ def parts_source_bom(project=None, write=True, basic_only=None, allow_extended=N
            "basic_only": cpol.get("basic_only", False) if basic_only is None else basic_only,
            "allow_extended": cpol.get("allow_extended", True) if allow_extended is None else allow_extended,
            "min_stock": cpol.get("min_stock", 500), "require_in_stock": cpol.get("require_in_stock", True),
-           "overwrite": overwrite, "boards": max(1, int(boards)), "live": live, "while_open": while_open}
+           "overwrite": overwrite, "boards": int(boards), "live": live, "while_open": while_open}
     lcsc_only = len(provs) == 1 and provs[0].name == "lcsc"
     field = "LCSC" if lcsc_only else PV.part_field(cfg, provs)
 

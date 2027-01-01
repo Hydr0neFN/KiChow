@@ -1547,6 +1547,159 @@ def test_regress_source_bom_stale_stock_and_unknown_lcsc():
         sourcing._choose = orig_choose
 
 
+# ── items left out of 1.2.4 ──────────────────────────────────────────────
+def _fp(*pads):
+    return '(footprint "t" (layer "F.Cu") ' + " ".join(pads) + ")"
+
+
+_NPTH = '(pad "" np_thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.6) (layers "*.Cu" "*.Mask"))'
+
+
+def test_footprint_hole_gap_is_measured_for_each_pad_shape():
+    from copper_kicad.parts import fpcheck
+    smd = '(pad "1" smd {} (at {}) (size 1 0.4) (layers "F.Cu" "F.Mask"){})'
+
+    def gap(*pads):
+        g = fpcheck.gaps(_fp(*pads))
+        return g[0]["gap_mm"] if g else None
+    assert gap(_NPTH, smd.format("rect", "1 0", "")) == 0.2                 # 1 - 0.5 - 0.3
+    assert gap(_NPTH, smd.format("rect", "1 0 90", "")) == 0.5              # turned: half width 0.2
+    assert gap(_NPTH, smd.format("oval", "1 0", "")) == 0.2
+    sharp, round_ = gap(_NPTH, smd.format("rect", "0.8 0.5", "")), gap(_NPTH, smd.format("oval", "0.8 0.5", ""))
+    assert round_ > sharp, (sharp, round_)                                  # the rounded corner is further away
+    slot = '(pad "S" thru_hole oval (at 0 0 90) (size 1 2) (drill oval 0.6 1.6) (layers "*.Cu"))'
+    assert gap(slot, smd.format("rect", "1.5 0", "")) == 0.2                # slot turned to lie along x: ends at 0.8
+    assert gap(slot, smd.format("rect", "1.5 0", "").replace('"1"', '"S"')) is None     # same pad number: same net
+    poly = '(options (anchor circle)) (primitives (gr_poly (pts (xy -0.6 -0.1) (xy 0 -0.1) (xy 0 0.1) (xy -0.6 0.1)) (width 0)))'
+    assert gap(_NPTH, '(pad "1" smd custom (at 1 0) (size 0.2 0.2) (layers "F.Cu") ' + poly + ")") == 0.1
+    assert gap(_NPTH, '(pad "1" smd rect (at 0.5 0) (size 1 1) (layers "F.Paste"))') is None      # no copper
+
+
+def test_import_check_uses_the_rule_of_the_project():
+    import json as _json
+    import tempfile as _tf
+    from types import SimpleNamespace
+    from copper_kicad.parts import fpcheck
+    d = Path(_tf.mkdtemp(prefix="fpcheck-"))
+    pr = SimpleNamespace(dir=d, pro=d / "p.kicad_pro")
+    f = d / "x.kicad_mod"
+    f.write_text(_fp(_NPTH, '(pad "1" smd rect (at 1 0) (size 1 0.4) (layers "F.Cu"))'), encoding="utf-8")
+    orig = fpcheck.footprint_file
+    fpcheck.footprint_file = lambda *_a, **_k: f
+    try:
+        def rule(v):
+            pr.pro.write_text(_json.dumps({"board": {"design_settings": {"rules": {"min_hole_clearance": v}}}}), encoding="utf-8")
+            return fpcheck.check(pr, "lib:x")
+        c = rule(0.25)
+        assert c["min_gap_mm"] == 0.2 and c["limit_mm"] == 0.25 and c["count"] == 1, c
+        assert "0.2 mm" in fpcheck.note("lib:x", c) and "pad 1" in fpcheck.note("lib:x", c)
+        assert rule(0.2) is None and rule(0.0) is None
+        pr.pro.with_suffix(".kicad_dru").write_text(
+            '(version 1)\n(rule "h"\n\t(constraint hole_clearance (min 0.3mm)))\n', encoding="utf-8")
+        assert rule(0.2)["limit_mm"] == 0.3
+        pr.pro.unlink()
+        assert fpcheck.limit(pr) == 0.3
+    finally:
+        fpcheck.footprint_file = orig
+
+
+def test_near_value_is_partial_and_named():
+    near = _r(lcsc="C1", mfr="R4991", category="Resistors", subcategory="Chip Resistor - Surface Mount", package="0603",
+              typed={"ohm": 4990.0, "tol": 0.01}, basic=True)
+    same = dict(near, lcsc="C2", typed={"ohm": 5000.0, "tol": 0.01})
+    sp = basic.parse_spec("5k 0603")
+    assert basic.spec_matches(near, sp) == 1 and basic.spec_matches(same, sp) == 0
+    assert "4.99k" in basic.near_value(near, sp) and basic.near_value(same, sp) is None
+    picked = basic._picked(dict(near, _score=1), sp, [], "test")
+    assert picked["match"] == "partial" and "4.99k" in picked["warning"], picked
+    assert basic.spec_matches(dict(near, typed={"ohm": 4700.0}), sp) == 9
+
+
+def test_powered_oscillator_is_not_a_crystal():
+    cat = "Crystals, Oscillators, Resonators"
+    xo = _r(lcsc="C5189450", mfr="OT2EL4C4JI-111OLP-8M", category=cat, subcategory="Crystal Oscillators",
+            package="SMD3225-4P", description="1.8V~3.3V 8MHz CMOS SMD3225-4P Crystal Oscillators")
+    xt = _r(lcsc="C367183", mfr="XXDCELNANF-8MHZ", category=cat, subcategory="Crystals", package="SMD3225-4P",
+            description="12pF 8MHz Crystal Oscillator SMD3225-4P Crystals")
+    assert (xo["kind"], xt["kind"]) == ("oscillator", "crystal") and xo["typed"]["Hz"] == 8e6
+    kinds = [basic.parse_spec(q)["kind"] for q in ("8MHz oscillator 3225", "oscillator 8MHz", "8MHz crystal", "crystal oscillator 8MHz")]
+    assert kinds == ["oscillator", "oscillator", "crystal", "crystal"], kinds
+    assert basic.spec_matches(xo, basic.parse_spec("8MHz oscillator 3225")) == 0
+    sp = basic.parse_spec("8MHz crystal 3225")
+    assert basic.spec_matches(xt, sp) == 0 and basic.spec_matches(xo, sp) >= 1
+    assert [a["lcsc"] for a in _alts(xt, [xo, dict(xt, lcsc="C9")])] == ["C9"]
+    assert [a["lcsc"] for a in _alts(xo, [xt, dict(xo, lcsc="C8")])] == ["C8"]
+
+
+def _alts(target, pool):
+    from copper_kicad.parts import importer, sourcing
+    o1, o2 = importer.part_record, basic.candidates
+    importer.part_record, basic.candidates = (lambda *a, **k: target), (lambda spec, *a, **k: pool)
+    try:
+        return sourcing.alternatives(target["lcsc"], live=False)["alternatives"]
+    finally:
+        importer.part_record, basic.candidates = o1, o2
+
+
+def test_module_alternatives_cross_the_memory_suffix_only():
+    def mod(code, mpn):
+        return _r(lcsc=code, mfr=mpn, category="IoT/Communication Modules", subcategory="WiFi Modules", package="SMD,20x18mm")
+    got = _alts(mod("C1000", "ESP32-C3-WROOM-02-N4"), [mod("C1001", "ESP32-C3-WROOM-02-H4"), mod("C1002", "ESP32-C3-WROOM-02U-N4"),
+                                                       mod("C1003", "ESP32-C3-WROOM-02-N8R8")])
+    assert [a["lcsc"] for a in got] == ["C1001", "C1003"], got
+    assert all(a["match"] == "partial" and "flash" in a["unconfirmed"][0] for a in got), got
+
+
+def test_two_lead_parts_get_passive_pins():
+    from copper_kicad.parts import easyeda as E
+    for kind, want in (("electrolytic", "passive"), ("crystal", "passive"), ("ic", "input")):
+        pins = [{"name": "1", "type": "input"}, {"name": "2", "type": "input"}]
+        E._infer_pin_types(pins, kind, False)
+        assert [p["type"] for p in pins] == [want] * 2, (kind, pins)
+
+
+def test_negative_quantities_are_refused():
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.tools import parts_tools as T
+    for call in (lambda: T.parts_search(query="10k 0603", min_stock=-1, live=False),
+                 lambda: T.parts_source_bom(boards=0, write=False, live=False),
+                 lambda: T.parts_source_bom(boards=-1, write=False, live=False)):
+        try:
+            call()
+        except ToolError as e:
+            assert e.code == "BAD_ARGUMENT", e
+        else:
+            raise AssertionError("must be refused")
+
+
+def test_empty_board_has_no_smallest_track():
+    import json as _json
+    import tempfile as _tf
+    from types import SimpleNamespace
+    from copper_kicad.review import fab
+    d = Path(_tf.mkdtemp(prefix="fabstats-"))
+
+    def fake(args, timeout=0):
+        Path(args[args.index("-o") + 1]).write_text(_json.dumps({"board": {
+            "min_track_width": "2147.4836 mm", "min_track_clearance": "0.2 mm", "width": "2500 mm"}}), encoding="utf-8")
+        return SimpleNamespace(stdout="", stderr="")
+    o1, o2 = fab.cli, fab.work_dir
+    fab.cli, fab.work_dir = fake, lambda pr: d
+    try:
+        s = fab.board_stats(SimpleNamespace(pcb=d / "x.kicad_pcb"))
+    finally:
+        fab.cli, fab.work_dir = o1, o2
+    assert s["min_track_width_mm"] is None and s["min_track_clearance_mm"] == 0.2 and s["width_mm"] == 2500, s
+
+
+def test_vulnerable_pillow_module_is_not_used():
+    """Pillow <= 13.0.0: ImageMath can crash the process, and no fixed release exists. KiChow must not use it."""
+    src = Path(__file__).resolve().parents[1]
+    bad = [str(f) for top in ("src", "scripts", "bench", "installer") for f in (src / top).rglob("*.py")
+           if "ImageMath" in f.read_text(encoding="utf-8", errors="ignore")]
+    assert not bad, bad
+
+
 if __name__ == "__main__":
     _tmp_home()
     passed = failed = skipped = 0

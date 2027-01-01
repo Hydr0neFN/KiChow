@@ -857,6 +857,30 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
         entry["kept"] = kept
         entry["total_seconds"] = round(time.time() - t0, 1)
 
+    def drop_stubs() -> int:
+        """Delete the dead track ends the routers left on finished nets. Copper from before this call stays."""
+        nonlocal best
+        open_nets = best[2].get("unconnected_by_net")
+        if open_nets is None and best[0]:
+            return 0
+        try:
+            old = []
+            if snap0.get("tracks") or snap0.get("vias"):
+                old = worker.run("board", {"pcb": str(backup / pcb.name), "ops": [{"op": "track_keys"}]})["results"][0]["keys"]
+            ops = [{"op": "prune_stubs", "keep": old,
+                    "skip": sorted(ignore | st["others"] | {n for n, v in (open_nets or {}).items() if v})}]
+            if snap0.get("zones"):
+                ops.append({"op": "fill"})
+            res = worker.run("board", {"pcb": str(pcb), "ops": ops, "save": True, "by_net": True})
+            n = res["results"][0]["pruned"] + len(res["results"][0]["trimmed"])
+            if n and _unrouted(res["after"], ignore | st["others"]) <= best[0]:
+                best = (best[0], best[1], res["after"], best[3])
+                return n
+        except Exception:  # noqa: BLE001 — a clean-up must never cost the routing result
+            pass
+        shutil.copy2(work / "best.kicad_pcb", pcb)
+        return 0
+
     try:
         say(0.05, "Freerouting: preparing Java + router")
         had_java, had_jar = freerouting.find_java() is not None, freerouting.jar_path().exists()
@@ -915,6 +939,7 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
         # every track and then failed): always put the best stage back
         shutil.copy2(work / "best.kicad_pcb", pcb)
         rounds_log.append({"kept_round": best[1]})
+        stubs = drop_stubs()
         say(0.95, "verifying with KiCad DRC")
         after = board.drc(pr, parity=True)
         worse = after["errors"] > before["errors"] and after["unconnected"] >= before["unconnected"]
@@ -950,6 +975,7 @@ def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = F
             # duplicates that were already on the board were deleted: they are not "fewer tracks routed"
             "tracks_added": last.get("tracks", 0) - snap0.get("tracks", 0) + dups,
             "duplicates_removed": dups or None,
+            "stubs_removed": (stubs if not reverted else 0) or None,
             "vias_added": last.get("vias", 0) - snap0.get("vias", 0),
             "track_length_mm": last.get("track_length_mm"), "drc": after,
             "unrouted_by_net": last.get("unconnected_by_net"),
