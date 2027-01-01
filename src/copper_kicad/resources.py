@@ -33,7 +33,7 @@ MCP client and any model. Nothing below assumes a parts vendor or a PCB fab eith
 5. Every `sch_apply` result already carries KiCad's ERC and the netlist check of what you asked for, each finding with a `fix` that
    names the exact next call: a separate `verify()` after every batch is not needed (it costs a whole extra turn).
 6. `design_review()` — decoupling, pull-ups, crystal caps, USB-C CC 5.1k, ESD, regulator caps, enable pins, LED resistors, part sourcing.
-7. `render(target='schematic')` when you need to LOOK (pictures are attached only on request); `crop=[x0,y0,x1,y1]` (mm) zooms on a finding's `at`.
+7. `render(target='schematic')` when you need to LOOK (other previews are on request; `board_build` attaches a top view by default unless `image='none'`); `crop=[x0,y0,x1,y1]` (mm) zooms on a finding's `at`.
 8. Board: `board_build(width, height)` does sync, outline (with the fab profile's design rules), placement, routing, pour
    and DRC in ONE call and returns one report with a small picture (call it again if it returns `pending`). The single
    steps (`pcb_sync`, `pcb_setup`, `pcb_place`, `pcb_route`, `pcb_pour`) are for fixing what it reports.

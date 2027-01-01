@@ -256,6 +256,8 @@ def _drc_fix(t: str, items: list[dict], desc: str, fab: dict | None = None) -> s
         pads = [i["pin_ref"] for i in items if i.get("pin_ref")]
         gnd = any(n.upper().endswith("GND") for n in nets)
         if len(pads) == 2 and not gnd:
+            if pads[0] == pads[1]:
+                return "Two physical pads share this number; inspect their locations or use pcb_route()."
             return (f"route it: pcb_route(tracks=[{{\"from\":\"{pads[0]}\",\"to\":\"{pads[1]}\"}}]) — or pcb_route() to autoroute "
                     f"every unrouted connection")
         return "pcb_route() to autoroute every unrouted connection" + (" — or pcb_pour(net='GND') for the ground net" if gnd else "")
@@ -274,6 +276,10 @@ def _drc_fix(t: str, items: list[dict], desc: str, fab: dict | None = None) -> s
         if zone:
             return (f"a copper pour is too close{between}: pcb_pour(fill_only=true) to refill it"
                     + (f", or {nudge}" if nudge else "") + extra)
+        if len(items) >= 2 and all(i.get("kind") == "pad" and i.get("ref") for i in items) and len(refs) == 1:
+            who = "Both items" if len(items) == 2 else "All items"
+            return (f"{who} belong to {refs[0]}; moving {refs[0]} cannot fix this. "
+                    f"Replace or correct its footprint." + extra)
         return (f"no track is involved{between} (pad-to-pad or pad-to-hole): move one part away — "
                 + (nudge or "pcb_place(moves=[{\"ref\":\"REF\",\"x\":…,\"y\":…}])") + extra)
     if t == "copper_edge_clearance":
@@ -281,6 +287,13 @@ def _drc_fix(t: str, items: list[dict], desc: str, fab: dict | None = None) -> s
                 f"or re-route the track")
     if t in ("courtyards_overlap", "npth_inside_courtyard", "pth_inside_courtyard"):
         return f"separate {r}: pcb_place(moves=[{{\"ref\":\"{refs[-1] if refs else 'REF'}\",\"x\":…,\"y\":…}}]) so the courtyards no longer overlap"
+    if t == "net_conflict":
+        u_nets = [n for n in dict.fromkeys(nets + re.findall(r"unconnected-\([^)\s'\"]+\)", desc or ""))
+                  if n.startswith("unconnected-(")]
+        if len(u_nets) == 2:
+            a, b = sorted(u_nets, key=len)
+            if re.fullmatch(re.escape(a[:-1]) + r"-Pad\d+\)", b):
+                return "KiCad 8+ naming; pcb_sync() renames, no wiring change"
     if t in ("missing_footprint", "extra_footprint", "footprint_symbol_mismatch", "net_conflict", "duplicate_footprints",
              "schematic_parity", "footprint_filters_mismatch"):
         return "board and schematic disagree — pcb_sync() to push the schematic's footprints, nets and fields to the board"
@@ -293,8 +306,8 @@ def _drc_fix(t: str, items: list[dict], desc: str, fab: dict | None = None) -> s
         return (f"use {fab['who']}-capable holes: via ≥ {fab['via'][0]:g}/{fab['via'][1]:g} mm, PTH ring ≥ {fab['pth_annular']:g} mm, "
                 f"holes ≥ {fab['hole_to_hole']:g} mm apart — pcb_setup(rules='{fab['preset']}') then fix the offending vias/pads")
     if t in ("track_width", "connection_width"):
-        return (f"widen the track(s) on {', '.join(nets) or 'that net'} to ≥ the class minimum "
-                f"({fab['who']} {fab['min_track']:g} mm)")
+        on = f" on {', '.join(nets)}" if nets else ""
+        return f"Widen the offending copper{on} to the minimum stated in this DRC finding."
     if t == "invalid_outline":
         return "draw one closed Edge.Cuts outline: pcb_setup(width=…, height=…) (or polygon=[[x,y],…])"
     if t in ("zones_intersect", "isolated_copper", "starved_thermal", "zone_has_empty_net", "copper_sliver"):
@@ -748,7 +761,9 @@ def run_drc(pr, refill: bool = True, parity: bool = True) -> dict:
                     it["at"] = [round(p["x"] * scale, 4), round(p.get("y", 0) * scale, 4)]
                 if raw.get("uuid"):
                     it["uuid"] = raw["uuid"]     # `kind` (track / via / pad / zone …) comes from parse_item
-            at = items[0].get("at") if items else None
+            at = next((i["at"] for i in items if i.get("ref") and i.get("at")), None)
+            if at is None and items:
+                at = items[0].get("at")
             msg = v.get("description", t)
             who = [i.get("pin_ref") or i.get("ref") for i in items]
             who = [w for w in who if w]

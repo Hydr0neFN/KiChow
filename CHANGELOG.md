@@ -5,6 +5,90 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.4] - 2027-01-01
+
+### Security
+
+- An AI app starts KiChow in the project folder, and a downloaded project is the work of another person. KiChow and its
+  npm launcher now do not run these things of the project:
+  - a program: `gh.bat` or `tasklist.exe` in the folder (Windows looks there before the PATH), the `node_modules/.bin`
+    of the project, or a program in a PATH entry that is not a full path;
+  - a Python module: a `json.py` or `pcbnew.py` in the folder, also through an empty or relative entry of PYTHONPATH,
+    and also through the text variables of the `.kicad_pro` in the pcbnew worker;
+  - the settings and hooks of the project in a Claude Code that KiChow starts.
+- If you use KiChow through npx, run `npx -y kichow link` one time from your home folder. `kichow doctor` shows a warning
+  when an entry starts `npx`.
+- Run `kichow link` one time when the entry of KiChow in your AI app starts with `python -m copper_kicad`.
+- Not repaired: `npx` first runs the `kichow` of the current folder. KiChow cannot prevent this.
+- Not repaired: an empty or relative entry of your own PYTHONPATH acts before KiChow starts, when your AI app starts
+  Python itself. Remove such an entry.
+
+### Changed
+
+- `sch_apply`: `set_field` with the field `dnp` sets the DNP mark of KiCad (`yes` or `no`). A field of your own with the name
+  `dnp` no longer counts as this mark.
+- `sch_apply` warns when a footprint does not match the footprint filters of the symbol, when a swap keeps the number of a
+  connected pin but changes its name (BC547 to 2N3904), and when the sheet that it changes is used more than once.
+- `kichow render --view bottom` draws the bottom side also without `--3d`. `front` and `iso_bottom` say that they need `--3d`.
+- A part text without a clear value no longer becomes a guessed resistor (`AMS1117-3.3 0402`), and `resistor 0603` no longer
+  takes a part with some value.
+- `project_open` says when the project has an older KiCad format, before the first edit changes the format (`format.note`).
+- `kichow uninstall` and its docs say which backups go away and which stay.
+- README: which network calls `status` and `doctor` make, exit code 1 against 2, and an entry for an AI app that works without
+  `kichow` on the PATH. The fab page gives the correct PCBWay header.
+
+### Fixed
+
+- `sch_apply` lets KiCad check a schematic before it replaces your file. When KiCad refuses it, your file stays as it was.
+- `sch_apply` refuses an empty field name, and a reference with a space, a quote or a parenthesis.
+- `rename_net` can change only the case of a net name. The netlist check follows a new name in the same call and also checks
+  pins that were already on the net.
+- `pcb_setup` changes the design rules only after the board accepted the other changes. It refuses a rectangle outside 5 to
+  1000 mm and points outside the range of KiCad.
+- `sch_apply` says why automatic placement took a larger page.
+- macOS: the local pages of KiChow start at once also when the name service of the network is slow.
+- `10k 0603 1 %`, `10k 1/4W` and `10k 100 mW` keep the value 10k. Before, the tolerance or the power replaced it.
+- `pcb_edit` refuses a track width of zero or less and a via whose drill is not smaller than its size. Before, it saved them or
+  took the default.
+- Vias of the plane fan-out and of the pour repair no longer drill into a solder pad, also not into a pad of the same net.
+  Thermal vias in a large exposed pad stay possible.
+- `kichow status` shows a KiCad that is installed but cannot run, with the repair. Before, it showed a green mark.
+- `kichow setup --demo` no longer asks for Freerouting and no longer tries to download it.
+- `kichow uninstall --dry-run` also lists the old backup files that the real run removes.
+- `kichow tool` gives `board_build` 100 s for one call. The limits in the AI apps do not change.
+- `copper_status` and `project_summary` show a wrong `second_look` setting before the first use.
+- `design_review` answers a wrong `rail_volts` with `BAD_ARGUMENT` and an example.
+- An unconnected pair of pads with the same number no longer gets the advice to route the pad to itself.
+- Files of KiCad 5 to 8 are named with their own version. Before, KiChow called them files of KiCad 9.
+- Fab check: the limit for plugged vias is compared with the hole, not with the outer diameter. The `via_in_pad` row counts pads.
+- An empty or missing `HOME` on Linux gives the advice to set `HOME`, not to install KiCad again.
+- A `COPPER_KICAD_CLI` that points to a missing file is refused with `KICAD_CLI_BROKEN`. Before, KiChow took another KiCad.
+- `export` refuses to replace a file outside its own folder without `overwrite=true`. It never replaces a design file.
+- Two edits of one project at the same time: the second `sch_apply` stops with `PROJECT_BUSY`. Before, one edit was lost.
+- `checkpoint(action='restore')` refuses links and paths outside the project, and no longer changes the `.kicad_pro` after it.
+- `project_open` refuses an empty path, and a project of KiCad 5 or 6 with `LEGACY_PROJECT` and what to do.
+- `pcb_setup`, `pcb_pour` and `pcb_place` refuse wrong sizes, positions and angles before they change the board.
+- `fab_export` reads a relative `out_dir` from the project folder, and names parts with pads of both kinds for the assembly.
+- `board_build` no longer calls a board without pads ready for the fab.
+- `pcb_route` with `nets` leaves the silkscreen as it was. Without `nets` it lists the references that it moved, shrank or hid.
+- Plane fan-out takes the track and via sizes of the net class. `reduced_escapes` lists the pads that got smaller ones.
+- Boards of KiCad 7: `project_open`, `project_summary` and the checkpoint comparison count footprints, tracks and vias correctly.
+- `sch_read(query='unconnected')` lists pins alone on a named net separately (`single_pin_nets`).
+- A sub-sheet is protected when its root sheet is open in KiCad, and the message names the root. Another design in the same folder
+  no longer blocks the edit.
+- `design_review` no longer proposes a ceramic capacitor for each regulator. It asks for the value and ESR of the data sheet.
+- Footprints from EasyEDA: arcs turn the right way. Before, a rounded outline could become much too large.
+- `parts_alternatives` keeps the tolerance, the load capacitance of a crystal and the current rating.
+- `parts_source_bom` lists unknown part numbers as a risk, and says when stock and prices are not live.
+- `verify` names the part and its position for silkscreen findings, asks for a look at the DRC warnings before `fab_export`, and
+  gives repairs that can work when the two pads belong to one footprint.
+- `kichow serve` ends cleanly when the AI app closes the connection. One answer with a broken character
+  no longer stops the later answers.
+- A checkpoint refuses a `.copper` folder that is a link to another folder. Before, a downloaded project with such a link could
+  make KiChow delete folders outside the project.
+- Two board edits of one project at the same time wait for each other, also an edit and a router. Before, one of them could be lost.
+- `pcb_setup` keeps what KiCad saved in the `.kicad_pro` while the board was changed.
+
 ## [KiChow 1.2.3] - 2026-12-27
 
 ### Added

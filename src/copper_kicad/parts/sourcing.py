@@ -618,6 +618,7 @@ def source_bom(pr, policy: dict | None = None) -> dict:
     ops: list[tuple[str, dict]] = []      # (ref, op)
     lines, manual, risks = [], [], []
     usage: dict[str, list] = {}
+    used_live = used_non_live = False
     for (value, fp, lib_id, code, mpn_field), refs in groups.items():
         comp = dict(comps[refs[0]], ref=refs[0])
         line = {"refs": refs, "value": value, "footprint": fp}
@@ -625,6 +626,7 @@ def source_bom(pr, policy: dict | None = None) -> dict:
         if sheet:
             line["sheet"] = sheet            # sch_apply(..., sheet=<this>) reaches these refs (sub-sheet / instance)
         rec = None
+        not_in_jlc = False
         if not fp:
             line.update(status="manual", reason="no footprint assigned — set one (sch_apply set_field Footprint) first")
             manual.append(line)
@@ -636,6 +638,7 @@ def source_bom(pr, policy: dict | None = None) -> dict:
                     live = search.jlc_part(code)
                     rec = live or rec
                     if live is None:
+                        not_in_jlc = True
                         line["warning"] = "C-number not listed in JLC's assembly catalogue"
                 except C.NetError:
                     pass
@@ -644,8 +647,9 @@ def source_bom(pr, policy: dict | None = None) -> dict:
                 fpk = footprint_package(fp, rec.get("kind"))
                 if fpk and rec.get("package") and not basic.pkg_match(rec["package"], fpk) \
                         and C.norm_pkg(rec["package"]) in C.CHIP_SIZES + ["SOT-23", "SOT-223", "SOD-123", "SOD-323", "SMA", "SMB"]:
-                    line["warning"] = (f"LCSC {code} is {rec['package']} but the footprint is {fpk} — "
-                                       f"the part will not fit; fix the footprint or parts_alternatives(target='{code}')")
+                    msg = (f"LCSC {code} is {rec['package']} but the footprint is {fpk} — "
+                           f"the part will not fit; fix the footprint or parts_alternatives(target='{code}')")
+                    line["warning"] = f"{line['warning']}; {msg}" if line.get("warning") else msg
         else:
             spec = infer_spec(comp)
             rec, why, others, notes = _choose(spec, pol, pol["live"])
@@ -668,17 +672,32 @@ def source_bom(pr, policy: dict | None = None) -> dict:
                 if fields:
                     ops.append((ref, {"op": "set_field", "ref": ref, "fields": fields}))
         if rec:
+            src = str(rec.get("stock_source") or "")
+            if pol["live"] and (not src or src.startswith(("snapshot", "jlcsearch"))):
+                used_non_live = True
+                line["stock_note"] = f"stock/price from {src or 'offline snapshot'} (not live)"
+            elif src == "jlc-assembly":
+                used_live = True
             line.update(mpn=rec.get("mfr"), jlc_class=rec.get("class"), package=rec.get("package"),
                         stock=rec.get("stock"),
                         unit_price=C.unit_price(rec.get("price") or [], max(10, len(refs) * pol["boards"])))
-            u = usage.setdefault(line["lcsc"], [rec, []])
+            u = usage.setdefault(line["lcsc"], [rec, [], False])
             u[1].extend(refs)
+            u[2] = u[2] or not_in_jlc
+        elif line.get("status") == "locked":
+            u = usage.setdefault(line["lcsc"], [{}, [], False])
+            u[1].extend(refs)
+            u[2] = u[2] or not_in_jlc
         lines.append(line)
-    for code, (rec, refs) in usage.items():     # stock risk per LCSC number (all lines using it)
+    for code, (rec, refs, not_in_jlc) in usage.items():     # stock risk per LCSC number (all lines using it)
         need = len(refs) * pol["boards"]
         st = rec.get("stock")
-        if st is None:
-            risks.append({"lcsc": code, "refs": refs, "risk": "stock unknown"})
+        if not_in_jlc:
+            risks.append({"lcsc": code, "refs": refs, "risk": "not listed in JLC assembly catalogue",
+                          "fix": f"parts_alternatives(target='{code}')"})
+        elif st is None:
+            risks.append({"lcsc": code, "refs": refs, "risk": "stock unknown",
+                          "fix": f"parts_alternatives(target='{code}')"})
         elif st < need * 2 or st < pol["min_stock"]:
             risks.append({"lcsc": code, "refs": refs, "stock": st, "need": need,
                           "risk": "OUT OF STOCK" if st <= 0 else "low JLC assembly stock",
@@ -708,7 +727,12 @@ def source_bom(pr, policy: dict | None = None) -> dict:
             "parts_cost_per_board_usd": round(cost, 3),
             "stock_risks": len(risks),
             "skipped": {k: v for k, v in skipped.items()},
-            "stock_source": "live JLC assembly stock" if pol["live"] else f"offline snapshot {basic.snapshot_date()}",
+            "stock_source": (f"offline snapshot {basic.snapshot_date()}" if not pol["live"]
+                             else "mixed: live JLC assembly stock and offline snapshot (see line stock_note)"
+                             if used_non_live and used_live
+                             else f"offline snapshot {basic.snapshot_date()} (live JLC unavailable)"
+                             if used_non_live
+                             else "live JLC assembly stock"),
         },
         "lines": lines, "manual": manual, "stock_risks": risks,
         "written": written if written is not None else {
@@ -781,6 +805,12 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
         spec.update(kind=k, value=t[passive_val[k][0]], unit=passive_val[k][1])
         if t.get("V"):
             spec["voltage"] = t["V"]
+        if t.get("tol") is not None:
+            spec["tolerance"] = t["tol"]
+        if t.get("A") is not None:
+            spec["current"] = t["A"]
+        if k == "crystal" and t.get("load_pF") is not None:
+            spec["load_pF"] = t["load_pF"]
     elif k == "led":
         spec.update(kind="led", color=t.get("color"))
     else:
@@ -848,8 +878,10 @@ def alternatives(target: str, limit: int = 8, live: bool = True, same_package: b
                     "For ICs, check the pinout/datasheet before swapping makers." + note_extra}
 
 
-_PARAMETRIC = {"esd": [("V", "vz")], "tvs": [("V", "vz")], "zener": [("V", "vz")], "diode": [], "schottky": [],
-               "mosfet": [("channel", "channel")], "bjt": [("polarity", "polarity")], "ldo": [("Vout", "vout")]}
+_PARAMETRIC = {"esd": [("V", "vz")], "tvs": [("V", "vz")], "zener": [("V", "vz")],
+               "diode": [("A", "current")], "schottky": [("A", "current")],
+               "mosfet": [("channel", "channel"), ("A", "current")], "bjt": [("polarity", "polarity")],
+               "ldo": [("Vout", "vout"), ("A", "current")]}
 
 
 def fix_sheet(pr, comps: dict, ref: str) -> str | None:

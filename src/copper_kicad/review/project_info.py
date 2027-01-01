@@ -16,7 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .. import __version__, sexpr
+from .. import __version__, programs, sexpr
 from .. import project as P
 from ..kicad import env
 from ..mcp.registry import ToolError
@@ -40,7 +40,7 @@ def pcbnew_ok() -> dict:
     key = str(py)
     if key not in _PCBNEW_OK:
         try:
-            r = subprocess.run([str(py), "-c", "import pcbnew,sys;sys.stdout.write(pcbnew.Version())"],
+            r = subprocess.run([str(py), "-c", programs.NO_CWD + "import pcbnew; sys.stdout.write(pcbnew.Version())"],
                                capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                                creationflags=env._NO_WINDOW)
             _PCBNEW_OK[key] = {"ok": r.returncode == 0, "python": key, "version": (r.stdout or "").strip()[-20:] or None}
@@ -133,6 +133,10 @@ def _config_fix(c: dict) -> str | None:
 
 def next_step(d: dict) -> str:
     if not d["capabilities"]["kicad_cli"]:
+        prob = (d.get("kicad") or {}).get("problem") or {}
+        # a KiCad that is there but cannot run has its own repair; a missing one gets the install step
+        if isinstance(prob, dict) and prob.get("fix") and (prob.get("error") or prob.get("code")) != "KICAD_NOT_FOUND":
+            return prob["fix"]
         return "Install KiCad 10 (https://www.kicad.org/download/), then copper_status again"
     a = d.get("active_project")
     if not a or not a.get("schematic"):
@@ -218,7 +222,11 @@ def create_project(name: str, directory: str | None = None, template: str | None
     if board_size is not None:
         if len(board_size) != 2 or not all(isinstance(v, (int, float)) and 3 <= v <= 1000 for v in board_size):
             raise ToolError("board_size must be [width_mm, height_mm], each 3–1000", code="BAD_ARGUMENT")
-    d.mkdir(parents=True, exist_ok=True)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ToolError(f"Cannot create project folder {d}: {e.strerror or e}", code="BAD_PATH",
+                        fix="choose a writable folder path that is not an existing file") from e
     vals = {"TITLE": title or name, "DATE": time.strftime("%Y-%m-%d"), "REV": rev, "COMPANY": company or "",
             "UUID": str(uuid.uuid4())}
     written = []
@@ -358,7 +366,8 @@ def summary(pr, with_netlist: bool = True) -> dict:
             missing_fp = sorted((r for r, c in comps.items() if not c.get("footprint")), key=natural_key)
             ics = sorted((f"{r} {c.get('value', '')}" for r, c in comps.items() if comp_kind(r, c) == "ic"), key=natural_key)
             d.update({
-                "components": len(comps), "by_kind": dict(kinds.most_common()),
+                "components": len(comps), "sourcing_eligible_components": len(placed),
+                "by_kind": dict(kinds.most_common()),
                 "dnp": sum(1 for c in comps.values() if c.get("dnp")),
                 # KiCad's full net names (as on the board, e.g. '/SDA'); every net incl. KiCad's per-pin 'unconnected-(…)' nets
                 "nets": len(nets), "connected_nets": sum(1 for v in nets.values() if len(v) >= 2),
@@ -395,23 +404,32 @@ def summary(pr, with_netlist: bool = True) -> dict:
     d["next"] = _summary_next(d)
     fix = _config_fix(d["config"])
     if fix:
-        # the sourcing numbers above were computed from fallback defaults: do not present them as this project's
-        for k in ("part_field", "sourced_pct", "missing_part_number", "missing_part_number_total"):
-            d.pop(k, None)
-        d["next"] = [fix] + [s for s in d["next"] if not s.startswith("parts_source_bom()")]
+        affects_sourcing = bool(d["config"].get("error")) or any(
+            p.get("scope") != "second_look" for p in d["config"].get("problems") or []
+        )
+        if affects_sourcing:
+            # the sourcing numbers above were computed from fallback defaults: do not present them as this project's
+            for k in ("part_field", "sourced_pct", "missing_part_number", "missing_part_number_total"):
+                d.pop(k, None)
+            d["next"] = [fix] + [s for s in d["next"] if not s.startswith("parts_source_bom()")]
+        else:
+            d["next"] = [fix] + list(d["next"])
     return d
+
+
+_TOP_INDENT = r"^(?:\t| {2})?"
 
 
 def board_counts(txt: str) -> dict:
     """Top-level board item counts. KiCad 9/10 write '(segment' / '(via' / '(zone' alone on their line
     (children on the next lines), older versions '(segment (start …'; teardrop zones are counted apart."""
     def n(head):
-        # '\t?': some real boards (KiCad's own royalblue54L demo) carry their top-level items at column 0
-        return len(re.findall(rf"^\t?\({head}(?=[\s)])", txt, re.M))
+        # '\t': KiCad 8+, '  ': KiCad 7, column 0: some real boards (KiCad's royalblue54L demo)
+        return len(re.findall(rf"{_TOP_INDENT}\({head}(?=[\s)])", txt, re.M))
     zones = n("zone")
     # KiCad 10 marks teardrops '(attr (teardrop …' (older boards name them '$teardrop…'); look only inside each zone's head
-    tear = sum(1 for m in re.finditer(r"^\t?\(zone(?=[\s)])", txt, re.M)
-               if re.search(r"\(teardrop\b|\(name \"\$teardrop", re.split(r"\n\t?\((?=zone|segment|via|footprint|arc|gr_|group|embedded)", txt[m.end():m.end() + 400], 1)[0]))
+    tear = sum(1 for m in re.finditer(rf"{_TOP_INDENT}\(zone(?=[\s)])", txt, re.M)
+               if re.search(r"\(teardrop\b|\(name \"\$teardrop", re.split(r"\n(?:\t| {2})?\((?=zone|segment|via|footprint|arc|gr_|group|embedded)", txt[m.end():m.end() + 400], 1)[0]))
     out = {"footprints_on_board": n("footprint"), "tracks": n("segment") + n("arc"), "vias": n("via"), "zones": zones - tear}
     if tear:
         out["teardrop_zones"] = tear
@@ -474,9 +492,15 @@ def _footprints(path: Path) -> dict:
         return out
     for fp in sexpr.find_all(tree, "footprint"):
         props = {str(p[1]): str(p[2]) for p in sexpr.find_all(fp, "property") if len(p) > 2}
+        ref = props.get("Reference")
+        if not ref:
+            for ft in sexpr.find_all(fp, "fp_text"):
+                if len(ft) > 2 and str(ft[1]) == "reference":
+                    ref = str(ft[2])
+                    break
         at = sexpr.find(fp, "at")
-        out[props.get("Reference", "?")] = {"fp": str(fp[1]), "at": [str(x) for x in (at[1:] if at else [])],
-                                            "layer": str(sexpr.value(fp, "layer", ""))}
+        out[ref or "?"] = {"fp": str(fp[1]), "at": [str(x) for x in (at[1:] if at else [])],
+                           "layer": str(sexpr.value(fp, "layer", ""))}
     return out
 
 
@@ -496,7 +520,7 @@ def _counts(tree_path: Path, heads=("segment", "via", "zone", "wire", "label", "
         t = open(P._long(tree_path), encoding="utf-8").read()
     except OSError:
         return {}
-    return {h: len(re.findall(rf"^\t\({h}\b", t, re.M)) for h in heads}
+    return {h: len(re.findall(rf"{_TOP_INDENT}\({h}(?=[\s)])", t, re.M)) for h in heads}
 
 
 def diff_checkpoint(pr, cid: str | None = None) -> dict:

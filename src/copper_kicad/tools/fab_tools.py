@@ -92,13 +92,14 @@ out: file (or folder for svg/drill/gerbers); default <project>/copper-out/export
 Examples: export(kind='step') · export(kind='pdf_schematic') · export(kind='pcb_pdf', layers=['F.Cu','Edge.Cuts'])""",
       {"kind": {"type": "string", "enum": F.EXPORT_KINDS},
        "out": {"type": "string"},
+       "overwrite": {"type": "boolean"},
        "layers": {"type": "array", "items": {"type": "string"}},
        "view": {"type": "string", "enum": ["top", "bottom", "iso", "iso_bottom", "front"], "description": "render3d only"},
        "project": PROJECT},
       ["kind"], title="Export", read_only=False, destructive=False, idempotent=True, group="fab")
-def export(kind, out=None, layers=None, view="iso", project=None):
+def export(kind, out=None, overwrite=False, layers=None, view="iso", project=None):
     pr = P.resolve(project)
-    r = F.export(pr, kind, out=out, layers=layers, view=view)
+    r = F.export(pr, kind, out=out, layers=layers, view=view, overwrite=bool(overwrite))
     images = []
     if r.get("image"):
         from ..mcp.registry import Image

@@ -477,6 +477,30 @@ def test_heavy_copper_uses_its_own_limits_or_skips():
         assert any("not checked" in n for n in res["notes"]), res["notes"]
 
 
+def test_copper_weight_row_for_1_2_3_and_35_oz():
+    m = _passing_measured(layers=2)
+    m["track_width"] = _stat(0.10)
+    r1 = FC.judge(m, _jlc(), copper_oz=1.0, copper_oz_source="stackup")
+    assert _row(r1, "copper_weight")["limit"] == "1 oz / 2 oz"
+    assert _row(r1, "track_width")["status"] == "pass" and _row(r1, "track_width")["limit"] == 0.1
+
+    r2 = FC.judge(m, _jlc(), copper_oz=2.0, copper_oz_source="stackup")
+    assert _row(r2, "copper_weight")["status"] == "pass" and _row(r2, "copper_weight")["limit"] == "2 oz"
+    assert _row(r2, "track_width")["status"] == "fail" and _row(r2, "track_width")["limit"] == 0.16
+
+    r3 = FC.judge(m, _jlc(), copper_oz=3.0, copper_oz_source="stackup")
+    cw3 = _row(r3, "copper_weight")
+    assert cw3["status"] == "skip" and cw3["limit"] is None, cw3
+    assert "No published limits for 3 oz on 2 layers." in cw3.get("note", ""), cw3
+    assert not any(s.startswith("copper_weight:") for s in FC.compact_report(r3)["passed"])
+    assert _row(r3, "npth_min")["status"] == "pass"
+    assert _row(r3, "track_width")["status"] == "skip" and _row(r3, "track_width")["limit"] is None
+
+    r35 = FC.judge(m, _jlc(), copper_oz=3.5, copper_oz_source="stackup")
+    assert not [r for r in r35["rows"] if r["rule"] == "copper_weight"], r35["rows"]
+    assert _row(r35, "track_width")["status"] == "fail" and _row(r35, "track_width")["limit"] == 0.25
+
+
 def test_bad_capability_values_fail_at_profile_load():
     from copper_kicad.mcp.registry import ToolError
     fabs = Path(os.environ["COPPER_HOME"]) / "fabs"
@@ -1186,6 +1210,7 @@ TESTS = [
     test_kicad_real_board_violations_and_corrected,
     test_fab_export_does_not_break_when_fab_check_fails,
     test_heavy_copper_uses_its_own_limits_or_skips,
+    test_copper_weight_row_for_1_2_3_and_35_oz,
     test_bad_capability_values_fail_at_profile_load,
     test_pcbway_and_oshpark_limits_follow_layers_and_copper,
     test_erc_and_drc_run_with_an_english_copy_of_the_kicad_settings,
@@ -1205,6 +1230,63 @@ TESTS = [
     test_kicad_same_net_slit_at_a_shared_pad_is_reported_when_it_is_long,
     test_kicad_prune_tracks_removes_only_what_no_pad_needs,
 ]
+
+
+def test_plugged_vias_uses_drill_and_via_in_pad_counts_pads():
+    # Unit: via_in_pad counts affected pads, not individual drills.
+    m = _passing_measured(layers=2)
+    m["via_in_pad"] = [
+        {"at": "U2.2", "x": 1.0, "y": 1.0, "layer": "F.Cu"},
+        {"at": "C2.1", "x": 2.0, "y": 1.0, "layer": "F.Cu"},
+        {"at": "C5.1", "x": 3.0, "y": 1.0, "layer": "F.Cu"},
+    ]
+    vip = _row(FC.judge(m, _jlc()), "via_in_pad")
+    assert vip["status"] == "advice" and vip["value"] == "3 SMD pads with via holes", vip
+
+    if not _have_kicad():
+        print("SKIP the board part of test_plugged_vias_uses_drill_and_via_in_pad_counts_pads (no KiCad)")
+        return
+    # Real KiCad board: plugged_vias checks drill (limit 0.50), not outer diameter.
+    def _via_board(name, outer, drill, two_in_pad=False):
+        pdir = _TMP / name
+        pdir.mkdir(parents=True, exist_ok=True)
+        pcb = pdir / f"{name}.kicad_pcb"
+        (pdir / f"{name}.kicad_pro").write_text("{}", encoding="utf-8")
+        extra_via = (
+            f'  (via (at 10.6 10) (size {outer}) (drill {drill}) (layers "F.Cu" "B.Cu") (net 1))\n'
+            if two_in_pad else ""
+        )
+        pcb.write_text(
+            '(kicad_pcb (version 20241229) (generator "pcbnew")\n'
+            '  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (37 "F.SilkS" user) (39 "F.Mask" user) (44 "Edge.Cuts" user))\n'
+            '  (net 0 "") (net 1 "GND")\n'
+            '  (gr_rect (start 0 0) (end 30 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))\n'
+            '  (footprint "Test:Pad" (layer "F.Cu") (at 10 10)\n'
+            '    (property "Reference" "U1" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))\n'
+            '    (pad "1" smd rect (at 0 0) (size 4 2) (layers "F.Cu" "F.Mask") (net 1 "GND"))\n'
+            '  )\n'
+            f'  (via (at 10 10) (size {outer}) (drill {drill}) (layers "F.Cu" "B.Cu") (net 1))\n'
+            f'{extra_via}'
+            ')\n',
+            encoding="utf-8",
+        )
+        return FC.check_board(P.Project(dir=pdir, name=name), profile=_jlc())
+
+    r1 = _via_board("pv_060_030", 0.60, 0.30, two_in_pad=True)
+    assert _row(r1, "plugged_vias")["status"] == "pass", _row(r1, "plugged_vias")
+    assert abs(_row(r1, "via_diameter")["value"] - 0.60) < 0.005, _row(r1, "via_diameter")
+    vip1 = _row(r1, "via_in_pad")
+    assert vip1["status"] == "advice" and vip1["count"] == 1 and vip1["value"] == "1 SMD pad with via holes", vip1
+
+    r2 = _via_board("pv_080_050", 0.80, 0.50)
+    assert _row(r2, "plugged_vias")["status"] == "pass", _row(r2, "plugged_vias")
+
+    r3 = _via_board("pv_080_055", 0.80, 0.55)
+    pv3 = _row(r3, "plugged_vias")
+    assert pv3["status"] == "advice" and "hole" in pv3["fix"].lower(), pv3
+
+
+TESTS.append(test_plugged_vias_uses_drill_and_via_in_pad_counts_pads)
 
 
 def main() -> int:

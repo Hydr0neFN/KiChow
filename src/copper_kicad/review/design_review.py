@@ -19,6 +19,7 @@ import math
 from pathlib import Path
 
 from .. import sexpr
+from ..mcp.registry import ToolError
 from .common import (base_net, comp_kind, field_ci, finding, is_auto_net, is_ground_net, is_ground_pin, is_load_part,
                      is_power_net, is_supply_pin, lcsc_of, load_netlist, natural_key, parse_value, ref_prefix, sort_findings)
 
@@ -387,11 +388,18 @@ def check_regulator_caps(m: _Model) -> list[dict]:
             nets = {p["net"] for p in pins if p["net"] not in m.gnd and not p["net"].startswith("unconnected-")}
             for net in nets:
                 if not m.two_pin_between("capacitor", net, m.gnd):
-                    rec = "1 µF–10 µF" if side == "input" else "the datasheet's minimum (typ. 1–22 µF, ceramic)"
+                    if side == "input":
+                        fix = (f"sch_apply(ops=[{{\"op\":\"place\",\"spec\":\"10uF 0805\",\"ref\":\"C?\",\"near\":\"{ref}\"}},"
+                               f"{{\"op\":\"connect\",\"pin\":\"C?.1\",\"net\":\"{base_net(net)}\"}},{{\"op\":\"connect\",\"pin\":\"C?.2\",\"net\":\"GND\"}}]) — 1 µF–10 µF")
+                    else:
+                        fix = "Fit a capacitor from output to GND with the exact regulator's specified value and ESR"
+                        if "ams1117" in m.text(ref).lower():
+                            fix += "; AMS1117 calls for 22 µF solid tantalum."
+                        else:
+                            fix += "."
                     out.append(finding("warning", f"regulator_no_{side}_cap",
                                        f"regulator {ref} ({m.comps[ref].get('value')}) {side} net {net} has no capacitor to GND — LDOs oscillate or droop without it",
-                                       fix=(f"sch_apply(ops=[{{\"op\":\"place\",\"spec\":\"10uF 0805\",\"ref\":\"C?\",\"near\":\"{ref}\"}},"
-                                            f"{{\"op\":\"connect\",\"pin\":\"C?.1\",\"net\":\"{base_net(net)}\"}},{{\"op\":\"connect\",\"pin\":\"C?.2\",\"net\":\"GND\"}}]) — {rec}"),
+                                       fix=fix,
                                        items=[f"{ref}.{p['pin']}" for p in pins], net=net))
     return out
 
@@ -968,6 +976,10 @@ def check_thermal_pad(m: _Model) -> list[dict]:
 
 
 # ── entry point ───────────────────────────────────────────────────────────
+class RailVoltsError(ValueError):
+    """Invalid rail_volts argument or value."""
+
+
 def parse_volts(v, net: str = "") -> float:
     """24 / 24.0 / '24' / '24V' / '24 V' / '3V3' → float; anything else is a ValueError that names the net."""
     if isinstance(v, bool):
@@ -981,8 +993,8 @@ def parse_volts(v, net: str = "") -> float:
         mm = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)(?:V(?:DC)?)?", s, re.I) or re.fullmatch(r"(\d+)V(\d+)", s, re.I)
         if mm:
             return float(f"{mm.group(1)}.{mm.group(2)}") if mm.lastindex == 2 else float(mm.group(1))
-    raise ValueError(f"rail_volts[{net!r}] = {v!r} is not a voltage: give a number of volts, e.g. 24 or '3V3' "
-                     f"(null forgets the net)")
+    raise RailVoltsError(f"rail_volts[{net!r}] = {v!r} is not a voltage: give a number of volts, e.g. 24 or '3V3' "
+                         f"(null forgets the net)")
 
 
 def _state_project(pr):
@@ -1023,7 +1035,7 @@ def rail_volts_for(pr, rail_volts: dict | None = None) -> dict:
         saved, pr = {}, None
     if rail_volts:
         if not isinstance(rail_volts, dict):
-            raise ValueError("rail_volts must be an object {net: volts}, e.g. {'VBUS_M': 24}")
+            raise RailVoltsError("rail_volts must be an object {net: volts}, e.g. {'VBUS_M': 24}")
         parsed = {}
         for k, v in rail_volts.items():
             parsed[k] = None if v is None else parse_volts(v, k)
@@ -1042,7 +1054,11 @@ def review(pr, checks: list[str] | None = None, include_erc: bool = True, netlis
     nl = netlist or load_netlist(pr)
     m = _Model(nl)
     m.pr = pr
-    m.rail_override = rail_volts_for(pr, rail_volts)
+    try:
+        m.rail_override = rail_volts_for(pr, rail_volts)
+    except ValueError as e:
+        raise ToolError(str(e), code="BAD_ARGUMENT",
+                        fix="pass rail_volts as {net: volts}, e.g. {'+3V3': 3.3, 'VBUS': '24V'} (null forgets the net)") from e
     want = set(checks or DEFAULT_CHECKS)
     findings: list[dict] = []
     stats: dict = {}

@@ -121,6 +121,49 @@ def test_load_connector_is_an_output_and_holes_stand_in_a_column():
     assert len(holes) == 3 and len({x for x, _ in holes}) == 1 and len({y for _, y in holes}) == 3, holes
 
 
+def test_routed_target_warns_before_moving():
+    nl = _nl(C1="U2.VDD", C2="U1.VIN")
+    b = _board(60)
+    # unrouted control keeps the auto-place hint
+    unrouted = I.check(nl, b)
+    f0 = [f for f in unrouted["findings"] if f["type"] == "intent_far"][0]
+    assert "pcb_place(auto=true, refs=['C1'])" in f0["fix"], f0
+    # routed target warns to checkpoint and reroute affected nets
+    b_routed = dict(b, track_segs=[[60.8, 0.0, 65.0, 0.0, 0.125, "F.Cu"]])
+    routed = I.check(nl, b_routed)
+    f1 = [f for f in routed["findings"] if f["type"] == "intent_far"][0]
+    assert f1["fix"] == "Checkpoint first; moving C1 can disconnect its traces. Move it, check DRC and reroute affected nets until none are open.", f1
+
+
+def test_distance_metric_label_and_via_does_not_change_ground_mm():
+    from copper_kicad.tools import intent_tools
+    # vertical pad pair: centers 5.0 mm apart, pad heights 1.39 + 1.50 -> box gap 3.555 mm
+    nl = _nl(C1="U2.VDD <=3mm")
+    b = {"footprints": [
+        {"ref": "U2", "x": 112.1475, "y": 103.5, "rot": 0, "side": "top", "lbbox": [-2, -2, 2, 2],
+         "footprint": "Package_SO:SOIC-8",
+         "pad_list": [{"num": "8", "net": "+5V", "fn": "VDD", "lx": 0, "ly": 0, "x": 0, "y": 0, "w": 1.0, "h": 1.39},
+                      {"num": "4", "net": "GND", "fn": "GND", "lx": 3, "ly": 0, "x": 3, "y": 0, "w": 1.0, "h": 1.39}]},
+        {"ref": "C1", "x": 112.35, "y": 108.5, "rot": 0, "side": "top", "lbbox": [-1, -1, 1, 1],
+         "footprint": "Capacitor_SMD:C_0603", "fields": {I.FIELD: "U2.VDD <=3mm"},
+         "pad_list": [{"num": "1", "net": "+5V", "fn": "", "lx": 0, "ly": 0, "x": 0, "y": 0, "w": 1.0, "h": 1.50},
+                      {"num": "2", "net": "GND", "fn": "", "lx": 0, "ly": 2, "x": 0, "y": 2, "w": 1.0, "h": 1.50}]},
+    ]}
+    r = I.check(nl, b)
+    s = r["stated"][0]
+    assert s["distance_metric"] == "edge-to-edge between pad bounding boxes", s
+    assert s["mm"] == round(5.0 - (1.39 + 1.50) / 2, 2), s
+    f = [x for x in r["findings"] if x["type"] == "intent_far"][0]
+    assert "edge-to-edge between pad bounding boxes" in f["message"], f
+    # adding a closer GND via must not change ground_mm
+    b_via = dict(b, track_segs=[[112.35, 110.6, 112.35, 110.6, 0.3, "*"]])
+    r_via = I.check(nl, b_via)
+    assert r_via["stated"][0]["ground_mm"] == s["ground_mm"], (r_via["stated"][0], s)
+    from copper_kicad.mcp import registry
+    doc = registry.TOOLS["intent"].description
+    assert "pad edges (pad boxes)" in doc and "not routed length or distance to a via" in doc, doc
+
+
 if __name__ == "__main__":
     import traceback
     fails = 0

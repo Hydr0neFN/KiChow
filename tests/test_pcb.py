@@ -1331,10 +1331,10 @@ def test_freerouting_falls_back_to_the_shared_tools_folder():
     jar = shared / f"freerouting-{fr.FREEROUTING_VERSION}.jar"
     jar.write_bytes(b"0" * 1_100_000)
     saved = {k: os.environ.pop(k, None) for k in ("COPPER_HOME", "COPPER_JAVA", "COPPER_FREEROUTING_JAR")}
-    real_shared, real_which = fr.shared_tools, fr.shutil.which
+    real_shared, real_which = fr.shared_tools, fr.programs.which
     os.environ["COPPER_HOME"] = str(home)
     fr.shared_tools = lambda: [_TMP / "no tools here", shared]
-    fr.shutil.which = lambda name: None
+    fr.programs.which = lambda name: None
     try:
         assert fr.tools_dir() == home / "tools"
         assert fr.jar_path() == jar and fr.find_java() == java, (fr.jar_path(), fr.find_java())
@@ -1347,7 +1347,7 @@ def test_freerouting_falls_back_to_the_shared_tools_folder():
         jar.unlink()                                                    # nothing anywhere: the COPPER_HOME path
         assert fr.jar_path() == own
     finally:
-        fr.shared_tools, fr.shutil.which = real_shared, real_which
+        fr.shared_tools, fr.programs.which = real_shared, real_which
         for k, v in saved.items():
             os.environ.pop(k, None)
             if v is not None:
@@ -1578,6 +1578,141 @@ def test_autoroute_hands_leftovers_to_the_guided_router():
 
     s, d = run("finish off", finish=False)
     assert state["guided"] == 0 and not any(r.get("strategy") == "guided" for r in s["rounds"]), s["rounds"]
+
+
+def test_fanout_avoids_same_net_smd_pads_allows_thermal_grid():
+    """Plane fan-out must never drill into a neighbouring same-net SMD pad (or opposite-face SMD pad),
+    while an exposed/thermal pad still gets its intentional thermal-via grid."""
+    import subprocess
+    from copper_kicad.pcb import worker
+    d = _spaced("fanout no via in pad")
+    pcb = Path(d) / "my board.kicad_pcb"
+    call("pcb_sync", project=d, render=False)
+    call("pcb_setup", project=d, width=40, height=30, layers=4, render=False)
+    call("pcb_place", project=d, auto=True, render=False)
+    # Park everything out of the way except U1 (SOT-223-3_TabPin2, has large +3V3 tab pad) and C2 (0805).
+    park = {"J1": (104, 104), "U2": (134, 124), "C1": (104, 110), "C3": (104, 115), "Y1": (104, 120),
+            "C4": (104, 125), "C5": (108, 125), "R1": (112, 125), "D1": (116, 126), "R2": (108, 128),
+            "J2": (134, 108)}
+    call("pcb_place", project=d, render=False,
+         moves=[{"ref": r_, "x": x, "y": y, "rot": 0, "force": True} for r_, (x, y) in park.items()]
+         + [{"ref": "U1", "x": 120, "y": 114, "rot": 0, "side": "top", "force": True},
+            {"ref": "C2", "x": 120, "y": 114, "rot": 0, "side": "top", "force": True}])
+    kpy = env.kicad_python()
+    # Read U1's small +3V3 pin 2 position/height and C2.1's x offset using KiCad's own geometry.
+    probe = subprocess.run([str(kpy), "-c", (
+        "import json, pcbnew as P\n"
+        f"b = P.LoadBoard({str(pcb)!r})\n"
+        "u1 = b.FindFootprintByReference('U1')\n"
+        "p2s = [p for p in u1.Pads() if p.GetNumber() == '2']\n"
+        "sp = min(p2s, key=lambda p: p.GetBoundingBox().GetWidth() * p.GetBoundingBox().GetHeight())\n"
+        "tp = max(p2s, key=lambda p: p.GetBoundingBox().GetWidth() * p.GetBoundingBox().GetHeight())\n"
+        "c2 = b.FindFootprintByReference('C2')\n"
+        "c2p1 = [p for p in c2.Pads() if p.GetNumber() == '1'][0]\n"
+        "print(json.dumps({'sx': P.ToMM(sp.GetPosition().x), 'sy': P.ToMM(sp.GetPosition().y),\n"
+        "  'ux': P.ToMM(u1.GetPosition().x), 'uy': P.ToMM(u1.GetPosition().y),\n"
+        "  'sh': P.ToMM(sp.GetBoundingBox().GetHeight()), 'sw': P.ToMM(sp.GetBoundingBox().GetWidth()),\n"
+        "  'tw': P.ToMM(tp.GetBoundingBox().GetWidth()), 'th': P.ToMM(tp.GetBoundingBox().GetHeight()),\n"
+        "  'c2dx': P.ToMM(c2p1.GetPosition().x - c2.GetPosition().x),\n"
+        "  'c2dy': P.ToMM(c2p1.GetPosition().y - c2.GetPosition().y)}))\n"
+    )], capture_output=True, text=True, check=True)
+    info = json.loads(probe.stdout)
+    assert min(info["tw"], info["th"]) >= 2.0, info
+    # Place C2.1 (+3V3) directly on the first outward candidate of U1's small +3V3 pin 2,
+    # matching op_fanout's outward direction (best 45-degree step along pad - footprint center)
+    # and distance (ext + vsize/2 + 0.25).
+    import math
+    ox, oy = info["sx"] - info["ux"], info["sy"] - info["uy"]
+    dirs = [(math.cos(math.radians(k * 45)), math.sin(math.radians(k * 45))) for k in range(8)]
+    dx, dy = max(dirs, key=lambda v: v[0] * ox + v[1] * oy)
+    ext = abs(dx) * info["sw"] / 2 + abs(dy) * info["sh"] / 2
+    dist = ext + 0.3 + 0.25
+    target_x, target_y = info["sx"] + dx * dist, info["sy"] + dy * dist
+    # Orient C2 so its GND pad (pad 2) points away from U1 along the same outward direction.
+    rot = 0 if abs(dx) >= abs(dy) and dx > 0 else (180 if abs(dx) >= abs(dy) else (90 if dy < 0 else 270))
+    call("pcb_place", project=d, render=False,
+         moves=[{"ref": "C2", "x": round(target_x, 3), "y": round(target_y, 3), "rot": rot,
+                 "side": "top", "force": True}])
+    p2_pos = subprocess.run([str(kpy), "-c", (
+        "import json, pcbnew as P\n"
+        f"b = P.LoadBoard({str(pcb)!r})\n"
+        "c2 = b.FindFootprintByReference('C2')\n"
+        "p1 = [p for p in c2.Pads() if p.GetNumber() == '1'][0]\n"
+        "print(json.dumps([P.ToMM(p1.GetPosition().x - c2.GetPosition().x),\n"
+        "                  P.ToMM(p1.GetPosition().y - c2.GetPosition().y)]))\n"
+    )], capture_output=True, text=True, check=True)
+    c2dx, c2dy = json.loads(p2_pos.stdout)
+    call("pcb_place", project=d, render=False,
+         moves=[{"ref": "C2", "x": round(target_x - c2dx, 3), "y": round(target_y - c2dy, 3), "rot": rot,
+                 "side": "top", "force": True}])
+    call("pcb_pour", project=d, net="GND", layers=["In1.Cu"], render=False)
+    call("pcb_pour", project=d, net="+3V3", layers=["In2.Cu"], render=False)
+    r = worker.run("board", {"pcb": str(pcb), "ops": [{"op": "fanout", "planes": True}], "save": True})
+    fo = r["results"][0]
+    assert fo["thermal_vias"] > 0, fo
+    # Check every via drill with KiCad's own pad shape hit test on both F.Cu and B.Cu.
+    check = subprocess.run([str(kpy), "-c", (
+        "import json, pcbnew as P\n"
+        f"b = P.LoadBoard({str(pcb)!r})\n"
+        "vias = [t for t in b.GetTracks() if t.GetClass() == 'PCB_VIA']\n"
+        "hits = []\n"
+        "for v in vias:\n"
+        "    pos, rad = v.GetPosition(), v.GetDrillValue() // 2\n"
+        "    for fp in b.GetFootprints():\n"
+        "        for p in fp.Pads():\n"
+        "            if p.GetAttribute() not in (P.PAD_ATTRIB_SMD, P.PAD_ATTRIB_CONN):\n"
+        "                continue\n"
+        "            bb = p.GetBoundingBox()\n"
+        "            is_tab = (fp.GetReference() == 'U1' and p.GetNumber() == '2'\n"
+        "                      and min(P.ToMM(bb.GetWidth()), P.ToMM(bb.GetHeight())) >= 2.0)\n"
+        "            if is_tab:\n"
+        "                continue\n"
+        "            for lay in (P.F_Cu, P.B_Cu):\n"
+        "                if p.IsOnLayer(lay) and p.GetEffectiveShape(lay).Collide(pos, rad):\n"
+        "                    hits.append([round(P.ToMM(pos.x), 3), round(P.ToMM(pos.y), 3),\n"
+        "                                 fp.GetReference(), p.GetNumber(), p.GetNetname(),\n"
+        "                                 'F.Cu' if lay == P.F_Cu else 'B.Cu'])\n"
+        "print(json.dumps({'vias': len(vias), 'hits': hits}))\n"
+    )], capture_output=True, text=True, check=True)
+    res = json.loads(check.stdout)
+    assert res["vias"] > 0, res
+    assert not res["hits"], f"via drill(s) overlapped ordinary SMD pad(s): {res['hits']}"
+
+
+def test_pcb_edit_validates_track_and_via_dimensions():
+    """pcb_edit defaults only for omitted/null dimensions and rejects zero, negative, non-finite
+    track widths and bad via size/drill pairs with field-specific BAD_ARGUMENT without saving."""
+    d = _spaced("edit dims")
+    pcb = Path(d) / "my board.kicad_pcb"
+    call("pcb_sync", project=d, render=False)
+    call("pcb_setup", project=d, width=30, height=20, layers=2, render=False)
+    # Omitted and null use defaults.
+    call("pcb_edit", project=d, ops=[
+        {"op": "add_track", "points": [[105, 105], [108, 105]], "net": "GND"},
+        {"op": "add_track", "points": [[105, 106], [108, 106]], "net": "GND", "width": None},
+        {"op": "add_via", "at": [109, 105], "net": "GND"},
+        {"op": "add_via", "at": [109, 107], "net": "GND", "size": None, "drill": None},
+    ], render=False)
+    before = pcb.read_bytes()
+    bad_cases = [
+        ({"op": "add_track", "points": [[110, 110], [112, 110]], "net": "GND", "width": 0}, "width"),
+        ({"op": "add_track", "points": [[110, 110], [112, 110]], "net": "GND", "width": -0.3}, "width"),
+        ({"op": "add_track", "points": [[110, 110], [112, 110]], "net": "GND", "width": 1e9}, "width"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": 0, "drill": 0}, "size"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": 0.6, "drill": 0}, "drill"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": -0.6, "drill": 0.3}, "size"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": 0.6, "drill": -0.3}, "drill"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": 0.4, "drill": 0.4}, "drill"),
+        ({"op": "add_via", "at": [112, 112], "net": "GND", "size": 0.4, "drill": 0.8}, "drill"),
+    ]
+    for bad_op, field in bad_cases:
+        res = call_err("pcb_edit", project=d,
+                       ops=[{"op": "add_track", "points": [[111, 111], [113, 111]], "net": "GND"}, bad_op],
+                       render=False)
+        assert res.get("error") == "BAD_ARGUMENT", f"expected BAD_ARGUMENT for {bad_op}: {res}"
+        err = res.get("message", "")
+        assert field in err and "mm" in err, f"expected field '{field}' and 'mm' in {err!r}"
+        assert pcb.read_bytes() == before, f"PCB modified on failed op {bad_op}"
 
 
 if __name__ == "__main__":

@@ -15,8 +15,11 @@ function fakeIo(files, dirs = {}, homedir = '/home/u') {
 const cmds = (list) => list.map((c) => [c.cmd, ...c.args].join(' '));
 
 test('windows: newest KiCad first, then per-user KiCad, then PATH pythons', () => {
-  const env = { ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' };
+  const env = { ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local',
+    PATH: '.;;tools;"D:\\Python 3";C:\\Windows' };
   const io = fakeIo([
+    'python.exe', 'tools\\python.exe',        // of the current folder: never
+    'C:\\Windows\\py.exe', 'D:\\Python 3\\python.exe', 'D:\\Python 3\\python3.exe',
     'C:\\Program Files\\KiCad\\9.0\\bin\\python.exe',
     'C:\\Program Files\\KiCad\\10.0\\bin\\python.exe',
     'C:\\Users\\u\\AppData\\Local\\Programs\\KiCad\\10.0\\bin\\python.exe',
@@ -28,7 +31,7 @@ test('windows: newest KiCad first, then per-user KiCad, then PATH pythons', () =
     'C:\\Program Files\\KiCad\\10.0\\bin\\python.exe',
     'C:\\Program Files\\KiCad\\9.0\\bin\\python.exe',
     'C:\\Users\\u\\AppData\\Local\\Programs\\KiCad\\10.0\\bin\\python.exe',
-    'py -3', 'python', 'python3',
+    'C:\\Windows\\py.exe -3', 'D:\\Python 3\\python.exe', 'D:\\Python 3\\python3.exe',
   ]);
 });
 

@@ -66,7 +66,7 @@ word is matched as a whole word against the description and catalogue category, 
 wording and by category. A short family name ('MQ-3') only matches part numbers that start with it; add what the part is
 ('MQ-3 gas sensor') to also get parts that fit the description.
 Current/voltage terms filter: an inductor whose current can't be confirmed comes back match='partial'.
-Each result: provider, id (the provider's part number), mpn, manufacturer, package, stock, price, match ('partial' = not every spec
+Each result: provider, id (the provider's part number), mpn, manufacturer, package, stock, price_usd, match ('partial' = not every spec
 term confirmed; `unconfirmed` then lists the query words that result does not confirm, and `match_note` says so for the whole
 answer) — lcsc results also carry lcsc, class, params, datasheet and a stock_note when stock is not live. `out_of_stock` lists
 parts that carry the asked part number but have no assembly stock (never mixed into `results`).
@@ -312,7 +312,7 @@ Other providers: the symbol + footprint the catalogue names, else KiCad's stock 
 symbols named after the MPN); a provider may also ship its own importer.
 preview=true returns PNG renders of the symbol and footprint so you can check pin names/numbers and pad geometry.
 Fields stamped on placement: the provider's part number field (LCSC for lcsc) plus MPN, Manufacturer, Datasheet, Description.
-Example: parts_import(part='C165948') → copper-lcsc:TYPE-C-31-M-12_C165948 + copper-lcsc:USB-C_SMD-TYPE-C-31-M-12_1""",
+Example: parts_import(part='C165948') → Connector:USB_C_Receptacle_USB2.0_16P + Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12""",
       {"part": {"type": "string", "description": "the provider's part number"},
        "lcsc": {"type": "string", "description": "shorthand for part=<C-number>, provider='lcsc'"},
        "provider": PROVIDER, "project": PROJECT,

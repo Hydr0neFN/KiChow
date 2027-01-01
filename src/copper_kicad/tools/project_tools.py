@@ -121,6 +121,9 @@ Example: project_open(path='C:/Users/me/Documents/KiCad/robot/robot.kicad_pro')"
           unreadable in the stable KiCad, so edits answer FORMAT_UPGRADE_BLOCKED until you open the project with
           allow_format_upgrade=true (remembered per project; false takes the consent back).""")
 def project_open(path, allow_format_upgrade=None):
+    if not isinstance(path, str) or not path.strip():
+        raise ToolError("project_open needs a non-empty path to a KiCad project.", code="BAD_ARGUMENT",
+                        fix="pass a project folder or a .kicad_pro / .kicad_sch / .kicad_pcb file")
     pr = P.resolve(path, activate=False, format_check=False)
     if not pr.sch.exists() and not pr.pcb.exists():
         raise ToolError(f"{pr.dir} has no {pr.name}.kicad_sch or .kicad_pcb", code="NOT_FOUND",
@@ -162,6 +165,10 @@ def _format_info(pr, allow_format_upgrade=None):
         if inst.ver is not None and inst.ver.prerelease:
             fmt["prerelease"] = True
             fmt["allow_format_upgrade"] = compat._pstate(pr.dir).get("allow_format") == inst.series
+        ser = fmt.get("series")
+        if (not problem and ser and ser != "newer" and inst.series
+                and [int(n) for n in ser.split(".")] < [int(n) for n in inst.series.split(".")]):
+            fmt["note"] = f"the first edit saves this file in KiCad {inst.series} format; a checkpoint is taken first"
         return fmt, problem
     except Exception:  # noqa: BLE001 — KiCad missing etc.: copper_status reports that
         return {}, None
@@ -200,6 +207,8 @@ Example: checkpoint(action='diff')""",
           hier_labels_added / hier_labels_removed by name. A removed hierarchical label cuts the sheet off from the
           parent's sheet pin of that name, so check it was intended.
         - boards: footprints_added / removed / moved / swapped and items_delta (tracks, vias, zones, arcs).
+
+        Library tables are saved; local .kicad_sym and .kicad_mod files are not. Back those up separately.
 
         ## Examples
         checkpoint(action='create', label='before-routing')

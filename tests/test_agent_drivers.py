@@ -433,6 +433,7 @@ def test_stream_json_cli_runs_with_only_copper_tools_and_its_stream_is_normalise
     assert fl["--strict-mcp-config"] is True and rec["servers"] == ["copper"], "only KiChow's MCP server is attached"
     assert fl["--tools"] == "" and fl["--permission-mode"] == "dontAsk" and fl["--allowedTools"] == "mcp__copper", fl
     assert {"Bash", "Edit", "Write"} <= set(fl["--disallowedTools"].split(",")), fl
+    assert fl["--setting-sources"] == "user", "the hooks of the project's .claude/settings.json start programs"
     assert fl["--model"] == "some-model" and "--resume" not in fl and rec["system_chars"] == len(prompt.system_prefix("chat"))
     assert rec["stdin"].startswith("[focus] schematic | selection | parts R1\n\nwhat is here?"), rec["stdin"][:80]
     assert not any(KEY in x for x in a)

@@ -268,7 +268,7 @@ def test_explicit_client_creates_config_and_bom_preserved():
         assert raw.startswith(b"\xef\xbb\xbf")
         assert "kichow" in jsonc.loads(raw[3:].decode())["mcpServers"]
         ws = sb.home / ".codeium/windsurf/mcp_config.json"
-        assert json.loads(ws.read_text())["mcpServers"]["kichow"]["args"][-1] == "serve"
+        assert json.loads(ws.read_text())["mcpServers"]["kichow"]["args"] == ["-c", clients._boot()]
 
 
 def test_invalid_config_is_not_clobbered():
@@ -301,7 +301,7 @@ def test_server_spec_variants():
                            env={**os.environ, **spec.env})
         assert '"id": 7' in r.stdout, r.stdout + r.stderr
         os.environ["COPPER_LAUNCHER"] = sys.executable
-        assert clients.server_spec().args == ["-m", "copper_kicad", "serve"]
+        assert clients.server_spec().args == ["-c", clients._boot()]
     finally:
         os.environ.pop("COPPER_LAUNCHER", None)
         if old:
@@ -546,6 +546,21 @@ def test_one_line_installers():
 
 # ── regressions found by the skeptical-tester pass ───────────────────────
 LAUNCHER = r"C:\Program Files\KiChow\copper.exe"
+
+
+def test_doctor_warns_about_an_entry_that_starts_npx():
+    from copper_kicad.install import doctor
+    for entry, warns in (({"command": "npx", "args": ["-y", "kichow"]}, True),
+                         ({"command": "cmd", "args": ["/c", "npx", "-y", "kichow"]}, True),
+                         ({"command": LAUNCHER, "args": ["serve"]}, False)):
+        with Sandbox():
+            p = _claude_cfg()
+            p.parent.mkdir(parents=True)
+            p.write_text(json.dumps({"mcpServers": {"kichow": entry}}), encoding="utf-8")
+            chk = [c for c in doctor.check_clients() if c.id == "client_npx"]
+            assert bool(chk) == warns, (entry, chk)
+            if warns:
+                assert chk[0].status == "warn" and "`npx -y kichow link`" in chk[0].fix, chk
 
 
 def test_utf16_config_does_not_crash_doctor_or_status():

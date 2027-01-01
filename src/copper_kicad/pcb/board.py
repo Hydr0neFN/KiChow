@@ -11,6 +11,7 @@ Public functions other modules call::
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shutil
@@ -23,6 +24,29 @@ from ..kicad import env
 from ..mcp.registry import ToolError
 from . import worker
 from .workers import _note
+
+
+BUSY_WAIT_S = 30.0        # how long a board edit waits for another edit of the project
+
+
+def board_lock(pr):
+    """One writer of the board at a time. Not the lock of the schematic: an edit there does not wait for a long route."""
+    return projmod.project_lock(pr, timeout=BUSY_WAIT_S, name=".board.lock")
+
+
+def one_writer(check):
+    """For a router: it reads and saves the board many times, so it holds the lock from its start to its end.
+    check(pr, ...) gets the same arguments first: a wrong argument is answered at once, not after a wait."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(pr, *args, **kw):
+            check(pr, *args, **kw)
+            if kw.get("dry_run") or kw.get("compare"):      # these write a scratch copy only
+                return fn(pr, *args, **kw)
+            with board_lock(pr):
+                return fn(pr, *args, **kw)
+        return run
+    return wrap
 
 
 def board_path(pr) -> Path:
@@ -40,7 +64,14 @@ def fp_libs(pr) -> dict:
 def run_ops(pr, ops: list[dict], *, save: bool = True, create: bool = False, while_open: str = "refuse",
             label: str = "pcb", timeout: int = 300, refill: bool = True) -> dict:
     """Run worker ops on the project's board. Writes are guarded (board open in
-    KiCad → refuse) and checkpointed first."""
+    KiCad → refuse) and checkpointed first. Two writes at one time wait for each other."""
+    if save:
+        with board_lock(pr):
+            return _run_ops(pr, ops, True, create, while_open, label, timeout, refill)
+    return _run_ops(pr, ops, False, create, while_open, label, timeout, refill)
+
+
+def _run_ops(pr, ops, save, create, while_open, label, timeout, refill) -> dict:
     pcb = board_path(pr)
     if save:
         if pcb.exists():

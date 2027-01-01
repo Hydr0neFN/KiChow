@@ -1818,7 +1818,7 @@ def op_fab_measure(b, a, ctx):
         st_vd.add(v["d"], v["at"], v["x"], v["y"], v["layer"])
         st_vdiff.add(v["d"] - v["drill"], v["at"], v["x"], v["y"], v["layer"])
         drill_max_items.append(_at(v["drill"], v["at"], v["x"], v["y"], v["layer"]))
-        plugged_vias.append(_at(v["d"], v["at"], v["x"], v["y"], v["layer"]))
+        plugged_vias.append(_at(v["drill"], v["at"], v["x"], v["y"], v["layer"]))
         via_holes.append(_fm_item([(v["x"], v["y"], v["x"], v["y"], v["drill"] / 2.0)],
                                   at=v["at"], layer=v["layer"], net=v["net"], id=v["id"],
                                   span=frozenset(lid for lid, _ln in cu_layers if v["item"].IsOnLayer(lid))))

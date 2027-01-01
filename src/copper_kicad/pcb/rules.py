@@ -7,10 +7,32 @@ edit that JSON directly (pcbnew workers save boards with settings skipped).
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
 from .. import project as projmod
+from ..mcp.registry import ToolError
+
+
+def _require_finite_mm(value, name: str, *, allow_zero: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ToolError(f"{name} must be a finite number ({'>= 0' if allow_zero else '> 0'}, mm)", code="BAD_ARGUMENT")
+    v = float(value)
+    if (allow_zero and v < 0) or (not allow_zero and v <= 0):
+        raise ToolError(f"{name} must be a finite number {'>= 0' if allow_zero else '> 0'} (mm)", code="BAD_ARGUMENT")
+    return v
+
+
+def _require_via_mm(via, name: str = "via") -> tuple[float, float]:
+    if not isinstance(via, (list, tuple)) or len(via) != 2:
+        raise ToolError(f"{name} must be [diameter, drill] in mm (0 < drill < diameter)", code="BAD_ARGUMENT")
+    diam = _require_finite_mm(via[0], f"{name}[0] (diameter)")
+    drill = _require_finite_mm(via[1], f"{name}[1] (drill)")
+    if drill >= diam:
+        raise ToolError(f"{name} must satisfy 0 < drill < diameter (mm), got diameter={diam}, drill={drill}",
+                        code="BAD_ARGUMENT")
+    return (diam, drill)
 
 # Design-rule presets. The fab-specific ones are DATA: every fab profile (review/fab_profiles.py,
 # data/fabs/*.json, plus the user's own in $COPPER_HOME/fabs and <project>/.copper/fabs) contributes
@@ -169,9 +191,19 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
                    via: tuple | None = None, power_via: tuple | None = None, extra_power: list | None = None,
                    default_clearance: float | None = None, preset: str | None = None,
                    replace_power_patterns: list | None = None, pro: dict | None = None,
-                   write: bool = True, while_open: str = "refuse") -> dict:
+                   write: bool = True, while_open: str = "refuse", staged: dict | None = None) -> dict:
     """Edit only the Default / Power net classes and the Power patterns. Anything not passed keeps
     the value already in the project (a template's 0.15 mm Default or 0.5 mm Power survives)."""
+    if default_track is not None:
+        default_track = _require_finite_mm(default_track, "default_track")
+    if power_track is not None:
+        power_track = _require_finite_mm(power_track, "power_track")
+    if default_clearance is not None:
+        default_clearance = _require_finite_mm(default_clearance, "default_clearance", allow_zero=True)
+    if via is not None:
+        via = _require_via_mm(via, "via")
+    if power_via is not None:
+        power_via = _require_via_mm(power_via, "power_via")
     p = preset_rules(preset, pr) if preset else None
     pro = pro if pro is not None else load_pro(pr)
     ns = pro.setdefault("net_settings", {})
@@ -220,7 +252,11 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
     if write:
         projmod.guard_writable(pr.pro, while_open)
         pro.setdefault("meta", {"filename": pr.pro.name, "version": 3})
-        projmod.atomic_write(pr.pro, json.dumps(pro, indent=2) + "\n")
+        text = json.dumps(pro, indent=2) + "\n"
+        if staged is not None:
+            staged[pr.pro] = text
+        else:
+            projmod.atomic_write(pr.pro, text)
     return {"Default": {"track": dt, "clearance": dc, "via": list(v)},
             "Power": {"track": pt, "clearance": pc, "via": list(pv),
                       "patterns": [x["pattern"] for x in pats if x.get("netclass") == "Power"]}}
@@ -229,7 +265,7 @@ def set_netclasses(pr, default_track: float | None = None, power_track: float | 
 def apply(pr, preset: str = "jlc", default_track: float | None = None, default_clearance: float | None = None,
           power_track: float | None = None, power_via: tuple | None = None, via: tuple | None = None,
           power_patterns: list[str] | None = None, silk_text: float = 1.0, silk_thickness: float = 0.15,
-          while_open: str = "refuse", extra_power: list[str] | None = None) -> dict:
+          while_open: str = "refuse", extra_power: list[str] | None = None, staged: dict | None = None) -> dict:
     """Write rules + net classes into the .kicad_pro and the .kicad_dru. Net-class values that are
     not passed keep what the project already has (first-time defaults: Default 0.2, Power 0.4)."""
     p = _require_preset(preset, pr)
@@ -269,8 +305,13 @@ def apply(pr, preset: str = "jlc", default_track: float | None = None, default_c
                      "board_outline_line_width": 0.05, "copper_line_width": default_track})
     defaults.setdefault("zones", {})["min_clearance"] = max(0.3, default_clearance)
     pro.setdefault("meta", {"filename": pr.pro.name, "version": 3})
-    projmod.atomic_write(pr.pro, json.dumps(pro, indent=2) + "\n")
-    dru = write_dru(pr, preset)
+    pro_text = json.dumps(pro, indent=2) + "\n"
+    if staged is not None:
+        staged[pr.pro] = pro_text
+        dru = write_dru(pr, preset, staged=staged)
+    else:
+        projmod.atomic_write(pr.pro, pro_text)
+        dru = write_dru(pr, preset)
     return {"preset": preset, "label": p["label"], "rules": {k: v for k, v in rules.items() if k.startswith("min_")},
             "netclasses": {"Default": nc["Default"],
                            "Power": dict(nc["Power"], patterns=len(nc["Power"]["patterns"]))},
@@ -304,7 +345,7 @@ def dru_rules(preset: str, pr=None) -> str:
     return "\n\n".join(r)
 
 
-def write_dru(pr, preset: str) -> Path:
+def write_dru(pr, preset: str, staged: dict | None = None) -> Path:
     path = pr.dir / f"{pr.name}.kicad_dru"
     block = BEGIN + "\n" + dru_rules(preset, pr) + "\n" + END
     if path.exists():
@@ -319,5 +360,9 @@ def write_dru(pr, preset: str) -> Path:
             new = body + "\n\n" + block + "\n"
     else:
         new = "(version 1)\n\n" + block + "\n"
-    projmod.atomic_write(path, new)
+    if staged is not None:
+        projmod.refuse_read_only(path)
+        staged[path] = new
+    else:
+        projmod.atomic_write(path, new)
     return path

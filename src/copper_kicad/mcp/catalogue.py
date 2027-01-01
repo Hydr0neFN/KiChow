@@ -133,7 +133,7 @@ ops (objects with "op"):
 - connect: pin | pins [..], net (power names like GND, +3V3, VBUS become power symbols; kind:'global' between sheets +
   shape:'input'|'output' seen from here, 'bidirectional' if two-way)
 - power: pin(s), net · no_connect: pin | pins · pwr_flag: net · wire: from, to | points · label: net + pin | at
-- set_field: ref, field, value | fields · move: ref, at | by, rot, mirror · swap: ref + lib_id | lcsc | part | footprint
+- set_field: ref, field, value | fields (field 'dnp' sets KiCad's DNP mark: 'yes'/'no') · move: ref, at | by, rot, mirror · swap: ref + lib_id | lcsc | part | footprint
 - delete: ref | label | wire_at [x,y] | dangling:true · disconnect: pin(s) · rename_net: from, to · text: text, at
 Returns what changed, the netlist check of each connection and KiCad's ERC with a ready `fix` per issue, so no separate verify call.
 Example: ops=[{"op":"place","lib_id":"Regulator_Linear:AMS1117-3.3","id":"ldo"},{"op":"place","spec":"10uF 0805","id":"cin"},
@@ -252,7 +252,7 @@ which: 'local' = the user's catalogue file, 'kicad' = generic library parts). Ra
 (no setup fee first), stock, price.
 query: a value spec ('10k 0603', '100nF 16V 0402 X7R', 'LED red 0603'), an MPN ('AMS1117-3.3'), a C-number or a
 category phrase ('USB-C 16P', 'Header 1x4 2.54mm'). queries: many searches in ONE call (concurrent).
-Each result: provider, id, mpn, package, stock, price, match ('partial' = a term unconfirmed); `next` = the exact
+Each result: provider, id, mpn, package, stock, price_usd, match ('partial' = a term unconfirmed); `next` = the exact
 sch_apply op. Passives by spec and known part numbers need no search: sch_apply place imports them itself.
 Example: parts_search(query='USB-C 16P', limit=5)""")
 

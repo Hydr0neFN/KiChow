@@ -56,6 +56,8 @@ def compact(r: dict) -> dict:
     if r.get("tried"):
         out["fallbacks"] = [f"{t['style']}: " + (t["refused"] if isinstance(t["refused"], str) else "; ".join(t["refused"][:2]))[:160]
                             for t in r["tried"]][:3]
+    if r.get("warnings"):
+        out["warnings"] = list(r["warnings"])
     if r.get("dry_run"):
         out["dry_run"] = True
     return out

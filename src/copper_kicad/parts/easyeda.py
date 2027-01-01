@@ -212,7 +212,7 @@ def arc_center(x1, y1, rx, ry, phi, fa, fs, x2, y2):
     h = math.sqrt(max(0.0, r * r - d2))
     mx, my = (x1 + x2) / 2, (y1 + y2) / 2
     L = math.sqrt(d2) or 1e-12
-    ux, uy = -dy / L, dx / L   # unit perpendicular
+    ux, uy = dy / L, -dx / L   # unit perpendicular (SVG y-down)
     sign = 1 if fa != fs else -1
     cx, cy = mx + sign * h * ux, my + sign * h * uy
     t1 = math.atan2(y1 - cy, x1 - cx)

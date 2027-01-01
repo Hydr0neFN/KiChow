@@ -48,6 +48,7 @@ _RE_SYM = re.compile(r"^Symbol\s+(?P<ref>\S+)(?:\s+\[(?P<value>[^\]]*)\])?")
 _RE_LABEL = re.compile(r"^(?P<kind>(?:Global|Hierarchical|Local)?\s*Label|Power symbol|Directive Label|Net class flag)\s+'(?P<net>[^']*)'", re.I)
 _RE_PAD = re.compile(r"^(?:(?P<kind>PTH|NPTH|SMD|Connector|Castellated|Aperture)\s+)?[Pp]ad\s+(?P<pad>\S*)\s*(?:\[(?P<net>[^\]]*)\]\s*)?of\s+(?P<ref>\S+)(?:\s+on\s+(?P<layer>[^,]+))?")
 _RE_FP = re.compile(r"^Footprint\s+(?P<ref>\S+)")
+_RE_FP_GFX = re.compile(r"^(?:Segment|Arc|Circle|Rectangle|Polygon)\s+of\s+(?P<ref>\S+)\s+on\s+(?P<layer>[^,]+)", re.I)
 # DRC also writes "Track (arc) [NET] on F.Cu, …" and "Zone 'name' [NET] on L10, priority 16"
 _RE_TRACK = re.compile(r"^(?P<kind>Track|Via|Blind via|Buried via|Micro via|Blind/buried via|Microvia|Arc|Zone|Filled zone|Rule area)"
                        r"(?:\s*\(arc\))?(?:\s*'[^']*')?\s*(?:\[(?P<net>[^\]]*)\])?(?:\s+on\s+(?P<layer>[^,]+))?", re.I)
@@ -100,6 +101,10 @@ def parse_item(desc: str) -> dict:
     if m:
         out.update(kind="footprint", ref=m.group("ref"))
         return out
+    m = _RE_FP_GFX.match(d)
+    if m:
+        out.update(kind="graphic", ref=m.group("ref"), layer=m.group("layer").strip())
+        return out
     m = _RE_TRACK.match(d)
     if m:
         out.update(kind=m.group("kind").lower().replace(" ", "_"))
@@ -141,8 +146,15 @@ def parse_netlist_text(text: str) -> dict:
         ref = str(sexpr.value(c, "ref", ""))
         fields = _fields_of(c)
         props = {}
+        flags = set()
         for p in sexpr.find_all(c, "property"):
-            props[str(sexpr.value(p, "name", ""))] = str(sexpr.value(p, "value", "") or "")
+            n = str(sexpr.value(p, "name", ""))
+            vnode = sexpr.find(p, "value")
+            if vnode is None:
+                flags.add(n)
+                props[n] = ""
+            else:
+                props[n] = str(vnode[1] if len(vnode) > 1 else "")
         ls = sexpr.find(c, "libsource")
         lib = str(sexpr.value(ls, "lib", "") or "") if ls is not None else ""
         part = str(sexpr.value(ls, "part", "") or "") if ls is not None else ""
@@ -155,7 +167,7 @@ def parse_netlist_text(text: str) -> dict:
             "fields": fields,
             "description": fields.get("Description") or desc,
             "sheet": str(sexpr.value(sp, "names", "/")) if sp is not None else "/",
-            "dnp": "dnp" in props,
+            "dnp": "dnp" in flags,
             "exclude_from_bom": "exclude_from_bom" in props,
             "exclude_from_board": "exclude_from_board" in props,
         }

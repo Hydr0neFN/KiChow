@@ -435,6 +435,12 @@ def spec_matches(r: dict, spec: dict) -> int:
             score = max(score, 1)
         elif tol > spec["tolerance"] + 1e-9:
             return 9
+    if spec.get("load_pF") is not None and rk == "crystal":
+        cl = typed.get("load_pF")
+        if cl is None:
+            score = max(score, 1)
+        elif not C.close(cl, spec["load_pF"], 0.01):
+            return 9
     if spec.get("dielectric"):
         d = (typed.get("diel") or "").upper()
         if not d:
@@ -641,6 +647,9 @@ def pick(spec: str, allow_partial: bool = True, live: bool = True) -> dict | Non
     pick carries a 'warning'. None only when nothing in stock matches."""
     sp = parse_spec(spec)
     if not (sp.get("kind") or sp.get("mpn") or sp.get("value") is not None or sp.get("keywords")):
+        return None
+    if sp.get("kind") in ("resistor", "capacitor", "electrolytic", "tantalum", "inductor") \
+            and sp.get("value") is None and not sp.get("mpn") and not sp.get("keywords"):
         return None
     lim = 1 if allow_partial else 0
     cands = [c for c in candidates(sp) if (c.get("stock") or 0) > 0 or c.get("stock") is None]

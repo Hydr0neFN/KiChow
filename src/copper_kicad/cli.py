@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from . import BRAND_ACCENT, DISPLAY_NAME, SERVER_NAME, __version__
+from . import programs  # noqa: F401 - first: nothing starts a program of the current folder
 
 IS_WIN = sys.platform == "win32"
 
@@ -428,8 +429,12 @@ def cmd_uninstall(args) -> int:
         ui.p(f"   {ui.dim('Your configs as they were before KiChow first edited them (delete them when no longer needed):')}")
         for b in res["backups"]:
             ui.p(f"   {ui.accent('•')} {b}")
+    if res.get("spent") and not args.restore_backups:
+        for b in res["spent"]:
+            verb = "Would remove" if args.dry_run else "Removed"
+            ui.p(f"   {ui.accent('•')} {verb} redundant backup: {b}.")
     ui.p()
-    ui.p("   Everything else stays. To remove all of KiChow: kichow uninstall --all")
+    ui.p("   KiChow and its data stay. To remove all of KiChow: kichow uninstall --all")
     ui.p()
     return 0
 
@@ -476,16 +481,18 @@ def cmd_status(args) -> int:
     ui = UI()
     data: dict = {"version": __version__, "python": sys.executable, "server": clients.server_spec().entry()}
     try:
-        from .kicad import env
+        from .kicad import compat, compat_report, env
         k = env.kicad()
+        compat.require_working(k)
         data["kicad"] = {"version": k.full_version, "cli": str(k.cli), "reason": k.reason}
-        from .kicad import compat, compat_report
         adv = [a["text"] for a in compat.advisories(k.ver) if a["severity"] == "warn"]
         adv += [r["detail"] for r in compat_report.update_check(network=True) if r["status"] == "warn"]
         if adv:
             data["kicad"]["advisories"] = adv
     except Exception as e:  # noqa: BLE001
         data["kicad"] = {"error": str(getattr(e, "message", e))}
+        if getattr(e, "fix", None):
+            data["kicad"]["fix"] = e.fix
     data["clients"] = [{k: e[k] for k in ("client", "path", "status", "detail")}
                        for e in clients.entries() if e["status"] != "absent"]
     try:
@@ -508,7 +515,10 @@ def cmd_status(args) -> int:
     ui.banner("status")
     ui.line("ok", "KiChow", f"{__version__} — {sys.executable}", width=16)
     kd = data["kicad"]
-    ui.line("ok" if "version" in kd else "fail", "KiCad", kd.get("version") and f"{kd['version']} — {kd['cli']}" or kd.get("error", ""), width=16)
+    if kd.get("version"):
+        ui.line("ok", "KiCad", f"{kd['version']} — {kd['cli']}", width=16)
+    else:
+        ui.line("fail", "KiCad", kd.get("error") or "version unknown", kd.get("fix"), width=16)
     ui.line("ok" if data["tools"] and not data["tool_load_errors"] else "warn", "Tools",
             f"{data['tools']} loaded" + (f"; failed: {', '.join(data['tool_load_errors'])}" if data["tool_load_errors"] else ""), width=16)
     if data.get("active_project"):
@@ -561,6 +571,7 @@ def cmd_tool(args) -> int:
     except (OSError, ValueError) as e:
         print(f"arguments: {e}", file=sys.stderr)
         return 2
+    os.environ.setdefault("COPPER_CALL_BUDGET_S", "100")
     r = registry.call_tool(args.name, params, lambda f, m: print(m, file=sys.stderr) if m else None)
     body = r.get("structuredContent")
     if body is None:
@@ -584,9 +595,18 @@ def cmd_render(args) -> int:
         if f.suffix == ".kicad_sch":
             imgs = render.schematic(f, out, width=args.width)
         elif f.suffix == ".kicad_pcb":
-            imgs = [render.pcb_3d(f, out, view=args.view) if args.three_d
-                    else render.pcb_layers(f, out, layers=args.layers.split(",") if args.layers else None,
-                                           width=args.width, name=f"{f.stem}-pcb")]
+            if args.three_d:
+                imgs = [render.pcb_3d(f, out, view=args.view)]
+            elif args.view in ("front", "iso_bottom"):
+                ui.p(f"  {ui.red('✗')} --view {args.view} needs --3d")
+                return 2
+            elif args.view == "bottom":
+                layers = args.layers.split(",") if args.layers else ["B.Cu", "B.SilkS", "B.Mask", "Edge.Cuts"]
+                imgs = [render.pcb_layers(f, out, layers=layers, width=args.width, mirror=True,
+                                          name=f"{f.stem}-pcb-bottom")]
+            else:
+                imgs = [render.pcb_layers(f, out, layers=args.layers.split(",") if args.layers else None,
+                                          width=args.width, name=f"{f.stem}-pcb")]
         else:
             ui.p(f"  {ui.red('✗')} expected a .kicad_sch, .kicad_pcb or .kicad_pro file")
             return 2
@@ -607,9 +627,9 @@ def _open(path: str):
         if IS_WIN:
             os.startfile(path)  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            os.spawnlp(os.P_NOWAIT, "open", "open", path)
+            os.spawnl(os.P_NOWAIT, programs.which("open") or "/usr/bin/open", "open", path)
         else:
-            os.spawnlp(os.P_NOWAIT, "xdg-open", "xdg-open", path)
+            os.spawnl(os.P_NOWAIT, programs.which("xdg-open") or "/usr/bin/xdg-open", "xdg-open", path)
     except Exception:  # noqa: BLE001
         pass
 
@@ -766,18 +786,23 @@ def cmd_setup(args) -> int:
             ui.line("skip", "GitHub", "not linked (kichow link github)", width=20)
 
     # 5. Freerouting
-    from .install import freerouting
+    from .install import demo, freerouting
     ask_fr = not args.yes and not quiet and k is not None and not freerouting.find()["ok"]
-    if ask_fr or (args.freerouting and not quiet):
-        ui.section("Autorouter")
-    if args.freerouting or (ask_fr and
-                            ui.ask("Download the Freerouting autorouter + Java runtime (about 120 MB) now? "
-                                   "(otherwise the first pcb_route downloads it)", True)):
-        try:
-            r = freerouting.install(progress=lambda m: ui.p("   " + ui.dim(m)))
-            ui.line("ok" if r["ok"] else "warn", "Freerouting", r.get("jar") or r.get("problem") or "")
-        except Exception as e:  # noqa: BLE001
-            ui.line("warn", "Freerouting", f"download failed: {e}", "retry later with `kichow freerouting --install`")
+    if demo.active() is not None and (ask_fr or args.freerouting):
+        if not quiet:
+            ui.section("Autorouter")
+            ui.line("skip", "Freerouting", "Freerouting skipped (demo mode)")
+    else:
+        if ask_fr or (args.freerouting and not quiet):
+            ui.section("Autorouter")
+        if args.freerouting or (ask_fr and
+                                ui.ask("Download the Freerouting autorouter + Java runtime (about 120 MB) now? "
+                                       "(otherwise the first pcb_route downloads it)", True)):
+            try:
+                r = freerouting.install(progress=lambda m: ui.p("   " + ui.dim(m)))
+                ui.line("ok" if r["ok"] else "warn", "Freerouting", r.get("jar") or r.get("problem") or "")
+            except Exception as e:  # noqa: BLE001
+                ui.line("warn", "Freerouting", f"download failed: {e}", "retry later with `kichow freerouting --install`")
 
     # 6. doctor, then one real call through the registered command
     if args.no_doctor:

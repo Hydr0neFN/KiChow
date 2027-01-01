@@ -47,10 +47,9 @@ def parse_netlist(tree) -> dict:
         comps[ref] = {"value": str(sexpr.value(c, "value", "")), "footprint": str(sexpr.value(c, "footprint", "")),
                       "lib_id": lib_id, "fields": fields,
                       "sheet": str(sexpr.value(sp, "names", "/")) if sp is not None else "/"}
-        if sexpr.find(c, "property") is not None:
-            for p in sexpr.find_all(c, "property"):
-                if str(sexpr.value(p, "name")) == "dnp":
-                    comps[ref]["dnp"] = True
+        for p in sexpr.find_all(c, "property"):
+            if str(sexpr.value(p, "name")) == "dnp" and sexpr.find(p, "value") is None:
+                comps[ref]["dnp"] = True
     nets = {}
     for n in sexpr.find_all(sexpr.find(tree, "nets") or [], "net"):
         name = str(sexpr.value(n, "name", ""))

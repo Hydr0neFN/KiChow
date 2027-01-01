@@ -215,7 +215,7 @@ def _judge_min(rule: str, items: list[dict] | None, min_lim: float | None,
 
 def _judge_max(rule: str, items: list[dict] | None, max_lim: float | None,
                fix: str = "", advice_only: bool = False) -> dict | None:
-    """Judge items where smaller values are better (max drill, plugged via diameter)."""
+    """Judge items where smaller values are better (max drill, plugged via hole diameter)."""
     if max_lim is None:
         return None
     valid = sorted((it for it in (items or []) if it.get("v") is not None), key=lambda it: -it["v"])
@@ -350,8 +350,15 @@ def _check_board_size(board: dict, lim: dict) -> list[dict]:
 
 
 def _check_2oz_advice(measured: dict, cap: dict, layer_count: int, copper_oz: float,
-                      copper_oz_source: str, mask_color: str | None) -> dict:
+                      copper_oz_source: str, mask_color: str | None,
+                      has_table: bool = False, copper_key: str | None = "1") -> dict | None:
     """Advice row showing copper weight (from stackup or 1 oz default) and which 2 oz limits would fail."""
+    if has_table and copper_key is None:
+        return {"rule": "copper_weight", "limit": None, "value": f"{_fmt_num(copper_oz)} oz ({copper_oz_source})",
+                "status": "skip", "count": 0, "places": [],
+                "note": f"No published limits for {_fmt_num(copper_oz)} oz on {layer_count} layers."}
+    if copper_oz > 2.0 + EPS:
+        return None
     if copper_oz >= 2.0 - EPS:
         return {"rule": "copper_weight", "limit": "2 oz", "value": f"{_fmt_num(copper_oz)} oz ({copper_oz_source})",
                 "status": "pass", "count": 0, "places": []}
@@ -464,7 +471,7 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
     add(_metric_row("silk_to_pad", measured, lim.get("silk_to_pad_mm"),
                     fix=f"move silkscreen at least {_fmt_num(lim.get('silk_to_pad_mm'))} mm away from pads: {SILK_FIX}"))
     add(_judge_max("plugged_vias", measured.get("plugged_vias"), lim.get("plugged_via_max_mm"),
-                   fix="order tented vias", advice_only=True))
+                   fix=f"plugged via hole exceeds {_fmt_num(lim.get('plugged_via_max_mm'))} mm; order tented vias", advice_only=True))
     add(_metric_row("same_net_track_space", measured, lim.get("same_net_track_space_mm"),
                     fix=f"spread parallel same-net tracks to at least {_fmt_num(lim.get('same_net_track_space_mm'))} mm (or join them)",
                     advice_only=True))
@@ -474,7 +481,7 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
     rows.append({
         "rule": "via_in_pad",
         "limit": "filled",
-        "value": f"{len(vip)} via(s)" if vip else "0",
+        "value": f"{len(vip)} SMD pad{'s' if len(vip) != 1 else ''} with via holes" if vip else "0",
         "status": "advice" if vip else "pass",
         "count": len(vip),
         "places": _places(vip) if vip else [],
@@ -491,12 +498,13 @@ def judge(measured: dict, profile: dict, copper_oz: float | None = None,
             "places": _places(ant),
             **({"fix": "keep tracks, vias, pours and other parts out of the antenna area"} if ant else {}),
         })
-    rows.append(_check_2oz_advice(measured, cap, layer_count, oz, oz_src, mcol))
+    layers_cfg = cap.get("layers") or {}
+    table = (layers_cfg.get(lcls) or {}).get("copper") or {}
+    add(_check_2oz_advice(measured, cap, layer_count, oz, oz_src, mcol,
+                          has_table=bool(table), copper_key=ck))
 
     # A weight with no published data is not judged by a thinner copper's limit: say what was skipped.
     notes = list(measured.get("notes") or [])
-    layers_cfg = cap.get("layers") or {}
-    table = (layers_cfg.get(lcls) or {}).get("copper") or {}
     if layers_cfg and lcls not in layers_cfg:
         notes.append(f"no published limits for {layer_count} layers: track, spacing, ring and board size were not checked")
     if table:

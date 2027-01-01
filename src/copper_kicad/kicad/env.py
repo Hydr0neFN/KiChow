@@ -22,7 +22,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import sexpr
+from .. import programs, sexpr
 from ..mcp.registry import ToolError
 from . import compat
 
@@ -41,6 +41,7 @@ class Install:
     ver: compat.KiVer | None = None     # parsed full_version; the only thing version gates compare
     reason: str = ""        # why this install is the active one (set on the copy kicad() returns)
     cli_argv: list | None = None        # how to launch kicad-cli when it is not a plain executable (flatpak)
+    probe_err: str = ""     # stderr from `kicad-cli version` when it produced no version line
 
     @property
     def major(self) -> int:
@@ -68,8 +69,8 @@ def _ver_key(v: str):
     return nums + [0] * (4 - len(nums))
 
 
-def _cli_version(cli: Path) -> str:
-    """Raw first line of ``kicad-cli version`` ("10.0.6", "10.99.0-3904-gabcdef12"); "" when it cannot run."""
+def _cli_probe(cli: Path) -> tuple[str, str]:
+    """Run ``kicad-cli version`` with a throw-away config root; return ``(version_line, stderr)``."""
     # Every kicad-cli run writes <config>/<major.minor>/kicad.json + kicad_common.json. Asking for the
     # version must not do that to the user's settings: a config folder that KiChow's probe created makes
     # KiCad skip its own "import settings from a previous version" offer on first start, and re-saves a
@@ -78,14 +79,29 @@ def _cli_version(cli: Path) -> str:
     tmp = None
     try:
         tmp = tempfile.mkdtemp(prefix="kichow-probe-")
-        out = subprocess.run([str(cli), "version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
-                             creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=tmp)).stdout.strip()
-        return out.splitlines()[0].strip() if out else ""
+        r = subprocess.run([str(cli), "version"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                           creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=tmp))
+        out = (r.stdout or "").strip()
+        err = (r.stderr or "").strip()
+        return (out.splitlines()[0].strip() if out else ""), err
     except Exception:  # noqa: BLE001
-        return ""
+        return "", ""
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _cli_version(cli: Path) -> str:
+    """Raw first line of ``kicad-cli version`` ("10.0.6", "10.99.0-3904-gabcdef12"); "" when it cannot run."""
+    return _cli_probe(cli)[0]
+
+
+def _pinned_cli() -> tuple[str | None, str]:
+    for name in ("COPPER_KICAD_CLI", "KICAD_CLI"):
+        val = os.environ.get(name)
+        if val:
+            return name, val
+    return None, ""
 
 
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
@@ -93,11 +109,13 @@ _NO_WINDOW = 0x08000000 if IS_WIN else 0
 
 def _candidates() -> list[Install]:
     out: list[Install] = []
-    env_cli = os.environ.get("COPPER_KICAD_CLI") or os.environ.get("KICAD_CLI")
-    if env_cli and Path(env_cli).exists():
-        p = Path(env_cli).resolve()
-        root = p.parent.parent if p.parent.name.lower() == "bin" else p.parent
-        out.append(_mk("env", root, p))
+    _pin_var, env_cli = _pinned_cli()
+    if env_cli:
+        if Path(env_cli).is_file():
+            p = Path(env_cli).resolve()
+            root = p.parent.parent if p.parent.name.lower() == "bin" else p.parent
+            out.append(_mk("env", root, p))
+        return out
     if IS_WIN:
         bases = []
         for pf in filter(None, [os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"),
@@ -127,11 +145,11 @@ def _candidates() -> list[Install]:
             if cli.exists():
                 out.append(_mk(d.parent.name, d, cli))
     else:
-        for cli in [shutil.which("kicad-cli"), "/usr/bin/kicad-cli", "/usr/local/bin/kicad-cli",
+        for cli in [programs.which("kicad-cli"), "/usr/bin/kicad-cli", "/usr/local/bin/kicad-cli",
                     "/usr/bin/kicad-cli-nightly"]:
             if cli and Path(cli).exists():
                 out.append(_mk("system", Path(cli).parent.parent, Path(cli)))
-        fp = shutil.which("flatpak")
+        fp = programs.which("flatpak")
         if fp:
             try:
                 r = subprocess.run([fp, "info", "org.kicad.KiCad"], capture_output=True, text=True, timeout=10)
@@ -139,7 +157,7 @@ def _candidates() -> list[Install]:
                     out.append(Install("flatpak", Path("/var/lib/flatpak/app/org.kicad.KiCad"), None, None, None))
             except Exception:  # noqa: BLE001
                 pass
-    w = shutil.which("kicad-cli")
+    w = programs.which("kicad-cli")
     if w and not any(i.cli and Path(w).resolve() == i.cli.resolve() for i in out):
         out.append(_mk("path", Path(w).parent.parent, Path(w)))
     return out
@@ -174,8 +192,7 @@ def _mk(ver: str, root: Path, cli: Path) -> Install:
 @functools.lru_cache(maxsize=16)
 def _has_pcbnew(py: Path) -> bool:
     """Whether this python can find pcbnew. It does not load it, so the question takes a few hundredths of a second."""
-    ask = ("import sys; sys.path[:] = [p for p in sys.path if p]; import importlib.util as u; "
-           "sys.exit(u.find_spec('pcbnew') is None)")
+    ask = programs.NO_CWD + "import importlib.util as u; sys.exit(u.find_spec('pcbnew') is None)"
     try:
         return subprocess.run([str(py), "-c", ask], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
                               env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}).returncode == 0
@@ -187,7 +204,7 @@ def _linux_python(root: Path) -> Path | None:
     """The python3 that has pcbnew. The first one on PATH is not enough: in a virtual environment, and always
     under uvx, that is the python of the environment, which does not see the packages of the system.
     None has it: the first one on PATH, because a PYTHONPATH that the question ignores can still lead it to pcbnew."""
-    first = shutil.which("python3")
+    first = programs.which("python3")
     found = [p for p in dict.fromkeys([root / "bin" / "python3", *([Path(first)] if first else []), Path("/usr/bin/python3")])
              if p.exists()]
     return next((p for p in found if _has_pcbnew(p)), Path(first) if first else next(iter(found), None))
@@ -202,9 +219,12 @@ def installs() -> list[Install]:
         key = str(i.cli.resolve()).lower() if i.cli else str(i.root)
         if key not in uniq:
             if i.cli:
-                raw = _cli_version(i.cli) or _cli_version(i.cli)     # one retry: a cold start can time out once
+                raw, err = _cli_probe(i.cli)
+                if not raw and not err:
+                    raw, err = _cli_probe(i.cli)     # one retry: a cold start can time out once
                 i.ver = compat.parse_version(raw)
                 i.full_version = str(i.ver) if i.ver else raw
+                i.probe_err = err
             uniq[key] = i
     lst = list(uniq.values())
     lst.sort(key=lambda i: (compat.newest_key(i.ver), _ver_key(i.full_version or i.version)), reverse=True)
@@ -229,11 +249,17 @@ def _truthy(name: str) -> bool:
 def kicad() -> Install:
     """The active install: ``compat.select`` over :func:`installs` for the
     current project's formats. ``.reason`` says why it was chosen."""
+    pin_var, pin_cli = _pinned_cli()
+    if pin_cli and not Path(pin_cli).is_file():
+        raise ToolError(
+            f"{pin_var} points to {pin_cli!r}, which does not exist or is not a file.",
+            code="KICAD_CLI_BROKEN",
+            fix="Set COPPER_KICAD_CLI to a working path or unset it, then restart KiChow.",
+        )
     lst = [i for i in installs() if i.cli]
     if not lst:
         raise ToolError("KiCad was not found on this computer.", code="KICAD_NOT_FOUND",
                         fix="Install KiCad 10 from https://www.kicad.org/download/ (or set COPPER_KICAD_CLI to kicad-cli's path), then run `kichow doctor`.")
-    pin_cli = os.environ.get("COPPER_KICAD_CLI") or os.environ.get("KICAD_CLI") or ""
     pin = os.environ.get("COPPER_KICAD_VERSION") or ""
     allow = _truthy("COPPER_KICAD_ALLOW_PRERELEASE")
     key = (id(lst[0]), len(lst), pin_cli, pin, _PROJECT.get(), allow)
@@ -241,7 +267,7 @@ def kicad() -> Install:
     if hit is not None:
         return hit
     chosen, why = None, ""
-    if pin_cli and Path(pin_cli).exists():
+    if pin_cli and Path(pin_cli).is_file():
         want = str(Path(pin_cli).resolve()).lower()
         for i in lst:
             if str(i.cli.resolve()).lower() == want:

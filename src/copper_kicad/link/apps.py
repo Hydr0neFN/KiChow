@@ -91,8 +91,9 @@ def verify_entry(entry: dict, timeout: float = 20.0, call_tool: str | None = Non
     env.update(COPPER_NO_UPDATE_CHECK="1", PYTHONIOENCODING="utf-8")
     t0 = time.perf_counter()
     try:
+        # not in the current folder: `npx -y kichow` runs the kichow of a project first
         p = subprocess.Popen([cmd, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             env=env, creationflags=_NO_WINDOW, bufsize=0)
+                             env=env, creationflags=_NO_WINDOW, bufsize=0, cwd=Path.home())
     except OSError as e:
         return {"ok": False, "stage": "spawn", "detail": f"{type(e).__name__}: {e.strerror or e}",
                 "initialize_ms": None, "tools": 0}

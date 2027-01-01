@@ -470,7 +470,8 @@ def _worst(M, s, has_tracks) -> list:
     if (far or xfar) and s.get("proximity") is not None:
         d = (far or xfar)[0]
         add("proximity", 1 - s["proximity"], "decap_far" if far else "crystal_far",
-            ", ".join(f"{x[0]} {x[2]} mm from {x[1]}" for x in (far + xfar)[:4]), "<= 3 mm (crystal 5 mm)",
+            ", ".join(f"{x[0]} {x[2]} mm from {x[1]}" for x in (far + xfar)[:4]) + " (pad center-to-center)",
+            "<= 3 mm (crystal 5 mm)",
             f"pcb_place(moves=[{{ref:'{d[0]}', x:.., y:..}}]) next to {d[1]}" + ("" if has_tracks else ", or pcb_place(auto=true)"))
     if s.get("economy") is not None:
         add("economy", 0.6 * (1 - lerp(M.get("detour") or 1.0, 1.25, 2.2)), "detour", M.get("detour"), "<= 1.25",

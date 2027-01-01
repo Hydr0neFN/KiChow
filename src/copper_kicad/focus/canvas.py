@@ -24,10 +24,11 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from .. import project as projmod
+from ..localweb import Server as _Server
 from ..mcp.registry import ToolError
 from . import api, resolver as R, scene as S, store, svg
 
@@ -43,17 +44,6 @@ def page_html(nonce: str) -> bytes:
     css = (STATIC / "canvas.css").read_text(encoding="utf-8")
     js = (STATIC / "canvas.js").read_text(encoding="utf-8")
     return (html.replace("/*__CSS__*/", css).replace("/*__JS__*/", js).replace("__NONCE__", nonce)).encode("utf-8")
-
-
-class _Server(ThreadingHTTPServer):
-    daemon_threads = True
-
-    def handle_error(self, request, client_address):
-        """A browser tab that closes mid-response is not an error worth a traceback on the MCP server's stderr."""
-        import sys
-        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError, OSError)):
-            return
-        super().handle_error(request, client_address)
 
 
 class Canvas:

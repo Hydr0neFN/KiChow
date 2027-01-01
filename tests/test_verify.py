@@ -512,11 +512,124 @@ def test_export_out_guards():
         raise AssertionError("export overwrote the board")
     except ToolError as e:
         assert e.code == "BAD_ARGUMENT"
+    # design-file guard holds even with overwrite=True
+    try:
+        fab.export(pr, "step", out=str(pr.pcb), overwrite=True)
+        raise AssertionError("export overwrote the board with overwrite=True")
+    except ToolError as e:
+        assert e.code == "BAD_ARGUMENT"
     assert P.revision(pr.pcb) == before
     d = _TMP / "posdir"
     d.mkdir(exist_ok=True)
     r = fab.export(pr, "pos", out=str(d))             # a folder for a single-file kind
     assert Path(r["path"]).parent == d and Path(r["path"]).stat().st_size > 0
+    # unrelated existing file outside managed export folder is refused without overwrite
+    ext = _TMP / "unrelated.csv"
+    ext.write_text("KEEP ME", encoding="utf-8")
+    try:
+        fab.export(pr, "pos", out=str(ext))
+        raise AssertionError("export silently overwrote an unrelated existing file")
+    except ToolError as e:
+        assert e.code == "FILE_EXISTS"
+        assert "Output already exists; choose a new name or confirm replacement" in e.message, e.to_dict()
+    assert ext.read_text(encoding="utf-8") == "KEEP ME"
+    # directory destination whose final file already exists is also refused
+    try:
+        fab.export(pr, "pos", out=str(d))
+        raise AssertionError("export silently overwrote existing final destination in folder")
+    except ToolError as e:
+        assert e.code == "FILE_EXISTS"
+    # overwrite=True replaces an unrelated file
+    r2 = fab.export(pr, "pos", out=str(ext), overwrite=True)
+    assert Path(r2["path"]) == ext and ext.read_text(encoding="utf-8") != "KEEP ME"
+    # managed-output refresh succeeds without overwrite
+    m1 = fab.export(pr, "pos")
+    m2 = fab.export(pr, "pos")
+    assert Path(m1["path"]) == Path(m2["path"]) and Path(m2["path"]).stat().st_size > 0
+    managed_custom = fab._out_dir(pr) / "export" / "custom-pos.csv"
+    fab.export(pr, "pos", out=str(managed_custom))
+    fab.export(pr, "pos", out=str(managed_custom))
+
+
+def test_fab_export_out_dir_anchoring_and_bad_path():
+    pr = demo("pic_programmer")
+    other_cwd = _TMP / "other-cwd"
+    other_cwd.mkdir(exist_ok=True)
+    old_cwd = os.getcwd()
+    try:
+        os.chdir(other_cwd)
+        r = fab.fab_export(pr, out_dir="relfab", waive=["all"], run_checks=False, check_stock=False)
+        assert Path(r["zip"]).resolve().is_relative_to((pr.dir / "relfab").resolve()), r["zip"]
+        assert not (other_cwd / "relfab").exists(), "relative out_dir must anchor to project, not cwd"
+        abs_out = _TMP / "absfab"
+        r2 = fab.fab_export(pr, out_dir=str(abs_out), waive=["all"], run_checks=False, check_stock=False)
+        assert Path(r2["zip"]).resolve().is_relative_to(abs_out.resolve()), r2["zip"]
+        a_file = _TMP / "not-a-dir"
+        a_file.write_text("x", encoding="utf-8")
+        try:
+            fab.fab_export(pr, out_dir=str(a_file), waive=["all"], run_checks=False, check_stock=False)
+            raise AssertionError("expected BAD_PATH for file used as out_dir")
+        except ToolError as e:
+            assert e.code == "BAD_PATH", e.to_dict()
+            assert f"Cannot create output folder {a_file}" in e.message and "choose a writable folder" in e.message, e.to_dict()
+    finally:
+        os.chdir(old_cwd)
+
+
+def test_fab_assembly_classification_from_pad_types():
+    pr_d = _TMP / "mixed_mount"
+    pr_d.mkdir(exist_ok=True)
+    pcb = pr_d / "mixed_mount.kicad_pcb"
+    pcb.write_text(
+        '(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))\n'
+        '  (footprint "lib:USBC_A" (layer "F.Cu") (at 10 10) (attr smd)\n'
+        '    (property "Reference" "J1") (property "Value" "USB-C")\n'
+        '    (pad "A1" smd rect (at -1 0) (size 0.5 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "S1" thru_hole oval (at -3 0) (size 1.0 1.6) (drill oval 0.6 1.2) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:USBC_B" (layer "F.Cu") (at 30 10) (attr through_hole)\n'
+        '    (property "Reference" "J3") (property "Value" "USB-C")\n'
+        '    (pad "A1" smd rect (at -1 0) (size 0.5 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "S1" thru_hole oval (at -3 0) (size 1.0 1.6) (drill oval 0.6 1.2) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:HDR" (layer "F.Cu") (at 50 10) (attr through_hole)\n'
+        '    (property "Reference" "J2") (property "Value" "HDR2")\n'
+        '    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 1.0) (layers "*.Cu" "*.Mask"))\n'
+        '    (pad "2" thru_hole circle (at 2.54 0) (size 1.6 1.6) (drill 1.0) (layers "*.Cu" "*.Mask")))\n'
+        '  (footprint "lib:SMD_NPTH" (layer "F.Cu") (at 70 10) (attr smd)\n'
+        '    (property "Reference" "U1") (property "Value" "MOD")\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu" "F.Mask"))\n'
+        '    (pad "" np_thru_hole circle (at 5 0) (size 2.0 2.0) (drill 2.0) (layers "*.Cu" "*.Mask")))\n'
+        ')\n',
+        encoding="utf-8",
+    )
+    pr = P.Project(pr_d, "mixed_mount")
+    fps = fab.board_footprints(pr)["footprints"]
+    by_ref = {f["ref"]: f for f in fps}
+    assert by_ref["J1"]["mount"] == "mixed" and by_ref["J3"]["mount"] == "mixed", by_ref
+    assert by_ref["J2"]["mount"] == "tht" and by_ref["U1"]["mount"] == "smd", by_ref
+    parts = [{"ref": f["ref"], "value": f["value"], "footprint": f["name"], "part": "", "fields": {}, "fp": f}
+             for f in fps]
+    prof = fab.FP.load("jlcpcb")
+    s = fab._summary(pr, {"copper_layers": 2}, parts, {"copper_layers": 2, "part_field": "LCSC"}, prof)
+    assert s["tht_parts"] == 1 and s["mixed_mount_parts"] == 2, s
+    assert any("Confirm how the assembler solders mixed-mount shield tabs." in n for n in s["order_notes"]), s["order_notes"]
+
+
+def test_board_build_empty_board_not_fab_ready():
+    from copper_kicad.mcp import registry
+    # outline-only project with no schematic parts
+    r = project_info.create_project("emptybb", str(_TMP), "jlc-2layer", [30, 20])
+    pr = P.resolve(r["project"]["dir"])
+    res = registry.call_tool("board_build", {"project": str(pr.dir), "steps": ["setup", "verify"]})
+    d = res["structuredContent"]
+    assert d["fab_ready"] is False and "empty" in (d.get("blockers") or []), d
+    assert any("Board has no pads; add schematic parts with sch_apply, then run board_build again" in f.get("msg", "")
+               for f in d.get("findings") or []), d
+    assert d["next"] != "fab_export()", d["next"]
+    # populated clean control is not flagged empty
+    pr2 = demo("pic_programmer")
+    res2 = registry.call_tool("board_build", {"project": str(pr2.dir), "steps": ["verify"]})
+    d2 = res2["structuredContent"]
+    assert "empty" not in (d2.get("blockers") or []), d2
 
 
 def test_fab_refuses_an_empty_board():
@@ -1440,6 +1553,32 @@ def test_stock_check_uses_the_provider_that_owns_the_number():
     assert fab.stock_finding(r) is None
 
 
+def test_regulator_output_cap_fix_no_ceramic_default():
+    pr = fixture()
+    r = design_review.review(pr, checks=["regulator_caps"], include_erc=False)
+    out_f = [f for f in r["findings"] if f["type"] == "regulator_no_output_cap"]
+    in_f = [f for f in r["findings"] if f["type"] == "regulator_no_input_cap"]
+    assert len(out_f) == 1 and len(in_f) == 1, r["findings"]
+    assert "sch_apply" not in out_f[0]["fix"] and "10uF" not in out_f[0]["fix"] and "ceramic" not in out_f[0]["fix"].lower(), out_f[0]["fix"]
+    assert out_f[0]["fix"] == "Fit a capacitor from output to GND with the exact regulator's specified value and ESR; AMS1117 calls for 22 µF solid tantalum.", out_f[0]["fix"]
+    assert "sch_apply" in in_f[0]["fix"], in_f[0]["fix"]
+    # ceramic-compatible regulator: no executable ceramic selection, and don't generalize tantalum
+    m = design_review._Model.__new__(design_review._Model)
+    m.comps = {"U1": {"value": "AP2112K-3.3", "lib_id": "Regulator_Linear:AP2112K-3.3", "dnp": False}}
+    m.kind = {"U1": "ic"}
+    m.comp_pins = {"U1": [{"pin": "1", "pin_name": "VIN", "net": "+5V"},
+                          {"pin": "2", "pin_name": "GND", "net": "GND"},
+                          {"pin": "5", "pin_name": "VOUT", "net": "+3V3"}]}
+    m.gnd = {"GND"}
+    m.two_pin_between = lambda kind, a, b: False
+    m.text = lambda ref: "AP2112K-3.3 Regulator_Linear:AP2112K-3.3"
+    res = design_review.check_regulator_caps(m)
+    out2 = [f for f in res if f["type"] == "regulator_no_output_cap"]
+    assert len(out2) == 1, res
+    assert out2[0]["fix"] == "Fit a capacitor from output to GND with the exact regulator's specified value and ESR.", out2[0]["fix"]
+    assert "tantalum" not in out2[0]["fix"].lower() and "sch_apply" not in out2[0]["fix"], out2[0]["fix"]
+
+
 def _run_all():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0
@@ -1454,6 +1593,169 @@ def _run_all():
             traceback.print_exc(limit=4)
     print(f"{len(tests) - failed}/{len(tests)} passed  (scratch: {_TMP})")
     return failed
+
+
+def test_unconnected_duplicate_pad_labels():
+    from copper_kicad.review import verify as V
+    from copper_kicad.tools import verify_tools as VT
+
+    msg = "Two physical pads share this number; inspect their locations or use pcb_route()."
+    dup = [{"pin_ref": "U1.2", "net": "+3V3", "uuid": "u-a"},
+           {"pin_ref": "U1.2", "net": "+3V3", "uuid": "u-b"}]
+    dist = [{"pin_ref": "U1.1", "net": "+3V3", "uuid": "u-c"},
+            {"pin_ref": "R1.1", "net": "+3V3", "uuid": "u-d"}]
+    gnd = [{"pin_ref": "U1.3", "net": "GND", "uuid": "u-e"},
+           {"pin_ref": "C1.2", "net": "GND", "uuid": "u-f"}]
+    dup_gnd = [{"pin_ref": "U1.4", "net": "GND", "uuid": "u-g"},
+               {"pin_ref": "U1.4", "net": "GND", "uuid": "u-h"}]
+    assert V._drc_fix("unconnected_items", dup, "Unconnected items") == msg
+    fd = V._drc_fix("unconnected_items", dist, "Unconnected items")
+    assert 'tracks=[{"from":"U1.1","to":"R1.1"}]' in fd, fd
+    fg = V._drc_fix("unconnected_items", gnd, "Unconnected items")
+    assert "tracks=" not in fg and "pcb_pour(net='GND')" in fg, fg
+    fdg = V._drc_fix("unconnected_items", dup_gnd, "Unconnected items")
+    assert "tracks=" not in fdg and "pcb_pour(net='GND')" in fdg, fdg
+
+    # Grouped in verify_tools._compact: duplicate-pad fix appears in fix or fixes, never U1.2 -> U1.2.
+    raw = [
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": dup, "fix": msg},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": dist, "fix": fd},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items": gnd, "fix": fg},
+        {"severity": "error", "type": "unconnected_items", "message": "Unconnected items", "items":
+            [{"pin_ref": "U2.1", "net": "SIG", "uuid": "u-i"}, {"pin_ref": "R2.1", "net": "SIG", "uuid": "u-j"}],
+         "fix": V._drc_fix("unconnected_items",
+                           [{"pin_ref": "U2.1", "net": "SIG", "uuid": "u-i"}, {"pin_ref": "R2.1", "net": "SIG", "uuid": "u-j"}],
+                           "Unconnected items")},
+    ]
+    entries, _ = VT._compact(raw, 10)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["fix"] == msg and e["fixes"], e
+    assert all('"from":"U1.2","to":"U1.2"' not in s for s in [e["fix"], *e["fixes"]]), e
+    raw_first_dist = [raw[1], raw[0], raw[2], raw[3]]
+    entries2, _ = VT._compact(raw_first_dist, 10)
+    assert msg in entries2[0]["fixes"], entries2[0]
+
+
+def test_silk_edge_clearance_item_ref_and_pos():
+    from copper_kicad.review import common as CM, verify as V
+    for shape in ("Segment", "Arc", "Circle", "Rectangle", "Polygon"):
+        it = CM.parse_item(f"{shape} of J1 on F.Silkscreen")
+        assert it["kind"] == "graphic" and it["ref"] == "J1" and it["layer"] == "F.Silkscreen", it
+    edge = CM.parse_item("Segment on Edge.Cuts")
+    assert edge["kind"] == "graphic" and "ref" not in edge, edge
+
+    dst = _TMP / "silk-edge"
+    dst.mkdir(parents=True, exist_ok=True)
+    pr = P.Project(dst, "silk_edge")
+    pr.pcb.write_text("(kicad_pcb (version 20240108))\n", encoding="utf-8")
+    orig_run_json = V._run_json
+    try:
+        V._run_json = lambda *a, **k: {
+            "coordinate_units": "mm",
+            "violations": [{
+                "type": "silk_edge_clearance",
+                "severity": "warning",
+                "description": "Silkscreen clipped by board edge",
+                "items": [
+                    {"description": "Segment on Edge.Cuts", "pos": {"x": 100.0, "y": 100.0}, "uuid": "e1"},
+                    {"description": "Segment of J1 on F.Silkscreen", "pos": {"x": 115.3, "y": 101.7}, "uuid": "s1"},
+                ],
+            }],
+            "unconnected_items": [],
+            "schematic_parity": [],
+        }
+        d = V.run_drc(pr, parity=False)
+        f = d["violations"][0]
+        assert f["at"] == [115.3, 101.7], f
+        assert f["message"].endswith("— J1"), f
+    finally:
+        V._run_json = orig_run_json
+
+
+def test_hole_clearance_same_footprint_fix():
+    from copper_kicad.review import common as CM, verify as V
+    p1 = CM.parse_item("PTH pad 1 [VBUS] of J1")
+    h1 = CM.parse_item("NPTH pad  of J1")
+    h2 = CM.parse_item("NPTH pad  of J2")
+    no_ref = {"kind": "pad", "description": "NPTH pad"}
+    expect = "Both items belong to J1; moving J1 cannot fix this. Replace or correct its footprint."
+    assert V._drc_fix("hole_clearance", [p1, h1], "Hole clearance violation") == expect
+    fx_miss = V._drc_fix("hole_clearance", [p1, no_ref], "Hole clearance violation")
+    assert "Both items belong to" not in fx_miss and "no track is involved" in fx_miss, fx_miss
+    fx_diff = V._drc_fix("hole_clearance", [p1, h2], "Hole clearance violation")
+    assert "Both items belong to" not in fx_diff and "move one part away" in fx_diff, fx_diff
+    fx_one = V._drc_fix("hole_clearance", [p1], "Hole clearance violation")
+    assert "Both items belong to" not in fx_one, fx_one
+    fx_short = V._drc_fix("shorting_items", [p1, h1], "Items shorting")
+    assert fx_short.startswith(expect) and "SHORT" in fx_short, fx_short
+
+
+def test_verify_next_with_drc_warnings():
+    from copper_kicad.tools import verify_tools as VT
+    assert VT._next({"drc": {"errors": 0, "unconnected": 0, "parity": 0, "warnings": 16}}) == \
+        "Review 16 DRC warning(s) before fab_export()"
+    assert VT._next({"drc": {"errors": 0, "unconnected": 0, "parity": 0, "warnings": 0}}) == \
+        "clean — fab_export() when you're ready to order"
+    assert "DRC errors" in VT._next({"drc": {"errors": 1, "unconnected": 0, "parity": 0, "warnings": 16,
+                                             "findings": [{"severity": "error", "type": "clearance", "fix": "x"}]}})
+    assert VT._next({"drc": {"errors": 0, "unconnected": 2, "parity": 0, "warnings": 16,
+                             "unrouted_nets": ["GND"]}}).startswith("pcb_route()")
+    # Real run via verify() with warning-only custom width rule (0.28 mm vs 0.25 mm) and zero-warning baseline
+    dst = _TMP / "layers4-p4"
+    shutil.copytree(_share() / "demos" / "pic_programmer", dst)
+    pr = P.Project(dst, "pic_programmer")
+    orig_run_drc = verify.run_drc
+    try:
+        for refill in (False, True):
+            verify.run_drc = lambda _p, refill=True, parity=True, _rf=refill: {
+                "errors": 0, "warnings": 16, "unconnected": 0, "parity": 0, "excluded": 0,
+                "new": 0, "fixed": 0, "by_type": {"warning:track_width": 16}, "unrouted_nets": [],
+                "findings": [{"severity": "warning", "type": "track_width", "message": "Track width",
+                              "items": [], "at": [10, 10], "fix": "Widen", "section": "violations"}],
+                "violations": [], "unconnected_items": [], "schematic_parity": [],
+                "fixed_findings": [], "report": "", "refill": _rf,
+            }
+            out = VT.verify(what=["drc"], project=str(pr.dir), refill=refill)
+            assert out.data["next"] == "Review 16 DRC warning(s) before fab_export()", (refill, out.data["next"])
+
+            verify.run_drc = lambda _p, refill=True, parity=True, _rf=refill: {
+                "errors": 0, "warnings": 0, "unconnected": 0, "parity": 0, "excluded": 0,
+                "new": 0, "fixed": 0, "by_type": {}, "unrouted_nets": [],
+                "findings": [], "violations": [], "unconnected_items": [], "schematic_parity": [],
+                "fixed_findings": [], "report": "", "refill": _rf,
+            }
+            out = VT.verify(what=["drc"], project=str(pr.dir), refill=refill)
+            assert out.data["next"] == "clean — fab_export() when you're ready to order", (refill, out.data["next"])
+    finally:
+        verify.run_drc = orig_run_drc
+
+
+def test_track_width_fix_does_not_quote_fab_min():
+    from copper_kicad.review import common as CM, verify as V
+    tr = CM.parse_item("Track [+3V3] on F.Cu, length 5 mm")
+    fab = {"who": "JLC", "preset": "jlc", "min_track": 0.127, "via": (0.6, 0.3),
+           "pth_annular": 0.18, "hole_to_hole": 0.5, "edge_clearance": 0.3, "min_text_thickness": 0.15}
+    for kind in ("track_width", "connection_width"):
+        fx = V._drc_fix(kind, [tr], "Track width (min 0.2800 mm; actual 0.2500 mm)", fab)
+        assert "0.127" not in fx and "Widen the offending copper" in fx and "minimum stated in this DRC finding" in fx, fx
+    fx_nonet = V._drc_fix("track_width", [], "Track width (min 0.2800 mm; actual 0.2500 mm)", fab)
+    assert fx_nonet == "Widen the offending copper to the minimum stated in this DRC finding.", fx_nonet
+
+
+def test_net_conflict_kicad7_unconnected_rename_hint():
+    from copper_kicad.review import verify as V
+    expect = "KiCad 8+ naming; pcb_sync() renames, no wiring change"
+    d1 = "Net conflict between board and schematic (board: 'unconnected-(U1-LV)', schematic: 'unconnected-(U1-LV-Pad6)')"
+    assert V._drc_fix("net_conflict", [], d1) == expect
+    d2 = "Net conflict (board: 'unconnected-(U1-LV-Pad6)', schematic: 'unconnected-(U1-LV)')"
+    assert V._drc_fix("net_conflict", [], d2) == expect
+    items = [{"kind": "pad", "net": "unconnected-(U1-LV)"}, {"kind": "pad", "net": "unconnected-(U1-LV-Pad6)"}]
+    assert V._drc_fix("net_conflict", items, "") == expect
+    d3 = "Net conflict (board: 'unconnected-(U1-A)', schematic: 'unconnected-(U1-B)')"
+    assert V._drc_fix("net_conflict", [], d3).startswith("board and schematic disagree — pcb_sync()")
+    d4 = "Net conflict (board: 'VCC', schematic: 'GND')"
+    assert V._drc_fix("net_conflict", [], d4).startswith("board and schematic disagree — pcb_sync()")
 
 
 if __name__ == "__main__":

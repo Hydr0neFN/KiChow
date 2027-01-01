@@ -121,6 +121,13 @@ FORMATS: dict[str, dict[str, int]] = {
     "9.0": {"sch": 20250114, "sym": 20241209, "pcb": 20241229, "fp": 20241229},
     "10.0": {"sch": 20260306, "sym": 20251024, "pcb": 20260206, "fp": 20260206},
 }
+# Older formats kept separate so max_stamp() and write_stamp() stay on FORMATS.
+_OLDER: dict[str, dict[str, int]] = {
+    "5.0": {"pcb": 20171130},
+    "6.0": {"sch": 20211123, "pcb": 20211014},
+    "7.0": {"sch": 20230121, "pcb": 20221018},
+    "8.0": {"sch": 20231120, "pcb": 20240108},
+}
 AUTHOR_SERIES = "10.0"          # dialect KiChow's own writers emit on every KiCad >= 10
 _HEAD = re.compile(rb"\s*\((kicad_sch|kicad_pcb|kicad_symbol_lib|footprint|module)\b")
 _KIND = {b"kicad_sch": "sch", b"kicad_pcb": "pcb", b"kicad_symbol_lib": "sym", b"footprint": "fp", b"module": "fp"}
@@ -226,7 +233,11 @@ def project_format(pr, stamps=None) -> tuple[tuple[str, int], ...] | None:
 
 
 def series_of_stamp(kind: str, stamp: int) -> str:
-    """Oldest known series whose format covers ``stamp`` ("9.0", "10.0", or "newer")."""
+    """Oldest known series whose format covers ``stamp`` ("5.0"–"10.0", or "newer")."""
+    for s in sorted(_OLDER, key=lambda x: [int(n) for n in x.split(".")]):
+        mx = _OLDER[s].get(kind)
+        if mx is not None and stamp <= mx:
+            return s
     for s in sorted(FORMATS, key=lambda x: [int(n) for n in x.split(".")]):
         if stamp <= FORMATS[s].get(kind, 0):
             return s
@@ -464,6 +475,14 @@ def _project_name(pdir: str, path: str) -> str:
     return pros[0][:-len(".kicad_pro")] if pros else Path(path).stem
 
 
+HOME_FIX = "Set HOME to your user home directory in the launcher or MCP client, then restart KiChow."
+
+
+def is_missing_home_error(text: str) -> bool:
+    t = (text or "").lower()
+    return "environment variable home" in t and ("empty" in t or "not set" in t or "unset" in t)
+
+
 def require_working(inst) -> None:
     """Raise KICAD_CLI_BROKEN when the active kicad-cli did not even answer ``version``.
 
@@ -473,6 +492,10 @@ def require_working(inst) -> None:
     if _ver(inst) is not None:
         return
     cli = getattr(inst, "cli", None)
+    probe_err = getattr(inst, "probe_err", "")
+    if is_missing_home_error(probe_err):
+        raise ToolError(f"kicad-cli does not run ({cli}): {probe_err}. Nothing was changed.",
+                        code="KICAD_CLI_BROKEN", fix=HOME_FIX)
     pinned = os.environ.get("COPPER_KICAD_CLI") or os.environ.get("KICAD_CLI")
     raise ToolError(f"kicad-cli does not run ({cli}): `kicad-cli version` gave no answer. Nothing was changed.",
                     code="KICAD_CLI_BROKEN",

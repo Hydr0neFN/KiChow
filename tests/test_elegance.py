@@ -491,6 +491,25 @@ def test_route_polishes_only_its_own_tracks_and_reports_elegance():
     print(f"  demo board: elegance {e['score']} parts {e['parts']}")
 
 
+def test_elegance_decap_distance_labeled_center_to_center():
+    from copper_kicad.pcb import place
+    u1 = place.Part({"ref": "U1", "x": 112.1475, "y": 103.5, "rot": 0, "side": "top", "lbbox": [-2, -2, 2, 2],
+                     "footprint": "Package_SO:SOIC-8",
+                     "pad_list": [{"num": "2", "net": "+3V3", "fn": "VO", "lx": 0, "ly": 0, "x": 0, "y": 0, "w": 1.0, "h": 1.39},
+                                  {"num": "1", "net": "GND", "fn": "GND", "lx": 3, "ly": 0, "x": 3, "y": 0, "w": 1.0, "h": 1.39}]})
+    c2 = place.Part({"ref": "C2", "x": 112.35, "y": 108.5, "rot": 0, "side": "top", "lbbox": [-1, -1, 1, 1],
+                     "footprint": "Capacitor_SMD:C_0603",
+                     "pad_list": [{"num": "1", "net": "+3V3", "fn": "", "lx": 0, "ly": 0, "x": 0, "y": 0, "w": 1.0, "h": 1.50},
+                                  {"num": "2", "net": "GND", "fn": "", "lx": 0, "ly": 2, "x": 0, "y": 2, "w": 1.0, "h": 1.50}]})
+    c2.role = "decap"
+    c2.anchor = (u1, u1.pads[0])
+    M = elegance.placement_metrics([u1, c2], {"bbox": [100, 95, 130, 120], "area": 750, "poly": [(100, 95), (130, 95), (130, 120), (100, 120)]}, classified=True)
+    assert M["decap_mm"] == [["C2", "U1.2", 5.0]], M["decap_mm"]
+    rows = elegance._worst(M, {"proximity": 0.4}, has_tracks=True)
+    assert len(rows) == 1 and rows[0]["what"] == "decap_far", rows
+    assert "5.0 mm from U1.2" in rows[0]["value"] and "(pad center-to-center)" in rows[0]["value"], rows[0]
+
+
 if __name__ == "__main__":
     import traceback
     fails = 0

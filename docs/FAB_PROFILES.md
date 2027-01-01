@@ -13,7 +13,7 @@ The active profile is `fab.profile` in the KiChow config ([CONFIG.md](CONFIG.md)
 | Profile | Gerbers | Drill | BOM | Placement | Blocks on missing part numbers |
 |---|---|---|---|---|---|
 | `jlcpcb` (default) | Protel extensions, no X2, soldermask subtracted from silkscreen | Excellon mm, PTH + NPTH files | `Comment, Designator, Footprint, LCSC Part #` | `Designator, Mid X, Mid Y, Layer, Rotation`, pad-centre position, JLC rotation table | yes (`LCSC`) |
-| `pcbway` | Protel extensions, no X2 | Excellon mm, PTH + NPTH | `Item #, Designator, Qty, Manufacturer, Mfg Part #, Description / Value, Package/Footprint, Type, Notes` | KiCad position file (CSV, mm) | no (listed in the result) |
+| `pcbway` | Protel extensions, no X2 | Excellon mm, PTH + NPTH | `Item #, Designator, Qty, Manufacturer, Mfg Part #, Description / Value, Package/Footprint, Type, Your Instructions / Notes` | KiCad position file (CSV, mm) | no (listed in the result) |
 | `oshpark` | Protel extensions, X2 | Excellon mm, one merged file | bare boards: BOM/placement only with `assembly=true` | KiCad position file | no |
 | `generic` | `.gbr`, Gerber X2, with the `.gbrjob` job file | Excellon mm, PTH + NPTH | `Refs, Qty, Value, Footprint, MPN, Manufacturer, Supplier Part #` | KiCad position file (CSV, mm, both sides, DNP excluded) | no |
 
@@ -126,7 +126,8 @@ not saved, and a failed refill is reported in `notes`.
 ## Projects and design rules
 
 * `project_create(name=…, fab='pcbway')` creates the project with that profile's rules in the `.kicad_pro` and
-  a managed block in the `.kicad_dru`, and records the profile in `<project>/.copper/config.json`.
+  a managed block in the `.kicad_dru`, and records the profile in `.copper/config.json` when it differs from the
+  configured default.
 * The template names `jlc-2layer` and `jlc-4layer` keep working and mean the `jlcpcb` profile; `2layer` / `4layer`
   mean "this layer count, the configured profile".
 * `pcb_setup(rules='fab')` re-applies the active profile's rules to an existing board; `rules='<profile>'` or

@@ -169,4 +169,5 @@ KiCad.
 
 The plugin of Claude Code goes with `claude plugin uninstall kichow@kichow && claude plugin marketplace remove kichow`.
 
-Only the AI apps: `kichow uninstall`.
+Only the AI apps: `kichow uninstall`. It also removes the backup of a settings file. When you changed
+the file since, it keeps the backup and shows its path. KiChow and its data stay.

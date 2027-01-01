@@ -139,13 +139,10 @@ def _protect(cfg, board, rects):
             cfg.regions.append(r)
 
 
-def route(pr, plan: dict | None = None, *, ripup: str = "none", nets: list[str] | None = None,
-          dry_run: bool = False, compare: bool = False, while_open: str = "refuse", progress=None) -> dict:
-    """Route the board with the guided router. See tools/route_tools.py for the user-facing contract."""
-    t0 = time.time()
+def _check_route(pr, _plan=None, *, ripup="none", nets=None, compare=False, **_kw):
     _need_board(pr)
     if compare:
-        dry_run, ripup = True, "all"
+        ripup = "all"
     if ripup == "nets" and not nets:
         raise ToolError("ripup='nets' needs nets=[...] (which nets to rip up and re-route)", code="BAD_ARGUMENT",
                         fix="pass nets=['/USB_DP','/USB_DN'] — or ripup='all' to re-route everything")
@@ -159,6 +156,15 @@ def route(pr, plan: dict | None = None, *, ripup: str = "none", nets: list[str] 
         raise ToolError("ripup='all' with nets=[...] would delete every track on the board but only re-route "
                         f"{len(nets)} net pattern(s)", code="BAD_ARGUMENT",
                         fix="use ripup='nets' to re-route just those nets, or drop nets to re-route the whole board")
+
+
+@boardmod.one_writer(_check_route)
+def route(pr, plan: dict | None = None, *, ripup: str = "none", nets: list[str] | None = None,
+          dry_run: bool = False, compare: bool = False, while_open: str = "refuse", progress=None) -> dict:
+    """Route the board with the guided router. See tools/route_tools.py for the user-facing contract."""
+    t0 = time.time()
+    if compare:
+        dry_run, ripup = True, "all"
     if not dry_run:
         projmod.guard_writable(pr.pcb, while_open)
 

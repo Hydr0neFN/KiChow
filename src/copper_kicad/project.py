@@ -2,12 +2,14 @@
 and checkpoints. Every tool that touches a design goes through here."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -153,6 +155,10 @@ def _resolve(project: str | None, must_exist: bool) -> Project:
             schs = sorted(p.glob("*.kicad_sch"))
             if schs:
                 return Project(p, schs[0].stem)
+            if sorted(p.glob("*.pro")) or sorted(p.glob("*.sch")):
+                raise ToolError("KiCad 5/6 project: open and save it once in KiCad 10, then open the .kicad_pro",
+                                code="LEGACY_PROJECT",
+                                fix="open the .pro in KiCad 10, save it to convert to .kicad_pro, then run project_open")
             raise ToolError(f"no .kicad_pro in {p}", code="NO_PROJECT",
                             fix="project_create(name=..., dir=...) to start one here")
         return Project(p, pros[0].stem)
@@ -322,6 +328,69 @@ def refuse_read_only(path: Path):
                             "out in your version control, then retry the same call. Nothing was written.")
 
 
+def _lock_owner_file(lk: Path) -> str:
+    n = lk.name
+    if n.startswith("~") and n.endswith(".lck"):
+        return n[1:-4]
+    if n.startswith(".~lock.") and n.endswith("#"):
+        return n[7:-1]
+    if n.endswith(".lck"):
+        return n[:-4]
+    return n
+
+
+def _root_contains(root: Path, sheet: Path) -> bool:
+    """True when the sheet tree of the schematic root holds this sheet."""
+    from .kicad import compat
+    if not root.is_file():
+        return False
+    target = os.path.normcase(os.path.realpath(str(sheet)))
+    return target in {os.path.normcase(os.path.realpath(f)) for f in compat._sheet_tree(root)}
+
+
+def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
+    """Return (fresh_lock, is_root_for_leaf, stale_lock) for a KiCad document."""
+    p = Path(path)
+    fresh, stale, is_root = None, None, False
+    own = lock_file(p)
+    if own:
+        try:
+            if time.time() - own.stat().st_mtime < 3 * 86400:
+                fresh = own
+            else:
+                stale = own
+        except OSError:
+            pass
+    if fresh is None and p.suffix == ".kicad_sch":
+        # eeschema locks only the root sheet: next to this sheet, or in the project folder above it
+        from .kicad import compat
+        folders = dict.fromkeys((p.parent, Path(compat._project_dir_of(str(p)))))
+        for cand in [c for d in folders for c in sorted(d.glob("~*.kicad_sch.lck"))]:
+            try:
+                other = cand.parent != p.parent or _lock_owner_file(cand) != p.name
+                if other and not _root_contains(cand.with_name(_lock_owner_file(cand)), p):
+                    continue          # the open root of another design in this folder
+                if time.time() - cand.stat().st_mtime < 3 * 86400:
+                    fresh = cand
+                    is_root = other
+                    break
+                if stale is None:
+                    stale = cand
+            except OSError:
+                pass
+    return fresh, is_root, stale
+
+
+def lock_notices(path: Path, while_open: str = "refuse") -> list[str]:
+    """Human-facing notices when bypassing a fresh lock or ignoring a stale (>3 days) lock."""
+    fresh, _is_root, stale = _lock_state(path)
+    if fresh is not None and while_open != "refuse":
+        return [f"Use File ▸ Revert in KiCad before saving ({_lock_desc(fresh)})."]
+    if fresh is None and stale is not None:
+        return [f"Ignored lock {stale.name} (older than 3 days)."]
+    return []
+
+
 def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool = True):
     """Refuse to clobber a document open in the KiCad GUI (KiCad 9/10 have no
     live schematic API and would overwrite our edits on save), and apply the
@@ -338,16 +407,7 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
             inst = None
         if inst is not None:
             compat.guard_write(p, inst)
-    lk = lock_file(p) if is_open_in_kicad(p) else None
-    if lk is None and p.suffix == ".kicad_sch":
-        # eeschema locks only the root sheet; a sub-sheet is open if any root next to it is
-        for cand in p.parent.glob("~*.kicad_sch.lck"):
-            try:
-                if time.time() - cand.stat().st_mtime < 3 * 86400:
-                    lk = cand
-                    break
-            except OSError:
-                pass
+    lk, is_root, _stale = _lock_state(p)
     if while_open == "refuse":
         live = live_host(p)
         if live is not None:
@@ -361,11 +421,87 @@ def guard_writable(path: Path, while_open: str = "refuse", *, format_check: bool
                     "app's own KiChow pane). Nothing was written.",
                 data={"live_host": live, "retry": "live"})
     if while_open == "refuse" and lk is not None:
+        if is_root:
+            root_name = _lock_owner_file(lk)
+            msg = f"Root sheet {root_name} is open in KiCad; it contains {p.name} ({_lock_desc(lk)}). Editing {p.name} now would be overwritten when KiCad saves."
+        else:
+            msg = f"{p.name} is open in KiCad ({_lock_desc(lk)}). Editing it now would be overwritten when KiCad saves."
         raise ToolError(
-            f"{p.name} is open in KiCad ({_lock_desc(lk)}). Editing it now would be overwritten when KiCad saves.",
+            msg,
             code="FILE_OPEN_IN_KICAD",
             fix=("Save & close that editor in KiCad, then retry — or retry with while_open='revert' and use File ▸ Revert in KiCad "
-                 f"afterwards. If KiCad is not running (stale lock after a crash), delete {lk}."))
+                 f"before saving. If KiCad is not running (stale lock after a crash), delete {lk}."))
+
+
+_HELD_LOCKS = threading.local()
+
+
+@contextmanager
+def project_lock(pr: Project, timeout: float = 0.0, name: str = ".edit.lock"):
+    """Cross-process exclusive lock for mutating edits of a project.
+
+    Reentrant within the same thread so callers may hold the lock from pre-read
+    through save and auto-layout while inner helpers also guard themselves.
+    Raises ToolError(code='PROJECT_BUSY') if another process or thread holds it.
+    """
+    _own_store(pr)
+    lock_path = pr.copper_dir / name
+    key = os.path.normcase(os.path.realpath(str(lock_path)))
+    held = getattr(_HELD_LOCKS, "keys", None)
+    if held is None:
+        held = _HELD_LOCKS.keys = set()
+    if key in held:
+        yield
+        return
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o666)
+    acquired = False
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"0")
+            while True:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise ToolError("another edit is in progress on this project",
+                                        code="PROJECT_BUSY",
+                                        fix="Wait for the other edit, then retry") from None
+                    time.sleep(0.05)
+        else:
+            import fcntl
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                except (BlockingIOError, OSError):
+                    if time.monotonic() >= deadline:
+                        raise ToolError("another edit is in progress on this project",
+                                        code="PROJECT_BUSY",
+                                        fix="Wait for the other edit, then retry") from None
+                    time.sleep(0.05)
+        held.add(key)
+        yield
+    finally:
+        held.discard(key)
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        os.close(fd)
 
 
 def atomic_write(path: Path, text: str, base_revision: str | None = None):
@@ -473,6 +609,16 @@ def _same_as(snap: Path, files: list[Path], d: Path | None = None) -> bool:
         return False
 
 
+def _own_store(pr: Project) -> None:
+    """Refuse a .copper or .copper/snapshots that leads to another folder (a link or a junction). A downloaded project can
+    bring one, and the clean-up of old snapshots would delete what is in that folder."""
+    home = pr.copper_dir
+    want = os.path.join(_real(home.parent), home.name, "snapshots")
+    if os.path.normcase(_real(home / "snapshots")) != os.path.normcase(want):
+        raise ToolError(f"{home.name} of {pr.name} leads to another folder. Nothing was written.", code="BAD_PATH",
+                        fix=f"replace the link {home} (or snapshots in it) with a normal folder, then retry")
+
+
 def checkpoint(pr: Project, label: str = "", dedupe: bool = True) -> str:
     """Snapshot design files to .copper/snapshots/<ts>-<label>. Cheap (text files).
 
@@ -483,6 +629,7 @@ def checkpoint(pr: Project, label: str = "", dedupe: bool = True) -> str:
     from .host import route
     if route.is_shadow(pr.dir):
         return ""        # a live host's shadow checkout: a throwaway copy whose undo is the app's (host/live.py)
+    _own_store(pr)
     root = pr.copper_dir / "snapshots"
     files = _design_files(pr.dir)
     if dedupe and root.is_dir():
@@ -523,14 +670,61 @@ def list_checkpoints(pr: Project) -> list[dict]:
     return [{"id": s.name, "files": snapshot_files(s)} for s in sorted(d.iterdir(), reverse=True)]
 
 
+def _reject_restore_path():
+    raise ToolError("Restore requires local snapshot and project files", code="BAD_PATH")
+
+
+def _real(p: Path) -> str:
+    """The real path without the long-path prefix of Windows: realpath keeps the prefix only on some paths, and
+    commonpath takes the two forms for two drives."""
+    r = os.path.realpath(_long(p))
+    if r.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + r[8:]
+    return r[4:] if r.startswith("\\\\?\\") else r
+
+
+def _check_local_restore(copper_dir: Path, snapshots: Path, src: Path, proj_dir: Path, files: list[str]) -> None:
+    if any(os.path.islink(_long(p)) for p in (copper_dir, snapshots, src)):
+        _reject_restore_path()
+    snaps_real = _real(snapshots)
+    src_real = _real(src)
+    proj_real = _real(proj_dir)
+    if os.path.commonpath([snaps_real, src_real]) != snaps_real or src_real == snaps_real:
+        _reject_restore_path()
+    for root, dirs, names in os.walk(_long(src)):
+        for name in dirs + names:
+            if os.path.islink(os.path.join(root, name)):
+                _reject_restore_path()
+    for f in files:
+        p_rel = Path(f)
+        if not f or os.path.isabs(f) or p_rel.is_absolute() or ".." in p_rel.parts:
+            _reject_restore_path()
+        cur_src = src
+        cur_dst = proj_dir
+        for part in p_rel.parts:
+            cur_src = cur_src / part
+            cur_dst = cur_dst / part
+            if os.path.islink(_long(cur_src)) or os.path.islink(_long(cur_dst)):
+                _reject_restore_path()
+        if os.path.commonpath([src_real, _real(cur_src)]) != src_real:
+            _reject_restore_path()
+        if os.path.commonpath([proj_real, _real(cur_dst)]) != proj_real:
+            _reject_restore_path()
+
+
 def restore_checkpoint(pr: Project, cid: str) -> list[str]:
-    src = pr.copper_dir / "snapshots" / str(cid)
-    if not cid or not os.path.isdir(_long(src)) or src.parent != pr.copper_dir / "snapshots":
+    snapshots = pr.copper_dir / "snapshots"
+    src = snapshots / str(cid)
+    if not cid or os.path.islink(_long(src)) or os.path.islink(_long(snapshots)) or os.path.islink(_long(pr.copper_dir)):
+        if cid and (os.path.islink(_long(src)) or os.path.islink(_long(snapshots)) or os.path.islink(_long(pr.copper_dir))):
+            _reject_restore_path()
+    if not cid or not os.path.isdir(_long(src)) or src.parent != snapshots:
         raise ToolError(f"no checkpoint '{cid}'", code="NOT_FOUND", fix="checkpoint(action='list')")
     files = snapshot_files(src)
     if not files:
         raise ToolError(f"checkpoint '{cid}' is empty (an interrupted snapshot)", code="NOT_FOUND",
                         fix="checkpoint(action='list') and pick another id")
+    _check_local_restore(pr.copper_dir, snapshots, src, pr.dir, files)
     for f in files:  # check everything first so a restore never stops half-way
         guard_writable(pr.dir / f, format_check=False)
     guard_writable(pr.sch, format_check=False)  # KiCad locks only the root sheet

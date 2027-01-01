@@ -923,6 +923,30 @@ def test_placed_digest_and_tool_plumbing_carry_no_vendor_column_or_dead_tool():
     assert "'jlc' rule preset" not in catalogue.SLIM["pcb_setup"][1]
 
 
+def test_pcbway_header_and_default_fab_config():
+    p = FP.load("pcbway")
+    assert p["bom"]["columns"][-1][0] == "Your Instructions / Notes", p["bom"]["columns"]
+    doc = (ROOT / "docs" / "FAB_PROFILES.md").read_text(encoding="utf-8")
+    assert "Your Instructions / Notes" in doc
+    assert "when it differs from the\n  configured default" in doc or "when it differs from the configured default" in doc
+    # Default fab (jlcpcb) must not create .copper/config.json; non-default (pcbway) must.
+    from copper_kicad.review import project_info
+    with tempfile.TemporaryDirectory(prefix="copper-fab-cfg-") as td:
+        old_home = os.environ.get("COPPER_HOME")
+        os.environ["COPPER_HOME"] = str(Path(td) / "home")
+        try:
+            r1 = project_info.create_project(name="defproj", directory=str(Path(td) / "def"), fab="jlcpcb")
+            assert not (Path(r1["project"]["dir"]) / ".copper" / "config.json").exists(), r1["written"]
+            r2 = project_info.create_project(name="pcbproj", directory=str(Path(td) / "pcb"), fab="pcbway")
+            cfg = json.loads((Path(r2["project"]["dir"]) / ".copper" / "config.json").read_text(encoding="utf-8"))
+            assert cfg["fab"]["profile"] == "pcbway", cfg
+        finally:
+            if old_home is None:
+                os.environ.pop("COPPER_HOME", None)
+            else:
+                os.environ["COPPER_HOME"] = old_home
+
+
 if __name__ == "__main__":
     passed = failed = 0
     tests = [(k, v) for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]

@@ -621,6 +621,27 @@ def test_tantalum_case_code_is_not_read_as_volts():
     assert cp is None or cp[0] != 520.0, cp
 
 
+def test_design_review_tool_rejects_bad_rail_volts():
+    from unittest import mock
+    from copper_kicad import tools  # noqa: F401
+    from copper_kicad.mcp import registry
+
+    d = _TMP / "rv_tool"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "rv_tool.kicad_pro").write_text("{}", encoding="utf-8")
+    (d / "rv_tool.kicad_sch").write_text(
+        '(kicad_sch (version 20250114) (generator "t") (uuid "00000000-0000-0000-0000-000000000003") (paper "A4"))',
+        encoding="utf-8")
+    with mock.patch.object(DR, "load_netlist", return_value={"components": {}, "nets": {}}):
+        r = registry.call_tool("design_review", {"project": str(d), "rail_volts": {"VBUS": "5volts"}}, lambda *a: None)
+        body = r.get("structuredContent") or {}
+        assert r.get("isError") and body.get("error") == "BAD_ARGUMENT", r
+        assert "3V3" in (body.get("fix") or ""), body
+        r2 = registry.call_tool("design_review", {"project": str(d), "rail_volts": ["5V"]}, lambda *a: None)
+        body2 = r2.get("structuredContent") or {}
+        assert r2.get("isError") and body2.get("error") == "BAD_ARGUMENT", r2
+
+
 def _run_all(names=None):
     import time
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f) and (not names or n in names)]

@@ -19,9 +19,9 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-from .. import __version__
+from .. import __version__, programs
 
 IS_WIN = sys.platform == "win32"
 _NO_WINDOW = 0x08000000 if IS_WIN else 0
@@ -121,9 +121,12 @@ def check_kicad(fast: bool = False) -> list[Check]:
         r = subprocess.run([str(inst.cli), "version"], capture_output=True, text=True, timeout=60,
                            creationflags=_NO_WINDOW, env=dict(os.environ, KICAD_CONFIG_HOME=probe_cfg))
         ok = r.returncode == 0 and r.stdout.strip()
+        err = (r.stderr or "").strip()[:200]
+        from ..kicad import compat
+        bad_fix = compat.HOME_FIX if compat.is_missing_home_error(err) else "reinstall KiCad, or set COPPER_KICAD_CLI to a working kicad-cli"
         out.append(Check("kicad_cli", "kicad-cli runs", "ok" if ok else "fail",
-                         f"{inst.cli} → {r.stdout.strip() or r.stderr.strip()[:200]}",
-                         None if ok else "reinstall KiCad, or set COPPER_KICAD_CLI to a working kicad-cli",
+                         f"{inst.cli} → {r.stdout.strip() or err}",
+                         None if ok else bad_fix,
                          ms=int((time.perf_counter() - t) * 1000)))
     except Exception as e:  # noqa: BLE001
         out.append(Check("kicad_cli", "kicad-cli runs", "fail", f"{type(e).__name__}: {e}",
@@ -145,7 +148,7 @@ def check_pcbnew() -> Check:
                      "PCB editing needs it; install KiCad 10.0.x (the Windows/macOS installers bundle Python; "
                      "KiCad 11 no longer has it)", "pcb")
     try:
-        r = subprocess.run([str(py), "-c", "import pcbnew, sys; print(pcbnew.Version()); print(sys.version.split()[0])"],
+        r = subprocess.run([str(py), "-c", programs.NO_CWD + "import pcbnew; print(pcbnew.Version()); print(sys.version.split()[0])"],
                            capture_output=True, text=True, timeout=90, creationflags=_NO_WINDOW,
                            env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")})
         if r.returncode == 0:
@@ -323,6 +326,14 @@ def check_network(timeout=4.0) -> list[Check]:
         return list(ex.map(lambda f: f(), jobs))
 
 
+def _starts_npx(entry: dict | None) -> bool:
+    """The entry of an app starts npx, also as ``cmd /c npx``."""
+    if not entry:
+        return False
+    return any(PureWindowsPath(str(a)).stem.lower() == "npx"
+               for a in [entry.get("command"), *list(entry.get("args") or [])[:2]])
+
+
 def check_clients() -> list[Check]:
     from . import clients
     out = []
@@ -353,6 +364,11 @@ def check_clients() -> list[Check]:
     dup = _claude_code_plugin_duplicate(by_client.get("claude-code", []))
     if dup:
         out.append(dup)
+    npx = sorted({e["name"] for es in by_client.values() for e in es if _starts_npx(e["entry"])})
+    if npx:
+        out.append(Check("client_npx", "KiChow through npx", "warn",
+                         f"{', '.join(npx)}: npx runs a kichow of the project folder first",
+                         "in your home folder, run `npx -y kichow link`", "clients"))
     for b in clients.beside_copper():
         out.append(Check(f"client_{b['client']}_copper", b["name"], "warn", clients.BESIDE_COPPER,
                          f"remove 'copper' from {b['path']} if you no longer use it", "clients"))
@@ -413,8 +429,7 @@ def check_freerouting() -> Check:
 
 
 def check_uv() -> Check:
-    import shutil
-    w = shutil.which("uv")
+    w = programs.which("uv")
     if w:
         return Check("uv", "uv (updates)", "ok", w, group="optional")
     return Check("uv", "uv (updates)", "skip", "not on PATH — only needed for `uv tool upgrade kichow`",

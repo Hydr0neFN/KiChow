@@ -1351,6 +1351,202 @@ def test_regress_parts_search_tool_reports_partial_and_out_of_stock():
         assert p and p["id"] in ("C3012632", "C3659421") and p["match"] == "exact", p
 
 
+def test_regress_resistor_tolerance_power_not_overwritten():
+    """'10k 0603 1 %', '10k 1/4W', '10k 100 mW' must keep 10000 ohm, not 1 or 100 ohm."""
+    from copper_kicad.parts import basic
+    s1 = basic.parse_spec("10k 0603 1 %")
+    assert s1["kind"] == "resistor" and s1["value"] == 10000.0 and s1["unit"] == "ohm", s1
+    assert s1["package"] == "0603" and s1["tolerance"] == 0.01, s1
+    s2 = basic.parse_spec("10k 1/4W")
+    assert s2["kind"] == "resistor" and s2["value"] == 10000.0 and s2["unit"] == "ohm", s2
+    assert s2["power"] == 0.25, s2
+    s3 = basic.parse_spec("10k 100 mW")
+    assert s3["kind"] == "resistor" and s3["value"] == 10000.0 and s3["unit"] == "ohm", s3
+    assert s3["power"] == 0.1, s3
+    s4 = basic.parse_spec("10k 1/8 W 1 % 50")
+    assert s4["value"] == 10000.0 and s4["power"] == 0.125 and s4["tolerance"] == 0.01, s4
+    s5 = basic.parse_spec("4.7k/0603 1/10W")
+    assert s5["value"] == 4700.0 and s5["package"] == "0603" and s5["power"] == 0.1, s5
+    # '/' before a whole number of watts separates: no 603 W resistor
+    for text, value, package, power in (
+        ("10k 0603/1W", 10000.0, "0603", 1.0), ("1k 1%/2512/1W", 1000.0, "2512", 1.0), ("2512/2W 10k", 10000.0, "2512", 2.0),
+        ("100/1W", 100.0, None, 1.0), ("10k/1/4W/0805", 10000.0, "0805", 0.25), ("10k 1 / 4 W", 10000.0, None, 0.25),
+        ("1/2W 470", 470.0, None, 0.5)):
+        s = basic.parse_spec(text)
+        assert (s.get("value"), s.get("package"), s.get("power")) == (value, package, power), (text, s)
+
+
+def test_regress_easyeda_arc_center_sweep_direction():
+    import math
+    # SVG y-down endpoint arc: small CW arc from (0,0) to (1,1) with r=1 has center (0,1), not (1,0)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 0, 1, 1, 1)
+    assert abs(cx - 0.0) < 1e-6 and abs(cy - 1.0) < 1e-6 and abs(dt - math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 0, 0, 1, 1)
+    assert abs(cx - 1.0) < 1e-6 and abs(cy - 0.0) < 1e-6 and abs(dt + math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 1, 1, 1, 1)
+    assert abs(cx - 1.0) < 1e-6 and abs(cy - 0.0) < 1e-6 and abs(dt - 3 * math.pi / 2) < 1e-6, (cx, cy, dt)
+    cx, cy, r, t1, dt = E.arc_center(0, 0, 1, 1, 0, 1, 0, 1, 1)
+    assert abs(cx - 0.0) < 1e-6 and abs(cy - 1.0) < 1e-6 and abs(dt + 3 * math.pi / 2) < 1e-6, (cx, cy, dt)
+    # 5.5x5.5 mm square with rounded corners (r=2.5) stays inside [0, 5.5], never bulging to 10.5
+    d = "M 2.5 0 L 3 0 A 2.5 2.5 0 0 1 5.5 2.5 L 5.5 3 A 2.5 2.5 0 0 1 3 5.5 L 2.5 5.5 A 2.5 2.5 0 0 1 0 3 L 0 2.5 A 2.5 2.5 0 0 1 2.5 0 Z"
+    pts = [pt for poly, _ in E.path_polylines(d) for pt in poly]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    assert max(xs) - min(xs) <= 5.51 and max(ys) - min(ys) <= 5.51, (min(xs), max(xs), min(ys), max(ys))
+
+
+def test_regress_alternatives_tolerance_load_pf_current():
+    from copper_kicad.parts import importer, sourcing
+    orig_part_record = importer.part_record
+    orig_candidates = basic.candidates
+    orig_jlc_query = search.jlc_query
+    try:
+        # 1) Resistor tolerance: 1% target rejects 5%, keeps 1%, 0.5%, and marks unknown tol partial
+        target_r = _r(lcsc="C100", kind="resistor", mfr="R10K-1%", package="0603",
+                      typed={"ohm": 10000.0, "tol": 0.01}, stock=0, class_="Extended")
+        r_5pct = _r(lcsc="C101", kind="resistor", mfr="R10K-5%", package="0603",
+                    typed={"ohm": 10000.0, "tol": 0.05}, stock=5000, class_="Basic")
+        r_1pct = _r(lcsc="C102", kind="resistor", mfr="R10K-1%-B", package="0603",
+                    typed={"ohm": 10000.0, "tol": 0.01}, stock=5000, class_="Basic")
+        r_half = _r(lcsc="C103", kind="resistor", mfr="R10K-0.5%", package="0603",
+                    typed={"ohm": 10000.0, "tol": 0.005}, stock=5000, class_="Extended")
+        r_unk = _r(lcsc="C104", kind="resistor", mfr="R10K-UNK", package="0603",
+                   typed={"ohm": 10000.0}, stock=5000, class_="Extended")
+        importer.part_record = lambda code, live=True, fresh=True: target_r
+        basic.candidates = lambda spec, limit=None: [r_5pct, r_1pct, r_half, r_unk]
+        search.jlc_query = lambda *a, **k: []
+        res = sourcing.alternatives("C100", live=False)
+        got = {x["lcsc"]: x.get("match") for x in res["alternatives"]}
+        assert "C101" not in got, got
+        assert "C102" in got and "C103" in got and got["C104"] == "partial", got
+
+        # 2) Crystal load_pF: 12 pF target rejects 20 pF and 12.5 pF, accepts 12 pF
+        target_x = _r(lcsc="C200", kind="crystal", mfr="XTAL-8M-12", package="SMD3225-4P",
+                      typed={"Hz": 8e6, "load_pF": 12.0}, stock=0, class_="Extended")
+        x_20 = _r(lcsc="C201", kind="crystal", mfr="XTAL-8M-20", package="SMD3225-4P",
+                  typed={"Hz": 8e6, "load_pF": 20.0}, stock=5000, class_="Basic")
+        x_125 = _r(lcsc="C202", kind="crystal", mfr="XTAL-8M-12.5", package="SMD3225-4P",
+                   typed={"Hz": 8e6, "load_pF": 12.5}, stock=5000, class_="Basic")
+        x_12 = _r(lcsc="C203", kind="crystal", mfr="XTAL-8M-12B", package="SMD3225-4P",
+                  typed={"Hz": 8e6, "load_pF": 12.0}, stock=5000, class_="Extended")
+        importer.part_record = lambda code, live=True, fresh=True: target_x
+        basic.candidates = lambda spec, limit=None: [x_20, x_125, x_12]
+        res = sourcing.alternatives("C200", live=False)
+        got = [x["lcsc"] for x in res["alternatives"]]
+        assert got == ["C203"], got
+
+        # 3) Inductor current: 2 A target rejects 1 A, accepts 2.5 A
+        target_l = _r(lcsc="C300", kind="inductor", mfr="L10U-2A", package="SMD4040",
+                      typed={"H": 10e-6, "A": 2.0}, stock=0, class_="Extended")
+        l_low = _r(lcsc="C301", kind="inductor", mfr="L10U-1A", package="SMD4040",
+                   typed={"H": 10e-6, "A": 1.0}, stock=5000, class_="Basic")
+        l_ok = _r(lcsc="C302", kind="inductor", mfr="L10U-2.5A", package="SMD4040",
+                  typed={"H": 10e-6, "A": 2.5}, stock=5000, class_="Extended")
+        importer.part_record = lambda code, live=True, fresh=True: target_l
+        basic.candidates = lambda spec, limit=None: [l_low, l_ok]
+        res = sourcing.alternatives("C300", live=False)
+        got = [x["lcsc"] for x in res["alternatives"]]
+        assert got == ["C302"], got
+
+        # 4) Parametric fallback (LDO / Schottky / MOSFET / Diode): checks current rating
+        target_ldo = _r(lcsc="C400", kind="ldo", mfr="UNIQ-LDO-3V3", package="SOT-223",
+                        typed={"Vout": 3.3, "A": 1.0}, stock=0, class_="Extended")
+        ldo_low = _r(lcsc="C401", kind="ldo", mfr="ALT-LDO-3V3-500", package="SOT-223",
+                     typed={"Vout": 3.3, "A": 0.5}, stock=5000, class_="Basic")
+        ldo_ok = _r(lcsc="C402", kind="ldo", mfr="ALT-LDO-3V3-1A", package="SOT-223",
+                    typed={"Vout": 3.3, "A": 1.0}, stock=5000, class_="Extended")
+        importer.part_record = lambda code, live=True, fresh=True: target_ldo
+        basic.candidates = lambda spec, limit=None: [ldo_low, ldo_ok]
+        res = sourcing.alternatives("C400", live=False)
+        got = [x["lcsc"] for x in res["alternatives"]]
+        assert got == ["C402"], got
+    finally:
+        importer.part_record = orig_part_record
+        basic.candidates = orig_candidates
+        search.jlc_query = orig_jlc_query
+
+
+def test_regress_source_bom_stale_stock_and_unknown_lcsc():
+    from copper_kicad.parts import sourcing
+    orig_comps = sourcing._components
+    orig_by_lcsc = basic.by_lcsc
+    orig_jlc_part = search.jlc_part
+    orig_choose = sourcing._choose
+
+    class _PR:
+        sch = Path("demo.kicad_sch")
+        name = "demo"
+
+    def comp(ref, val, fp, lcsc=""):
+        f = {"LCSC": lcsc} if lcsc else {}
+        return {"ref": ref, "value": val, "footprint": fp, "lib_id": "Device:R", "fields": f, "sheet": "/"}
+
+    snap_rec = _r(lcsc="C111", kind="resistor", mfr="SNAP-R", package="0603",
+                  stock=9999, stock_source="snapshot 2026-01-01", price=[{"qty": 1, "usd": 0.01}], class_="Basic")
+    live_rec = _r(lcsc="C222", kind="resistor", mfr="LIVE-R", package="0603",
+                  stock=9999, stock_source="jlc-assembly", price=[{"qty": 1, "usd": 0.02}], class_="Basic")
+    try:
+        # 1) Unknown LCSC number not in JLC or snapshot -> stock_risks flags it
+        sourcing._components = lambda pr: {"R1": comp("R1", "10k", "Resistor_SMD:R_0603_1608Metric", "C99999999")}
+        basic.by_lcsc = lambda code: None
+        search.jlc_part = lambda code: None
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert r["lines"][0].get("warning") == "C-number not listed in JLC's assembly catalogue", r["lines"]
+        assert any(x["lcsc"] == "C99999999" for x in r["stock_risks"]), r["stock_risks"]
+
+        # 2) Not in JLC, snapshot fallback -> warning + not live note + summary not "live JLC assembly stock" + risk
+        sourcing._components = lambda pr: {"R1": comp("R1", "10k", "Resistor_SMD:R_0603_1608Metric", "C111")}
+        basic.by_lcsc = lambda code: dict(snap_rec)
+        search.jlc_part = lambda code: None
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert r["lines"][0].get("warning") == "C-number not listed in JLC's assembly catalogue", r["lines"]
+        assert "not live" in (r["lines"][0].get("stock_note") or ""), r["lines"][0]
+        assert r["summary"]["stock_source"] != "live JLC assembly stock", r["summary"]
+        assert any(x["lcsc"] == "C111" for x in r["stock_risks"]), r["stock_risks"]
+
+        # 3) Live NetError + snapshot fallback -> not claimed as live
+        def _boom(code):
+            raise C.NetError("offline")
+        search.jlc_part = _boom
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert "not live" in (r["lines"][0].get("stock_note") or ""), r["lines"][0]
+        assert "offline snapshot" in r["summary"]["stock_source"], r["summary"]
+
+        # 4) Mixed live + snapshot -> summary says mixed
+        sourcing._components = lambda pr: {
+            "R1": comp("R1", "10k", "Resistor_SMD:R_0603_1608Metric", "C111"),
+            "R2": comp("R2", "20k", "Resistor_SMD:R_0603_1608Metric", "C222"),
+        }
+        basic.by_lcsc = lambda code: dict(snap_rec) if code == "C111" else dict(live_rec)
+        search.jlc_part = lambda code: dict(live_rec) if code == "C222" else None
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert r["summary"]["stock_source"].startswith("mixed:"), r["summary"]
+
+        # 5) All live -> no stock_note, live summary, no stock_risks
+        sourcing._components = lambda pr: {"R2": comp("R2", "20k", "Resistor_SMD:R_0603_1608Metric", "C222")}
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert "stock_note" not in r["lines"][0], r["lines"][0]
+        assert r["summary"]["stock_source"] == "live JLC assembly stock", r["summary"]
+        assert r["stock_risks"] == [], r["stock_risks"]
+
+        # 6) Offline unknown LCSC -> stock unknown risk
+        sourcing._components = lambda pr: {"R1": comp("R1", "10k", "Resistor_SMD:R_0603_1608Metric", "C88888888")}
+        basic.by_lcsc = lambda code: None
+        r = sourcing.source_bom(_PR(), {"write": False, "live": False})
+        assert any(x["lcsc"] == "C88888888" and x["risk"] == "stock unknown" for x in r["stock_risks"]), r["stock_risks"]
+
+        # 7) Assigned part returning snapshot record while live=True -> tagged not live
+        sourcing._components = lambda pr: {"R1": comp("R1", "10k", "Resistor_SMD:R_0603_1608Metric")}
+        sourcing._choose = lambda spec, pol, live: (dict(snap_rec), "snapshot pick", [], [])
+        r = sourcing.source_bom(_PR(), {"write": False, "live": True})
+        assert "not live" in (r["lines"][0].get("stock_note") or ""), r["lines"][0]
+        assert r["summary"]["stock_source"] != "live JLC assembly stock", r["summary"]
+    finally:
+        sourcing._components = orig_comps
+        basic.by_lcsc = orig_by_lcsc
+        search.jlc_part = orig_jlc_part
+        sourcing._choose = orig_choose
+
+
 if __name__ == "__main__":
     _tmp_home()
     passed = failed = skipped = 0

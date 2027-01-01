@@ -678,12 +678,32 @@ def _build(pr, width, height, radius, holes, layers, outline, steps, router, pou
             errs.insert(0, {"type": "did_not_fit", "n": 1, "msg": place_problem.get("message", "")[:140],
                             "fix": "a bigger board: board_build(width=..., height=..., outline='replace') then "
                                    "pcb_place(auto=true, clear_tracks=true) and board_build(steps=['route','pour','verify'])"})
+        empty_board = False
+        if pr.pcb.exists():
+            try:
+                from ..review.fab import board_footprints
+                empty_board = not any(f.get("pad_count") for f in board_footprints(pr)["footprints"])
+            except Exception:  # noqa: BLE001
+                empty_board = False
+        if empty_board:
+            has_sch_parts = False
+            try:
+                if pr.sch.exists():
+                    from ..sch.model import Schematic
+                    has_sch_parts = any(Schematic.load(f, pr.name).symbols(include_power=False) for f in pr.sheets())
+            except Exception:  # noqa: BLE001
+                has_sch_parts = False
+            msg = ("Board has no pads; sync schematic parts with pcb_sync, then run board_build again"
+                   if has_sch_parts else
+                   "Board has no pads; add schematic parts with sch_apply, then run board_build again")
+            errs.insert(0, {"type": "empty", "n": 1, "msg": msg,
+                            "fix": "pcb_sync() then board_build()" if has_sch_parts else "sch_apply(...) then board_build()"})
         if errs:
             data["findings"] = errs
         if warn:
             data["other_warnings"] = warn
         blockers = [c for c, bad in (("erc", e.get("errors")), ("drc", d.get("errors")), ("unrouted", d.get("unconnected")),
-                                     ("parity", d.get("parity"))) if bad]
+                                     ("parity", d.get("parity")), ("empty", empty_board)) if bad]
         if blockers:
             data["blockers"] = blockers
         data["fab_ready"] = not blockers and not place_problem and not failed

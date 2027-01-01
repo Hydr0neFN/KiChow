@@ -65,12 +65,15 @@ def run(script: str, request: dict, timeout: int = 300) -> dict:
             # pcbnew belongs to another KiCad series (on Linux every install shares the system python3)
             request = dict(request, expect_series=inst.ver.series)
             environ["COPPER_EXPECT_KICAD_SERIES"] = inst.ver.series
-    # path vars so footprint 3D paths etc. resolve the same way KiCad does
+    # path vars so footprint 3D paths etc. resolve the same way KiCad does. Not the text variables of the .kicad_pro:
+    # the project can be another person's, and a PYTHONPATH from there would load its modules. pcbnew reads them itself.
     try:
-        for k, v in env.path_vars(Path(request["pcb"]).parent if request.get("pcb") else None).items():
+        for k, v in env.path_vars(None).items():
             environ.setdefault(k, v)
     except Exception:  # noqa: BLE001
         pass
+    if request.get("pcb"):
+        environ.setdefault("KIPRJMOD", str(Path(request["pcb"]).parent))
     try:
         r = subprocess.run([str(py), "-X", "utf8", str(path)], input=json.dumps(request), capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=timeout, env=environ,

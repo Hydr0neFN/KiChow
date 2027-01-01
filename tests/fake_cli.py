@@ -91,7 +91,7 @@ def first_line(res) -> str:
 def claude(argv: list) -> int:
     flags, i = {}, 0
     takes = ("--output-format", "--mcp-config", "--tools", "--disallowedTools", "--allowedTools", "--permission-mode",
-             "--append-system-prompt-file", "--model", "--resume")
+             "--append-system-prompt-file", "--model", "--resume", "--setting-sources")
     while i < len(argv):
         if argv[i] in takes:
             flags[argv[i]] = argv[i + 1]

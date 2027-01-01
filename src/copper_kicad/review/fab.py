@@ -99,10 +99,14 @@ def board_footprints(pr) -> dict:
         attrs = {str(a) for a in attr[1:]}
         lib, _, name = str(fp[1]).rpartition(":")
         pads = [p for p in sexpr.find_all(fp, "pad") if len(p) > 2 and str(p[2]) != "np_thru_hole" and _on_copper(p)]
+        pad_types = {str(p[2]) for p in pads}
+        has_smd = bool(pad_types & {"smd", "connect"})
+        has_pth = "thru_hole" in pad_types
+        mount = "mixed" if (has_smd and has_pth) else ("tht" if has_pth else ("smd" if has_smd else "none"))
         fps.append({"ref": ref, "value": fields.get("Value", ""), "lib": lib, "name": name,
                     "layer": "bottom" if sexpr.value(fp, "layer") == "B.Cu" else "top",
                     "rotation": rot, "pos": [x0, y0], "pads_center": _pads_center(pads, x0, y0, rot),
-                    "pad_count": len(pads), "smd": "smd" in attrs, "tht": "through_hole" in attrs,
+                    "pad_count": len(pads), "smd": "smd" in attrs, "tht": "through_hole" in attrs, "mount": mount,
                     "board_only": "board_only" in attrs, "dnp": "dnp" in attrs or sexpr.value(fp, "dnp") in ("yes", True),
                     "exclude_from_bom": "exclude_from_bom" in attrs, "exclude_from_pos": "exclude_from_pos_files" in attrs,
                     "fields": fields})
@@ -597,8 +601,17 @@ def fab_export(pr, profile: str | None = None, out_dir: str | None = None, waive
         assembly = offered
     _p = progress or (lambda f, m="": None)
     _p(0.05, "reading board")
-    out = Path(out_dir) if out_dir else _out_dir(pr) / "fab"
-    out.mkdir(parents=True, exist_ok=True)
+    if out_dir:
+        out = Path(os.path.expanduser(out_dir))
+        if not out.is_absolute():
+            out = pr.dir / out
+    else:
+        out = _out_dir(pr) / "fab"
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ToolError(f"Cannot create output folder {out}; choose a writable folder", code="BAD_PATH",
+                        fix="choose a writable folder") from e
     stats = board_stats(pr)
     fps = board_footprints(pr)
     stats["_soldered_footprints"] = sum(1 for f in fps["footprints"] if f.get("pad_count"))
@@ -797,7 +810,8 @@ def _summary(pr, stats: dict, parts: list[dict], res: dict, prof: dict) -> dict:
         by_part = {ln["part"]: ln for ln in _bom_lines(parts)}
         s.update({"assembled_parts": len(parts), "unique_parts": len(uniq), "part_field": res.get("part_field"),
                   "unsourced_parts": sum(1 for p in parts if not p.get("part")),
-                  "tht_parts": sum(1 for p in parts if p["fp"].get("tht")),
+                  "tht_parts": sum(1 for p in parts if _mount_kind(p["fp"]) == "tht"),
+                  "mixed_mount_parts": sum(1 for p in parts if _mount_kind(p["fp"]) == "mixed"),
                   "bottom_side_parts": sum(1 for p in parts if p["fp"].get("layer") == "bottom")})
         pc = prof.get("part_classes") or {}
         if pc.get("field"):
@@ -832,6 +846,8 @@ def _summary(pr, stats: dict, parts: list[dict], res: dict, prof: dict) -> dict:
             notes.append(f"{s['bottom_side_parts']} parts on the bottom: needs double-sided assembly (or move them top)")
         if s["tht_parts"]:
             notes.append(f"{s['tht_parts']} through-hole part(s): " + (lim.get("tht_note") or "check how your assembler handles THT"))
+        if s["mixed_mount_parts"]:
+            notes.append(f"{s['mixed_mount_parts']} mixed SMD/PTH part(s): Confirm how the assembler solders mixed-mount shield tabs.")
     notes += list(prof.get("order_notes") or [])
     s["order_notes"] = notes
     return s
@@ -845,7 +861,23 @@ EXPORT_KINDS = ["pdf_schematic", "svg", "pcb_pdf", "step", "glb", "vrml", "ipc25
                 "drill", "gerbers", "render3d", "stats", "ipcd356"]
 
 
-def export(pr, kind: str, out: str | None = None, layers: list[str] | None = None, view: str = "iso") -> dict:
+def _mount_kind(fp: dict) -> str:
+    m = fp.get("mount")
+    if m:
+        return m
+    return "tht" if fp.get("tht") else "smd"
+
+
+def _is_inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def export(pr, kind: str, out: str | None = None, layers: list[str] | None = None, view: str = "iso",
+           overwrite: bool = False) -> dict:
     if kind not in EXPORT_KINDS:
         raise ToolError(f"unknown export kind '{kind}'", code="BAD_ARGUMENT", fix=f"one of {EXPORT_KINDS}")
     needs_pcb = kind not in ("pdf_schematic", "svg", "netlist", "bom")
@@ -873,6 +905,12 @@ def export(pr, kind: str, out: str | None = None, layers: list[str] | None = Non
             raise ToolError(f"{kind} export needs a folder, but {target} is a file", code="BAD_ARGUMENT",
                             fix="pass a folder path (or omit out)")
     if not is_dir:
+        if target.exists() and not overwrite and not _is_inside(target, base):
+            raise ToolError(
+                f"Output already exists; choose a new name or confirm replacement ({target})",
+                code="FILE_EXISTS",
+                fix="Output already exists; choose a new name or confirm replacement (pass overwrite=true).",
+            )
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             target.unlink()
