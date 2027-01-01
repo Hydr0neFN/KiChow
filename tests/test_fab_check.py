@@ -1243,6 +1243,9 @@ def test_plugged_vias_uses_drill_and_via_in_pad_counts_pads():
     vip = _row(FC.judge(m, _jlc()), "via_in_pad")
     assert vip["status"] == "advice" and vip["value"] == "3 SMD pads with via holes", vip
 
+    if not _have_kicad():
+        print("SKIP the board part of test_plugged_vias_uses_drill_and_via_in_pad_counts_pads (no KiCad)")
+        return
     # Real KiCad board: plugged_vias checks drill (limit 0.50), not outer diameter.
     def _via_board(name, outer, drill, two_in_pad=False):
         pdir = _TMP / name
