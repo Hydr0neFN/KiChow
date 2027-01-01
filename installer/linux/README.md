@@ -37,9 +37,9 @@ kichow setup
 For one fixed version, give the wheel address of that release instead of the name:
 
 ```sh
-uv tool install --python 3.12 https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.7/kichow-1.2.7-py3-none-any.whl
+uv tool install --python 3.12 https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.8/kichow-1.2.8-py3-none-any.whl
 # or
-pipx install https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.7/kichow-1.2.7-py3-none-any.whl
+pipx install https://github.com/Hydr0neFN/KiChow/releases/download/v1.2.8/kichow-1.2.8-py3-none-any.whl
 ```
 
 Update: `uv tool upgrade kichow` (or `pipx upgrade kichow`). Remove: `kichow uninstall --all`.

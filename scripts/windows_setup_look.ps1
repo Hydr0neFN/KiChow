@@ -1,6 +1,6 @@
 # Clicks through KiChow-Setup.exe as a user does, and takes a picture of each page, of Settings > Apps and of the removal.
 # For a throw-away Windows (CI) only.
-param([Parameter(Mandatory)][string]$Setup, [string]$Out = 'look')
+param([Parameter(Mandatory)][string]$Setup, [string]$Out = 'look', [string]$Old = '')
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This script installs and removes KiChow for the current user: run it in CI or a virtual machine.' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -41,7 +41,7 @@ function Walk($title, $prefix) {
         $names = (Buttons $w | ForEach-Object { $_.Name }) -join ' | '
         $new = $names -ne $last; $last = $names
         if ($new) { Write-Host "  $prefix : $names"; Shot $prefix }
-        foreach ($b in 'Finish', 'Next*', 'I Agree', 'Install', 'Uninstall', 'OK', 'Close') { if (Press $w $b) { break } }
+        foreach ($b in 'Finish', 'Next*', 'I Agree', 'Install', 'Update', 'Repair', 'Uninstall', 'OK', 'Yes', 'Close') { if (Press $w $b) { break } }
     }
     $false
 }
@@ -56,6 +56,13 @@ try {   # the list filtered for KiChow, as a user types it
 Shot 'settings-apps'
 $e = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'KiChow*' }
 if (-not $e) { Write-Host 'FAIL no entry after the click-through'; exit 1 }
+if ($Old) {   # the same PC with an older version: one click updates it
+    Start-Process cmd "/c $($e.QuietUninstallString)" -Wait; while (Test-Path $e.InstallLocation) { Start-Sleep 1 }; Start-Sleep 3
+    Invoke-WebRequest "https://github.com/Hydr0neFN/KiChow/releases/download/v$Old/KiChow-Setup.exe" -OutFile "$env:RUNNER_TEMP\old.exe"
+    Start-Process "$env:RUNNER_TEMP\old.exe" '/S' -Wait
+    Start-Process $Setup; $ok = (Walk 'KiChow*Setup*' 'update') -and $ok
+    Start-Process $Setup; $ok = (Walk 'KiChow*Setup*' 'again') -and $ok
+}
 Start-Process ($e.UninstallString.Trim('"'))
 $un = Walk 'KiChow*Uninstall*' 'remove'
 Write-Host "removal clicked through: $un"; Start-Sleep 5; Shot 'after-removal'

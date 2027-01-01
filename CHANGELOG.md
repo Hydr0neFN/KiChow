@@ -5,6 +5,15 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.8] - 2027-01-02
+
+### Added
+
+- KiChow-Setup.exe looks for an installed KiChow and tests if it starts. It offers to update an older version or to repair a broken one with
+  one click, and it asks before it replaces a newer one. Your settings stay, and an AI app that you disconnected stays disconnected.
+- A KiChow from `uv tool install` becomes the Windows app: Setup moves its AI apps to the new copy and removes the old one. An installation from
+  a source folder stays.
+
 ## [KiChow 1.2.7] - 2027-01-01
 
 ### Added
