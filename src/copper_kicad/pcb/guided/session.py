@@ -139,6 +139,7 @@ def _protect(cfg, board, rects):
             cfg.regions.append(r)
 
 
+@boardmod.one_writer
 def route(pr, plan: dict | None = None, *, ripup: str = "none", nets: list[str] | None = None,
           dry_run: bool = False, compare: bool = False, while_open: str = "refuse", progress=None) -> dict:
     """Route the board with the guided router. See tools/route_tools.py for the user-facing contract."""

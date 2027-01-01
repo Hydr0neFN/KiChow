@@ -158,6 +158,59 @@ def test_pcb_setup_keeps_a_kicad_pro_that_was_saved_meanwhile():
     assert d.get("text_variables") == {"REV": "B"} and d.get("net_settings"), d
 
 
+def test_a_router_and_a_board_edit_do_not_run_at_one_time():
+    import threading
+    from copper_kicad import project as P
+    from copper_kicad.mcp.registry import ToolError
+    from copper_kicad.pcb import board, route
+    from copper_kicad.pcb.guided import session
+    pr = _mini()
+    held, done, wait = threading.Event(), threading.Event(), board.BUSY_WAIT_S
+
+    def hold():
+        with board.board_lock(pr):
+            held.set()
+            done.wait(20)
+    t = threading.Thread(target=hold)
+    t.start()
+    held.wait(20)
+    board.BUSY_WAIT_S = 0.1
+    try:
+        for fn in (session.route, route.autoroute, lambda p: board.run_ops(p, [{"op": "x"}])):
+            try:
+                fn(pr)
+                raise AssertionError("wrote the board during another write")
+            except ToolError as e:
+                assert e.code == "PROJECT_BUSY", e.to_dict()
+        with P.project_lock(pr):        # an edit of the schematic does not wait for the board
+            pass
+    finally:
+        board.BUSY_WAIT_S = wait
+        done.set()
+        t.join()
+
+
+def test_start_in_a_deleted_folder():
+    import subprocess
+    if os.name == "nt":
+        print("SKIP Windows does not delete the current folder")
+        return
+    code = ("import os, sys, tempfile; d = tempfile.mkdtemp(); os.chdir(d); os.rmdir(d); "
+            "sys.path.insert(0, sys.argv[1]); import copper_kicad.programs")
+    r = subprocess.run([sys.executable, "-c", code, str(ROOT / "src")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_same_name_in_a_subfolder_is_another_design():
+    from copper_kicad import project as P
+    pr = _mini()
+    old = pr.dir / "old" / pr.sch.name
+    old.parent.mkdir()
+    old.write_text(pr.sch.read_text(encoding="utf-8"), encoding="utf-8")
+    (pr.dir / f"~{pr.sch.name}.lck").write_text("{}", encoding="utf-8")
+    assert P._lock_state(old)[0] is None and P._lock_state(pr.sch)[0] is not None
+
+
 if __name__ == "__main__":
     passed = failed = 0
     for name, fn in sorted((k, v) for k, v in dict(globals()).items() if k.startswith("test_") and callable(v)):

@@ -489,6 +489,7 @@ def _preflight(pr, ignore, only, cap_s: float) -> dict | None:
         return {"ok": True, "skipped": f"preflight could not run: {str(e)[:160]}"}
 
 
+@board.one_writer
 def autoroute(pr, passes: int = 30, timeout: int = 600, clear_existing: bool = False,
               ignore_nets: list[str] | None = None, while_open: str = "refuse", progress=None,
               rounds: int = 3, signal_layers: list[str] | None = None, keep_worse: bool = False,

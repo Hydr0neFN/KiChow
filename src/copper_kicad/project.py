@@ -367,11 +367,12 @@ def _lock_state(path: Path) -> tuple[Path | None, bool, Path | None]:
         folders = dict.fromkeys((p.parent, Path(compat._project_dir_of(str(p)))))
         for cand in [c for d in folders for c in sorted(d.glob("~*.kicad_sch.lck"))]:
             try:
-                if _lock_owner_file(cand) != p.name and not _root_contains(cand.with_name(_lock_owner_file(cand)), p):
+                other = cand.parent != p.parent or _lock_owner_file(cand) != p.name
+                if other and not _root_contains(cand.with_name(_lock_owner_file(cand)), p):
                     continue          # the open root of another design in this folder
                 if time.time() - cand.stat().st_mtime < 3 * 86400:
                     fresh = cand
-                    is_root = _lock_owner_file(cand) != p.name
+                    is_root = other
                     break
                 if stale is None:
                     stale = cand
@@ -436,7 +437,7 @@ _HELD_LOCKS = threading.local()
 
 
 @contextmanager
-def project_lock(pr: Project, timeout: float = 0.0):
+def project_lock(pr: Project, timeout: float = 0.0, name: str = ".edit.lock"):
     """Cross-process exclusive lock for mutating edits of a project.
 
     Reentrant within the same thread so callers may hold the lock from pre-read
@@ -444,7 +445,7 @@ def project_lock(pr: Project, timeout: float = 0.0):
     Raises ToolError(code='PROJECT_BUSY') if another process or thread holds it.
     """
     _own_store(pr)
-    lock_path = pr.copper_dir / ".edit.lock"
+    lock_path = pr.copper_dir / name
     key = os.path.normcase(os.path.realpath(str(lock_path)))
     held = getattr(_HELD_LOCKS, "keys", None)
     if held is None:

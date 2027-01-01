@@ -86,7 +86,7 @@ version that KiChow started from. The format follows
   no longer stops the later answers.
 - A checkpoint refuses a `.copper` folder that is a link to another folder. Before, a downloaded project with such a link could
   make KiChow delete folders outside the project.
-- Two board edits of one project at the same time wait for each other. Before, one of them could be lost.
+- Two board edits of one project at the same time wait for each other, also an edit and a router. Before, one of them could be lost.
 - `pcb_setup` keeps what KiCad saved in the `.kicad_pro` while the board was changed.
 
 ## [KiChow 1.2.3] - 2026-12-27

@@ -32,7 +32,10 @@ clean_pythonpath(os.environ)      # every child gets this environment, also the 
 def path_folders() -> list[str]:
     """The folders of the PATH that are not the project's: absolute ones, without the ``node_modules/.bin`` of the
     current folder and of its parents (``npx`` puts them on the PATH)."""
-    here = os.path.join(os.path.realpath(os.getcwd()), "").lower()
+    try:
+        here = os.path.join(os.path.realpath(os.getcwd()), "").lower()
+    except OSError:         # the current folder was deleted
+        here = ""
     kept = []
     for folder in os.environ.get("PATH", os.defpath).split(os.pathsep):
         if IS_WIN:
