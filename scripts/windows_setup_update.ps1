@@ -39,9 +39,23 @@ Set-ItemProperty $key.PSPath Version '99.0.0'
 $code = Run $Setup
 Check 'a silent Setup does not replace it' (($code -ne 0) -and ((Get-ItemProperty $key.PSPath).Version -eq '99.0.0')) "exit $code"
 Set-ItemProperty $key.PSPath Version $new
+
+Write-Host '--- things of other programs, added after KiChow'
+$j = Get-Content $claude -Raw | ConvertFrom-Json
+$j.mcpServers | Add-Member later ([pscustomobject]@{ command = 'later.exe'; args = @('x') }); $j | Add-Member theme 'dark'
+[IO.File]::WriteAllText($claude, ($j | ConvertTo-Json -Depth 9))
+$paths = [Environment]::GetEnvironmentVariable('Path', 'User'); [Environment]::SetEnvironmentVariable('Path', "$paths;C:\later\bin", 'User')
+$menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Later'; New-Item -ItemType Directory -Force $menu | Out-Null; Set-Content "$menu\later.txt" 'x'
+Check 'an update keeps them' (((Run $Setup) -eq 0) -and ((Get-Content $claude -Raw | ConvertFrom-Json).mcpServers.later.command -eq 'later.exe'))
 Remove-Item $own; Remove-KiChow
 Check 'removed' (-not (Test-Path $dir))
-Check 'the settings of the AI app are as before' ((Get-FileHash $claude).Hash -eq $before)
+$j = Get-Content $claude -Raw | ConvertFrom-Json
+Check 'the entries of others are all there' (($j.mcpServers.other.command -eq 'other.exe') -and ($j.mcpServers.later.command -eq 'later.exe') -and ($j.mcpServers.later.args[0] -eq 'x') -and ($j.theme -eq 'dark')) (Get-Content $claude -Raw)
+Check 'the entry of KiChow is gone' (-not $j.mcpServers.kichow)
+$now = [Environment]::GetEnvironmentVariable('Path', 'User')
+Check 'PATH keeps the later entry and loses ours' (($now -like '*C:\later\bin*') -and ($now -notlike '*KiChow*')) $now
+Check 'the Start menu of others is there' (Test-Path "$menu\later.txt")
+[IO.File]::WriteAllText($claude, '{"mcpServers": {"other": {"command": "other.exe", "args": []}}}')
 
 Write-Host '--- a copy of uv'
 uv tool install -q "kichow==$Old"
