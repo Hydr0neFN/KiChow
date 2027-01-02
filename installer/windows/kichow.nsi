@@ -14,7 +14,7 @@
 ;  for each AI app the user ticked.
 ;
 ;  Built by scripts/build_release.py, which passes:
-;    /DVERSION=1.2.8 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
+;    /DVERSION=1.2.9 /DSTAGE=<staging dir> /DWHEEL=<wheel file name> /DOUTFILE=<exe>
 ;
 ;  Test mode: if the environment variable COPPER_CONFIG_HOME_OVERRIDE is set
 ;  (or /NOSYSTEM is passed) the installer skips everything outside the install
@@ -272,10 +272,41 @@ FunctionEnd
 !insertmacro DEFINE_STOP_KICHOW "un."
 
 ; ── sections ───────────────────────────────────────────────────────────────
+; uv puts a junction in "python" that points at $INSTDIR\python. RMDir /r follows it and deletes the new Python; rd does not.
+!macro DropOld DIR
+  ${If} ${FileExists} "$INSTDIR\${DIR}\*.*"
+    nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c rd /s /q "$INSTDIR\${DIR}"'
+    Pop $0
+  ${EndIf}
+!macroend
+
+!macro PutBack DIR
+  ${If} ${FileExists} "$INSTDIR\old\${DIR}\*.*"
+    RMDir /r "$INSTDIR\${DIR}"
+    Rename "$INSTDIR\old\${DIR}" "$INSTDIR\${DIR}"
+  ${EndIf}
+!macroend
+
 Section "KiChow core (required)" SecCore
   SectionIn RO
   Call StopRunningKiChow
+  ; The program of an older version moves to "old". It goes when the new one starts, and comes back when the new one fails.
   SetOutPath "$INSTDIR"
+  !insertmacro DropOld "gone"
+  ${If} ${FileExists} "$INSTDIR\old\tools\*.*"      ; a Setup that was killed: "old" has the last program that worked
+    RMDir /r "$INSTDIR\tools"
+    RMDir /r "$INSTDIR\bin"
+    RMDir /r "$INSTDIR\python"
+  ${ElseIf} ${FileExists} "$INSTDIR\tools\*.*"
+    CreateDirectory "$INSTDIR\old"
+    Rename "$INSTDIR\bin" "$INSTDIR\old\bin"
+    Rename "$INSTDIR\python" "$INSTDIR\old\python"
+    Rename "$INSTDIR\tools" "$INSTDIR\old\tools"      ; the last one: "old\tools" means that all three are there
+    ClearErrors
+  ${EndIf}
+  RMDir /r "$INSTDIR\wheels"
+  RMDir /r "$INSTDIR\LICENSES"
+  RMDir /r "$INSTDIR\python-dist"
   File "${STAGE}\uv.exe"
   File "${STAGE}\LICENSE.txt"
   File "${STAGE}\NOTICE.txt"
@@ -336,10 +367,17 @@ Section "KiChow core (required)" SecCore
   ${EndIf}
   ${If} $1 != 0
     DetailPrint "KiChow's environment is not usable (uv exit $0, kichow version exit $1)."
+    !insertmacro PutBack "tools"
+    !insertmacro PutBack "bin"
+    !insertmacro PutBack "python"
+    RMDir "$INSTDIR\old"
     MessageBox MB_ICONSTOP|MB_OK "KiChow could not create its Python environment (uv exit code $0).$\r$\n$\r$\nQuit your AI apps (Claude Desktop, Cursor, …), check your internet connection and run Setup again. Details are in the log above." /SD IDOK
     Abort "KiChow core installation failed."
   ${EndIf}
   RMDir /r "$INSTDIR\python-dist"
+  Rename "$INSTDIR\old" "$INSTDIR\gone"      ; in one step, so that a half deleted program never counts as the last one that worked
+  !insertmacro DropOld "gone"
+  ClearErrors
 
   ; --yes changes nothing in KiCad's own settings (library tables, themes, hotkeys, the IPC API):
   ; those are offered item by item on the setup page the Finish page opens.
@@ -451,7 +489,7 @@ Section "-Register clients" SecRegister
       DetailPrint "Some apps could not be connected — open Start menu › KiChow doctor"
     ${EndIf}
   ${EndIf}
-  ${If} $NoSystem != "1"      ; a copy from `uv tool install`: its AI apps move here, then it goes
+  ${If} $NoSystem != "1"      ; a copy of uv or pipx: its AI apps move here, then it goes. Old downloads go too
     nsExec::ExecToLog '"$INSTDIR\bin\kichow.exe" _takeover "$INSTDIR\uv.exe"'
     Pop $0
   ${EndIf}
@@ -666,6 +704,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\python"
   RMDir /r "$INSTDIR\wheels"
   RMDir /r "$INSTDIR\python-dist"
+  RMDir /r "$INSTDIR\old"
+  RMDir /r "$INSTDIR\gone"
   Delete "$INSTDIR\uv.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\NOTICE.txt"

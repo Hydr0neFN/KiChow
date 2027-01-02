@@ -1396,13 +1396,15 @@ def test_takeover_moves_the_apps_and_removes_the_copy_of_uv():
         calls, moved = [], []
 
         def call(uv, *args):
+            if args[:1] == ("environment",):
+                return 1, ""                                         # no pipx here
             calls.append(args)
             return 0, {("tool", "dir"): str(tools), ("tool", "dir", "--bin"): str(bins)}.get(args, "")
 
         def go(action="updated"):
             calls.clear()
             moved.clear()
-            return takeover.run("uv", lambda names: moved.extend(names) or {"changes": [{"action": action}]}, entries, call, lambda: [])
+            return " ".join(takeover.run("uv", lambda names: moved.extend(names) or {"changes": [{"action": action}]}, entries, call, lambda: []))
 
         gone = ("tool", "uninstall", "kichow")
         assert go() == "" and gone not in calls                      # no receipt: not made by uv
@@ -1411,6 +1413,36 @@ def test_takeover_moves_the_apps_and_removes_the_copy_of_uv():
         (old / "uv-receipt.toml").write_text('requirements = [{ name = "kichow" }]', encoding="utf-8")
         assert "removed" in go() and gone in calls and moved == ["cursor", "gemini"], (calls, moved)
         assert go("error").startswith("kept") and gone not in calls  # an app still needs the old copy
+
+
+def test_takeover_removes_a_copy_of_pipx_and_old_downloads():
+    from unittest import mock
+
+    from copper_kicad.install import takeover
+    with tempfile.TemporaryDirectory() as tmp:
+        old = Path(tmp) / "venvs" / "kichow"
+        old.mkdir(parents=True)
+        calls = []
+
+        def call(tool, *args):
+            calls.append((tool, *args))
+            return {"PIPX_LOCAL_VENVS": (0, str(old.parent)), "PIPX_BIN_DIR": (0, str(Path(tmp) / "bin"))}.get(args[-1], (1, "") if tool == "uv" else (0, ""))
+
+        with mock.patch.object(takeover.programs, "which", lambda name: "pipx"):
+            go = lambda: takeover.run("uv", lambda names: {"changes": []}, lambda: [], call, lambda: [])  # noqa: E731
+            (old / "pipx_metadata.json").write_text('{"main_package": {"pip_args": ["--editable"]}}', encoding="utf-8")
+            assert go()[0].startswith("kept") and ("pipx", "uninstall", "kichow") not in calls
+            (old / "pipx_metadata.json").write_text('{"main_package": {"pip_args": []}}', encoding="utf-8")
+            assert go()[0].startswith("removed") and ("pipx", "uninstall", "kichow") in calls
+        tools = Path(tmp) / "home" / "tools"
+        (tools / "jre-21" / "bin").mkdir(parents=True)
+        (tools / "jre-25").mkdir()
+        for name in ("freerouting-2.1.0.jar", "freerouting-2.2.3.jar", "mine.jar"):
+            (tools / name).write_text("x")
+        with mock.patch.dict(os.environ, {"COPPER_HOME": str(tools.parent)}):
+            os.environ.pop("COPPER_FREEROUTING_VERSION", None)
+            assert len(takeover.clear_downloads()) == 2
+        assert sorted(p.name for p in tools.iterdir()) == ["freerouting-2.2.3.jar", "jre-25", "mine.jar"]
 
 
 def test_update_names_the_step_and_changes_nothing():

@@ -120,7 +120,8 @@ capacitor beside it, only with another number. With intent, the `intent` tool ca
 
 | Version | What it added |
 |---|---|
-| [1.2.8](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.8), the latest | KiChow-Setup.exe finds an installed version and updates or repairs it with one click |
+| [1.2.9](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.9), the latest | KiChow-Setup.exe clears what an older version left, and puts the older version back when an update fails |
+| [1.2.8](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.8) | KiChow-Setup.exe finds an installed version and updates or repairs it with one click |
 | [1.2.7](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.7) | KiChow-Setup.exe for Windows: install with a few clicks, remove in Settings → Apps. `kichow update` names the newest version and how to get it |
 | [1.2.6](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.6) | repairs for slow and broken connections: searches ask again, and downloads go on where they stopped. Clearer messages from `kichow setup` and `kichow doctor` |
 | [1.2.5](https://github.com/Hydr0neFN/KiChow/releases/tag/v1.2.5) | `parts_import` warns when the pads of a footprint are too near its holes. Repairs: dead track ends after the router, ground pads that the pour left open, near values and oscillators in the parts search |
@@ -192,7 +193,7 @@ KiChow runs on your machine and has no telemetry. Your AI app may send tool resu
 - sign in to GitHub, if you link it without the GitHub CLI
 
 Every project KiChow creates or edits gets one text variable in its `.kicad_pro`: `COPPER_MCP` = the KiChow
-version, e.g. `1.2.8`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
+version, e.g. `1.2.9`. It records only that the tool was used, nothing about you or the design. It shows nowhere on
 the sheet or board unless you put `${COPPER_MCP}` in a text item, and you can delete it in KiCad's
 Schematic Setup ▸ Text Variables (KiChow writes it again the next time it edits the project). While the project
 is open in KiCad it is left alone, because the editor's next save would overwrite it; the next

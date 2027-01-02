@@ -5,6 +5,17 @@ version that KiChow started from. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [KiChow 1.2.9] - 2027-01-02
+
+### Added
+
+- KiChow-Setup.exe removes what an older version left: its program files, its packages, its private Python, and older routers and Java runtimes.
+  It also takes over a KiChow from `pipx`, as it does for `uv`. Your settings, parts, projects and sign-ins stay.
+
+### Changed
+
+- When an update fails, KiChow-Setup.exe puts the older version back, so your AI apps keep a KiChow that works.
+
 ## [KiChow 1.2.8] - 2027-01-02
 
 ### Added
