@@ -19,6 +19,11 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
 
    This writes `dist/kichow-<version>-py3-none-any.whl` and `dist/SHA256SUMS.txt`. The one-line installers need the second
    file. If you build the wheel again, write the sum again.
+
+   `KiChow-Setup.exe` comes from CI, not from this computer: the workflow
+   [`windows-setup.yml`](../.github/workflows/windows-setup.yml) builds it and tests it on a clean Windows (install, update,
+   repair, take over from uv, remove). Take the artifact `KiChow-Setup` of the run of the commit that you release, and name the
+   file `KiChow-Setup.exe`: the README links to this name. Add its sum to `SHA256SUMS.txt`.
 4. Run the checks and test suite:
 
    ```bash
@@ -31,8 +36,8 @@ KiChow is released from GitHub (`https://github.com/Hydr0neFN/KiChow`). The rele
    CI must be green for the commit that you release. Its job "install, use, remove" (`scripts/remove_check.py`) installs
    KiChow on a real KiCad, uses it, runs `kichow uninstall --all` and fails for each path that is not as before.
 5. Tag `v<version>` and push the tag.
-6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl` and `dist/SHA256SUMS.txt`.
-   The sum must be of the wheel that the release carries. This also uploads the version
+6. Create the GitHub release for `v<version>` and attach `dist/kichow-<version>-py3-none-any.whl`, `dist/KiChow-Setup.exe`
+   and `dist/SHA256SUMS.txt`. The sums must be of the files that the release carries. This also uploads the version
    to [PyPI](#pypi), where a version can never be replaced: do the checks of step 4 first.
    `plugin/.mcp.json` points directly to that release asset URL:
    `https://github.com/Hydr0neFN/KiChow/releases/download/v<version>/kichow-<version>-py3-none-any.whl`.
@@ -61,7 +66,8 @@ with an empty `COPPER_HOME`.
 
 ## Inherited packaging
 
-`installer/`, `mcpb/` and `npm/` come from Copper for KiCad. They carry the KiChow name, but are not released yet. <!-- old name: Copper for KiCad -->
+`installer/`, `mcpb/` and `npm/` come from Copper for KiCad. <!-- old name: Copper for KiCad -->
+They carry the KiChow name. Only the Windows installer (`installer/windows/`, see step 3) is released. The others are not released yet.
 
 ## Take in a new Copper version <!-- old name -->
 

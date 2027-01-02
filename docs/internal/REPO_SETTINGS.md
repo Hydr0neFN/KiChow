@@ -24,5 +24,5 @@ kicad kicad-mcp mcp mcp-server model-context-protocol pcb pcb-design pcb-layout 
 
 **Settings → Code security → Private vulnerability reporting**: on (SECURITY.md links to it).
 
-**Releases**: tag `v1.2.8`, title `KiChow 1.2.8`, body = the 1.2.8 section of CHANGELOG.md, asset = `kichow-1.2.8-py3-none-any.whl`
-(see docs/RELEASING.md).
+**Releases**: tag `v1.2.8`, title `KiChow 1.2.8`, body = the 1.2.8 section of CHANGELOG.md, assets = `kichow-1.2.8-py3-none-any.whl`,
+`KiChow-Setup.exe` and `SHA256SUMS.txt` (see docs/RELEASING.md).

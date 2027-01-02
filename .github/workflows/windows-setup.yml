@@ -2,7 +2,7 @@ name: windows-setup
 # KiChow-<v>-Setup.exe on a clean Windows: install, look at Settings > Apps, use, remove the way Windows removes it
 on:
   push:
-    branches: [main, "feat/setup-update"]
+    branches: [main]
   pull_request:
     paths: ["installer/windows/**", "scripts/build_release.py", "scripts/windows_setup_*.ps1", "src/copper_kicad/install/**", ".github/workflows/windows-setup.yml"]
   workflow_dispatch:
