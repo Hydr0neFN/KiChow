@@ -20,12 +20,19 @@ Write-Host "--- $Old, then $new"
 Check "$Old installs" ((Run $oldSetup) -eq 0) (& $exe --version)
 & $exe uninstall --client cursor | Out-Null
 $own = Join-Path $env:USERPROFILE '.kichow\parts.csv'; New-Item -ItemType Directory -Force (Split-Path $own) | Out-Null; Set-Content $own 'mine'
+# what versions before 1.2.9 left in the program folder, and an older router
+foreach ($f in "$dir\wheels\kichow-1.0.0-py3-none-any.whl", "$dir\LICENSES\gone.txt", "$dir\python\cpython-3.12.1-old\python.exe", "$env:USERPROFILE\.kichow\tools\freerouting-2.1.0.jar") { New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; Set-Content $f 'x' }
+$env:UV_CONSTRAINT = Join-Path $env:RUNNER_TEMP 'none.txt'; Set-Content $env:UV_CONSTRAINT 'kichow==0.0.1'
+$code = Run $Setup; Remove-Item Env:UV_CONSTRAINT
+Check 'an update that fails keeps the old version' (($code -ne 0) -and ((& $exe --version) -eq "kichow $Old") -and -not (Test-Path "$dir\old")) "exit $code, $(& $exe --version)"
 Check "$new installs over it" ((Run $Setup) -eq 0)
 Check 'the new version runs' ((& $exe --version) -eq "kichow $new") (& $exe --version)
 Check 'one entry, with the new version' ((@(Entry).Count -eq 1) -and ((Entry).DisplayVersion -eq $new)) (Entry).DisplayVersion
 Check 'the connected app stays connected' ((Get-Content $claude -Raw) -match '"kichow"')
 Check 'the disconnected app stays disconnected' ((Get-Content $cursor -Raw) -notmatch '"kichow"')
 Check 'the own file is as before' ((Get-Content $own) -eq 'mine')
+$left = @(Get-ChildItem "$dir\wheels\kichow-*" | Where-Object { $_.Name -notlike "kichow-$new-*" }) + @(Get-Item "$dir\old", "$dir\python-dist", "$dir\LICENSES\gone.txt", "$dir\python\cpython-3.12.1-old", "$env:USERPROFILE\.kichow\tools\freerouting-2.1.0.jar" -ErrorAction SilentlyContinue)
+Check 'nothing of the older version is left' ($left.Count -eq 0) ($left.FullName -join ' ')
 
 Write-Host "--- a broken $new"
 Remove-Item -Recurse -Force "$dir\tools\kichow\Lib\site-packages\copper_kicad"

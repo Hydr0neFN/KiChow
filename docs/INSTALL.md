@@ -20,7 +20,7 @@ without admin rights.
 
 To update or repair it, download the file again and open it. Setup finds your version, tests it and offers **Update** or **Repair**. It asks before it
 replaces a newer version. Your settings stay, and an AI app that you disconnected stays disconnected. If you installed KiChow with uv before, Setup
-moves your AI apps to the new copy and removes the one of uv.
+moves your AI apps to the new copy and removes the one of uv (or pipx). What an older version left goes too. When an update fails, the older version comes back.
 
 Remove it in Settings → Apps → KiChow → Uninstall.
 
