@@ -31,7 +31,7 @@ Check 'one entry, with the new version' ((@(Entry).Count -eq 1) -and ((Entry).Di
 Check 'the connected app stays connected' ((Get-Content $claude -Raw) -match '"kichow"')
 Check 'the disconnected app stays disconnected' ((Get-Content $cursor -Raw) -notmatch '"kichow"')
 Check 'the own file is as before' ((Get-Content $own) -eq 'mine')
-$left = @(Get-ChildItem "$dir\wheels\kichow-*" | Where-Object { $_.Name -notlike "kichow-$new-*" }) + @(Get-Item "$dir\old", "$dir\python-dist", "$dir\LICENSES\gone.txt", "$dir\python\cpython-3.12.1-old", "$env:USERPROFILE\.kichow\tools\freerouting-2.1.0.jar" -ErrorAction SilentlyContinue)
+$left = @(Get-ChildItem "$dir\wheels\kichow-*" | Where-Object { $_.Name -notlike "kichow-$new-*" }) + @(Get-Item "$dir\old", "$dir\gone", "$dir\python-dist", "$dir\LICENSES\gone.txt", "$dir\python\cpython-3.12.1-old", "$env:USERPROFILE\.kichow\tools\freerouting-2.1.0.jar" -ErrorAction SilentlyContinue)
 Check 'nothing of the older version is left' ($left.Count -eq 0) ($left.FullName -join ' ')
 
 Write-Host "--- a broken $new"

@@ -272,6 +272,14 @@ FunctionEnd
 !insertmacro DEFINE_STOP_KICHOW "un."
 
 ; ── sections ───────────────────────────────────────────────────────────────
+; uv puts a junction in "python" that points at $INSTDIR\python. RMDir /r follows it and deletes the new Python; rd does not.
+!macro DropOld DIR
+  ${If} ${FileExists} "$INSTDIR\${DIR}\*.*"
+    nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c rd /s /q "$INSTDIR\${DIR}"'
+    Pop $0
+  ${EndIf}
+!macroend
+
 !macro PutBack DIR
   ${If} ${FileExists} "$INSTDIR\old\${DIR}\*.*"
     RMDir /r "$INSTDIR\${DIR}"
@@ -284,15 +292,16 @@ Section "KiChow core (required)" SecCore
   Call StopRunningKiChow
   ; The program of an older version moves to "old". It goes when the new one starts, and comes back when the new one fails.
   SetOutPath "$INSTDIR"
-  ${If} ${FileExists} "$INSTDIR\old\*.*"      ; a Setup that was killed: "old" has the last program that worked
+  !insertmacro DropOld "gone"
+  ${If} ${FileExists} "$INSTDIR\old\tools\*.*"      ; a Setup that was killed: "old" has the last program that worked
     RMDir /r "$INSTDIR\tools"
     RMDir /r "$INSTDIR\bin"
     RMDir /r "$INSTDIR\python"
   ${ElseIf} ${FileExists} "$INSTDIR\tools\*.*"
     CreateDirectory "$INSTDIR\old"
-    Rename "$INSTDIR\tools" "$INSTDIR\old\tools"
     Rename "$INSTDIR\bin" "$INSTDIR\old\bin"
     Rename "$INSTDIR\python" "$INSTDIR\old\python"
+    Rename "$INSTDIR\tools" "$INSTDIR\old\tools"      ; the last one: "old\tools" means that all three are there
     ClearErrors
   ${EndIf}
   RMDir /r "$INSTDIR\wheels"
@@ -366,7 +375,9 @@ Section "KiChow core (required)" SecCore
     Abort "KiChow core installation failed."
   ${EndIf}
   RMDir /r "$INSTDIR\python-dist"
-  RMDir /r "$INSTDIR\old"
+  Rename "$INSTDIR\old" "$INSTDIR\gone"      ; in one step, so that a half deleted program never counts as the last one that worked
+  !insertmacro DropOld "gone"
+  ClearErrors
 
   ; --yes changes nothing in KiCad's own settings (library tables, themes, hotkeys, the IPC API):
   ; those are offered item by item on the setup page the Finish page opens.
@@ -694,6 +705,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\wheels"
   RMDir /r "$INSTDIR\python-dist"
   RMDir /r "$INSTDIR\old"
+  RMDir /r "$INSTDIR\gone"
   Delete "$INSTDIR\uv.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\NOTICE.txt"
