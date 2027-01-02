@@ -66,8 +66,8 @@ with an empty `COPPER_HOME`.
 
 ## Inherited packaging
 
-`installer/`, `mcpb/` and `npm/` come from Copper for KiCad. They carry the KiChow name. Only the Windows
-installer (`installer/windows/`, see step 3) is released. The others are not released yet. <!-- old name: Copper for KiCad -->
+`installer/`, `mcpb/` and `npm/` come from Copper for KiCad. <!-- old name: Copper for KiCad -->
+They carry the KiChow name. Only the Windows installer (`installer/windows/`, see step 3) is released. The others are not released yet.
 
 ## Take in a new Copper version <!-- old name -->
 
