@@ -18,7 +18,11 @@ without admin rights.
 3. Your AI apps are ticked in the list. At the end, the setup page opens in your browser.
 4. Close your AI app and open it again.
 
-Remove it in Settings → Apps → KiChow → Uninstall. For a new version, open the new file.
+To update or repair it, download the file again and open it. Setup finds your version, tests it and offers **Update** or **Repair**. It asks before it
+replaces a newer version. Your settings stay, and an AI app that you disconnected stays disconnected. If you installed KiChow with uv before, Setup
+moves your AI apps to the new copy and removes the one of uv.
+
+Remove it in Settings → Apps → KiChow → Uninstall.
 
 ## Install with uv
 
@@ -89,7 +93,7 @@ To update an existing installation:
 uv tool upgrade kichow
 ```
 
-With KiChow-Setup.exe, open the new file: it replaces the old version. `kichow update` shows the newest version and the step for your
+With KiChow-Setup.exe, download the file again and open it: it updates or repairs the version that it finds. `kichow update` shows the newest version and the step for your
 installation. Close your AI apps first, they keep the old version running.
 
 An installation from GitHub (the way before 1.2.2) stays with GitHub. To change it to the releases on PyPI, run
